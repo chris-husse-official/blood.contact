@@ -337,9 +337,7 @@ class Lists(unittest.TestCase):
         settings = json.loads(self.just("--dump", "--dump-format", "json"))["settings"]
         self.assertEqual(settings["shell"], {"command": "bash", "arguments": ["-cu"]})
 
-    def test_the_website_has_its_job(self):
-        jobs = json.loads(subprocess.run(["python3", "-I", ".github/ci/jobs.py"], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
-        self.assertEqual([job for job in jobs if job["name"] == "site"], [{"name": "site", "command": "just site", "keeps": "landing_page/dist"}])
+    def test_the_website_is_built_and_tested(self):
         recipe = self.just("--show", "site")
         self.assertRegex(recipe, r"(?m)^ *landing_page/test\.sh$")
         self.assertIn("landing_page/build.sh", recipe)

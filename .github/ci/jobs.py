@@ -42,5 +42,7 @@ for name in examples:
     script = Path("examples", name, "commands.sh")
     release = "env RELEASE_TEST=1 " if script.is_file() and "RELEASE_TEST" in script.read_text() else ""
     jobs.append((f"example: {name}", f"{release}just example {name}"))
-# `keeps` is what the job leaves as an artifact.
-print(json.dumps([*({"name": name, "command": command} for name, command in jobs), {"name": "site", "command": "just site", "keeps": "landing_page/dist"}]))
+matrix = [{"name": name, "command": command} for name, command in jobs]
+# It also has packages of Ubuntu of its own, an X display with Mesa's software renderer, and leaves what it has built as an artifact.
+matrix.append({"name": "site", "command": "just site", "packages": "xvfb libgl1-mesa-dri", "keeps": "landing_page/dist"})
+print(json.dumps(matrix))

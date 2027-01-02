@@ -76,9 +76,10 @@ class Jobs(Case):
         want += [("example: start", "env RELEASE_TEST=1 just example start")]
         want += [("site", "just site")]
         self.assertEqual(sorted((job["name"], job["command"]) for job in jobs), sorted(want))
-        # Only the website is kept.
+        # Only the website is kept, and only its job has packages of its own.
         self.assertEqual({tuple(job) for job in jobs if job["name"] != "site"}, {("name", "command")})
-        self.assertEqual([job["keeps"] for job in jobs if "keeps" in job], ["landing_page/dist"])
+        site = next(job for job in jobs if job["name"] == "site")
+        self.assertEqual(site, {"name": "site", "command": "just site", "packages": "xvfb libgl1-mesa-dri", "keeps": "landing_page/dist"})
         self.assertEqual(len({job["name"] for job in jobs}), len(jobs))
         # A matrix has no more.
         self.assertLess(len(jobs), 256)
@@ -326,6 +327,8 @@ mkdir -p dist; cp page dist/
                 ran, _, tests = self.site(more)
                 self.assertNotEqual(ran.returncode, 0)
                 self.assertIn("two builds of the same files differ", ran.stdout)
+                if more.startswith("echo"):
+                    self.assertRegex(ran.stdout, r"site: \./page differs from byte \d+ on:\n\d+ bytes, sha256 [0-9a-f]{64}  -\n0")
                 self.assertEqual(tests, [])
                 shutil.rmtree(Path(re.search(r"The second is in (.*)/copy/", ran.stdout)[1]))
 
@@ -341,9 +344,10 @@ mkdir -p dist; cp page dist/
 
 
 class SiteTest(Case):
-    """landing_page/test.sh with a `node` that is a stand-in: $PART is a part that does $DOES, and $WEBGL what WebGL2 needs."""
+    """landing_page/test.sh with a `node` that is a stand-in: $PARTS are all, $PART is one that does $DOES, and $WEBGL is what WebGL2 needs."""
 
     NODE = """#!/usr/bin/env bash
+if [[ $2 == parts ]]; then printf '%s\n' $PARTS; exit; fi
 echo "$2" >> "$LOG"
 if [[ $2 == webgl2 ]]; then eval "$WEBGL"; exit; fi
 if [[ $2 == "$PART" ]]; then eval "$DOES"; fi
@@ -360,7 +364,7 @@ echo "all passed"
         self.env = {name: value for name, value in self.env.items() if name not in ("DISPLAY", "GITHUB_ACTIONS", "LIBGL_ALWAYS_SOFTWARE")}
         with socket.socket() as free:
             free.bind(("127.0.0.1", 0))
-            self.env |= {"PORT": str(free.getsockname()[1]), "PART": "", "DOES": "", "WEBGL": "true"}
+            self.env |= {"PORT": str(free.getsockname()[1]), "PART": "", "DOES": "", "WEBGL": "true", "PARTS": "live art wide phone nogl map"}
 
     def ran(self, **more):
         (self.root / "log").write_text("")
@@ -379,16 +383,47 @@ echo "all passed"
             with self.subTest(does):
                 ran, _ = self.ran(PART="wide", DOES=does)
                 self.assertEqual(ran.returncode, 1)
+                self.assertIn("FAILED: wide\n", ran.stdout)
                 self.assertIn("\n5 of 6 parts passed\n", ran.stdout)
 
-    def test_part_that_is_left_out(self):
-        text = (self.repo / "test.sh").read_text()
-        for parts in ["live art wide phone nogl", "live art wide phone nogl map more", "live art wide phone nogl map map"]:
-            with self.subTest(parts):
-                self.file("repo/test.sh", text.replace("parts=(live art wide phone nogl map)", f"parts=({parts})"))
-                ran, calls = self.ran()
-                self.assertEqual((ran.returncode, calls), (1, []))
-                self.assertIn("the parts here are not those of test/page.mjs", ran.stdout)
+    def test_list_of_the_parts(self):
+        """page.mjs has it, and refuses another name."""
+        page = ROOT / "landing_page/test/page.mjs"
+        node = lambda *words: self.run_in(self.root, shutil.which("node", path=ENV["PATH"]), page, *words)
+        self.assertEqual(node("parts").stdout.split(), ["live", "art", "wide", "phone", "nogl", "map"])
+        ran = node("more", "about:blank")
+        self.assertEqual((ran.returncode, ran.stdout), (1, "there is no part `more`\n"))
+        ran, calls = self.ran(PARTS="live more")
+        self.assertEqual((ran.returncode, sorted(calls)), (0, ["live", "more", "webgl2"]), ran.stdout)
+        ran, calls = self.ran(PARTS="")
+        self.assertEqual((ran.returncode, calls), (1, []))
+        self.assertIn("names no parts", ran.stdout)
+
+    def test_log_of_a_part_that_hangs(self):
+        """What it waits for is there before it ends."""
+        self.env |= {"PART": "wide", "DOES": 'echo "wait for more"; read -r < "$GO"', "GO": str(self.root / "go")}
+        os.mkfifo(self.root / "go")
+        with subprocess.Popen(["./test.sh"], cwd=self.repo, env=self.env, stdout=subprocess.PIPE, text=True) as ran:
+            for line in ran.stdout:
+                if line == "wide: wait for more\n":
+                    break
+            else:
+                self.fail("it is not in the log")
+            (self.root / "go").write_text("\n")
+            self.assertIn("6 of 6 parts passed\n", ran.stdout.read())
+        self.assertEqual(ran.returncode, 0)
+
+    def test_firefox_that_ends_early(self):
+        (self.repo / "target").mkdir()
+        (self.repo / "target/facts.json").write_text('{"map": {}}')
+        node = shutil.which("node", path=ENV["PATH"])
+        self.file("firefox", "#!/bin/sh\necho why >&2\nexit 3\n")
+        for firefox, says in [("firefox", "has ended by itself: exit 3\nwhy\n"), ("none", "does not start: ")]:
+            with self.subTest(firefox):
+                self.env["FIREFOX_GL"] = str(self.root / firefox)
+                ran = self.run_in(self.repo, node, "test/page.mjs", "live", "about:blank")
+                self.assertEqual(ran.returncode, 1)
+                self.assertIn(f"FAIL Firefox {says}", ran.stdout)
 
     def test_webgl_from_the_software_renderer(self):
         ran, calls = self.ran(WEBGL="[[ ${LIBGL_ALWAYS_SOFTWARE:-} ]]")
@@ -466,6 +501,7 @@ class Workflow(Case):
         self.assertEqual(text.count("permissions:"), 1)
         self.assertIn("\n          COMMAND: ${{ matrix.job.command }}\n", job)
         self.assertEqual(scripts(job), ['.github/ci/run.sh "$COMMAND"'])
+        self.assertIn("\n          packages: ${{ matrix.job.packages }}\n", job)
         # Only the step that keeps what a job has made has a condition, and it comes after the command.
         self.assertEqual(re.findall(r"\bif: (.*)", job), ["always() && matrix.job.keeps"])
         keep = job.split('run.sh "$COMMAND"')[1]

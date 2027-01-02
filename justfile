@@ -144,7 +144,18 @@ site:
     }
     built 1 "$PWD" & first=$!; built 2 "$made/copy" & second=$!
     ok=1; wait $first || ok=0; wait $second || ok=0; ((ok))
-    if ! diff -r landing_page/dist "$made/copy/landing_page/dist"; then trap - EXIT; echo "site: FAILED: two builds of the same files differ. The second is in $made/copy/landing_page/dist"; exit 1; fi
+    if ! diff -r landing_page/dist "$made/copy/landing_page/dist"; then
+        # The log has to be enough, as on GitHub the second build is gone with the machine: each file that differs, around the first byte that does.
+        (cd landing_page/dist; find . -type f -print0) | while IFS= read -rd '' file; do
+            pair=("landing_page/dist/$file" "$made/copy/landing_page/dist/$file")
+            if [[ ! -e ${pair[1]} ]] || cmp -s "${pair[@]}"; then continue; fi
+            # With one the beginning of the other, it is the end of the shorter one.
+            at=$({ cmp -l "${pair[@]}" 2> /dev/null || true; } | awk 'NR == 1 { print $1 - 1 }'); at=${at:-$(stat -c %s "${pair[@]}" | sort -n | head -1)}
+            echo "site: $file differs from byte $at on:"
+            for one in "${pair[@]}"; do echo "$(stat -c %s "$one") bytes, sha256 $(sha256sum < "$one")"; od -A d -t x1z -j $((at > 32 ? at - 32 : 0)) -N 96 "$one"; done
+        done
+        trap - EXIT; echo "site: FAILED: two builds of the same files differ. The second is in $made/copy/landing_page/dist"; exit 1
+    fi
     echo "site: both builds are the same, $(find landing_page/dist -type f | wc -l) files"
     landing_page/test.sh
 

@@ -11,7 +11,8 @@ the Rust crate `regex` in the browser.
 - `./test.sh` tests `dist/` in Firefox, served under `/blood.contact/` as on GitHub. It needs Node 22 and a Firefox with
   WebGL2; `FIREFOX_GL` names another one than the one in `PATH`. Without a graphics card Mesa's software renderer draws it, which
   headless Firefox finds only through an X display: on GitHub the test starts an Xvfb, elsewhere `DISPLAY` has to name one. It fails
-  without WebGL2, and if not all of its parts have run and passed.
+  without WebGL2, and if not all of its parts have run and passed. No check has a limit of time: what never comes is waited for
+  until you stop it, and the last line `wait` of a part says what it is.
 - `just site` builds the site twice, once here and once in a copy that shares no cache with it, fails if the two differ, and runs
   `test.sh`. Each pull request runs it as the job `site`, which keeps `dist/` for 7 days as the artifact `site` of the run.
 - `SITE_URL=https://example.org ./build.sh` builds it for another address. The links between the pages are relative; the

@@ -11,12 +11,11 @@ echo "$$ $RANDOM$RANDOM" > target/pages/run; python3 -I -m http.server "$port" -
 until [ "$(curl -fsS "http://127.0.0.1:$port/run" 2> /dev/null)" = "$(cat target/pages/run)" ]; do
   kill -0 $server 2> /dev/null || { echo "the server for the test did not start on port $port:"; tail -1 target/server.log; exit 1; }; sleep 0.1
 done
-# All parts, and the only list of them. One that page.mjs has and this has not would be left out in silence.
-parts=(live art wide phone nogl map)
-known=$(grep -oE "part[!=]==[\"'][a-z0-9]+" test/page.mjs | grep -oE '[a-z0-9]+$' | grep -vx webgl2 | sort -u)
-if [ "$known" != "$(printf '%s\n' "${parts[@]}" | sort)" ]; then echo "the parts here are not those of test/page.mjs:" $known; exit 1; fi
+# page.mjs has the one list of the parts.
+read -ra parts <<< "$(node test/page.mjs parts | tr '\n' ' ')"
+if [ ${#parts[@]} = 0 ]; then echo "FAILED: test/page.mjs names no parts"; exit 1; fi
 
-webgl2() { node test/page.mjs webgl2 about:blank > target/test-webgl2.txt 2>&1; }
+webgl2() { echo "Does Firefox draw WebGL2?"; node test/page.mjs webgl2 about:blank > target/test-webgl2.txt 2>&1; }
 if ! webgl2; then
   cat target/test-webgl2.txt; echo "Once more with Mesa's software renderer"
   export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe __GLX_VENDOR_LIBRARY_NAME=mesa
@@ -33,9 +32,10 @@ if ! webgl2; then
 fi
 cat target/test-webgl2.txt
 
+# No part has a limit of time. What it says is shown at once, so that the log of one that hangs has what it waits for.
 passed=0; declare -A run
-for x in "${parts[@]}"; do node test/page.mjs "$x" "http://localhost:$port/blood.contact/" > "target/test-$x.txt" 2>&1 & run[$x]=$!; done
+for x in "${parts[@]}"; do node test/page.mjs "$x" "http://localhost:$port/blood.contact/" 2>&1 | tee "target/test-$x.txt" | sed -u "s/^/$x: /" & run[$x]=$!; done
 for x in "${parts[@]}"; do
-  wait "${run[$x]}" && [ "$(tail -1 "target/test-$x.txt")" = "all passed" ] && passed=$((passed + 1)); echo "== $x"; cat "target/test-$x.txt"
+  if wait "${run[$x]}" && [ "$(tail -1 "target/test-$x.txt")" = "all passed" ]; then passed=$((passed + 1)); else echo "FAILED: $x"; grep -A 2 -E '^(FAIL|CRASH)' "target/test-$x.txt"; fi
 done
 echo "$passed of ${#parts[@]} parts passed"; [ "$passed" = ${#parts[@]} ]
