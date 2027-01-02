@@ -79,6 +79,7 @@ async function art(){
  const typed=f=>shown(`examples/start/${f}#install`),command=()=>js("[...document.querySelectorAll('#top .ink-scene')].find(e=>!e.inert&&e.getAttribute('aria-hidden')!=='true').querySelector('.start-lines').textContent.trim()");
  await view("#top");await becomes("hero: install for Linux",command,typed("commands.sh"));await tab("#top","windows");await becomes("hero: install for Windows",command,typed("install.ps1"));await sleep(900);await shot("t-hero-windows");
  check("hero: a link to the release",await js(`!!document.querySelector('#top a[href$="releases/tag/${RELEASE}"]')`));check("hero: the release is named",!(await js("document.documentElement.outerHTML")).includes("releases/latest"));check("no code that the release cannot run",!await js("document.documentElement.outerHTML.includes('tutorial')"));
+ check("no sound",!await js("!!document.querySelector('audio,.bs-corner-btn,script[src*=audio]')"));
  // What nothing on the page changes is looked at once.
  const squares=await js("document.querySelectorAll('#features a.map-dots span').length");check("features: a square for each",squares===MAP.all,squares);
  const stamp=await js("document.querySelector('#features .bs-stamp').textContent");check("features: the numbers",stamp===`${MAP.works} of ${MAP.all}`,stamp);

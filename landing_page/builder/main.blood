@@ -220,7 +220,6 @@ priv fn home_page(
     css_url: str,
     canvas2d_url: str,
     gpu_url: str,
-    audio_url: str,
     page_wasm: str,
     canonical: str,
 ) -> web.Document {
@@ -260,7 +259,6 @@ priv fn home_page(
     h.view_transitions = false
     h.module_script(canvas2d_url)
     h.module_script(gpu_url)
-    h.module_script(audio_url)
     let d = web.Document.from_view(move h, v)
     d.body_style = "margin:0;background:#090909"
     d
@@ -330,9 +328,8 @@ priv fn site_run_build() -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Stdio 
     let css_url = site.add_asset("site.css", "target/site.css")?
     let canvas2d_url = site.add_asset("blood-canvas2d.js", "blood-web/js/blood-canvas2d.min.js")?
     let gpu_url = site.add_asset("blood-gpu.js", "blood-web/js/blood-gpu.min.js")?
-    let audio_url = site.add_asset("blood-audio.js", "blood-web/js/blood-audio.min.js")?
     let page_url = site.add_asset("page.wasm", "target/page.wasm")?
-    site.add_page("/", home_page(css_url.clone(), canvas2d_url, gpu_url, audio_url, page_url.clone(), site.canonical("/")))
+    site.add_page("/", home_page(css_url.clone(), canvas2d_url, gpu_url, page_url.clone(), site.canonical("/")))
     site.add_page("/feature-map.html", map_page(css_url.clone(), page_url, site.canonical("/feature-map.html")))
     site.add_page("/404.html", not_found_page(args[1]))
     site.add_raw("llms.txt", "# blood.contact\n\nUse Rust crates as if they were packages of Blood. Needs a fork of the Blood compiler: https://github.com/chris-husse-official/blood.contact/releases\n\nA crate from crates.io is named in package.blood, and nobody writes Rust for it. Crates have only run on Linux x86-64 so far. An example: https://github.com/chris-husse-official/blood.contact/tree/main/examples/crates\n")
