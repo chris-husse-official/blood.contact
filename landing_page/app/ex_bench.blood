@@ -686,7 +686,7 @@ priv fn bench_paint(mut s: BenchState, mut cmds: web.Cmds<BenchMsg>) {
 priv fn bench_rail(s: BenchState, mut v: web.View<BenchMsg>) {
     v.div { v =>
         v.class("bs-rail")
-        v.h2 { v => v.text("close to Rust") }
+        v.h2 { v => v.text("next to Rust") }
         bench_headlines(s, mut v)
         v.p { v => v.text("measured against the same call in Rust.") }
     }

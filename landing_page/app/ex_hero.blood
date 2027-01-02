@@ -720,8 +720,8 @@ priv fn hero_lead(mut v: web.View<HeroMsg>) {
         v.a("#borrowing") { v => v.class("bs-stamp"); v.text("borrows") }
         v.text(" are checked.")
         v.br()
-        v.text("a call costs about ")
-        v.a("#bench") { v => v.class("bs-stamp"); v.text("what Rust pays") }
+        v.text("a small call costs ")
+        v.a("#bench") { v => v.class("bs-stamp"); v.text("a few ns more than in Rust") }
         v.text(". no glue on the Blood side.")
     }
 }
