@@ -1,0 +1,25 @@
+// missing: type.struct.generic.public
+namespace image_tests.images
+
+test "images::buffer::test::get_pixel_checked" { provide { image.Rust } {
+    let a = image.RgbImage.new(10, 10)
+    defer a.release()
+    let assert .Some(pixel) = a.get_pixel_mut_checked(0, 1)
+    pixel.with({ mut pixel => pixel.f0[0] = 255 })
+
+    assert a.get_pixel_checked(0, 1) == .Some(image.Rgb { f0: [255, 0, 0] })
+    assert a.get_pixel_checked(0, 1) == .Some(a.get_pixel(0, 1))
+    assert a.get_pixel_checked(10, 0) is .None
+    assert a.get_pixel_checked(0, 10) is .None
+    assert a.get_pixel_mut_checked(10, 0) is .None
+    assert a.get_pixel_mut_checked(0, 10) is .None
+
+    // From image/issues/1672
+    let white = image.Rgb { f0: [255u8, 255, 255] }
+    let b = image.RgbImage.new(2, 1)
+    defer b.release()
+    b.put_pixel(1, 0, white)
+
+    assert b.get_pixel_checked(1, 0) == .Some(white)
+    assert b.get_pixel_checked(1, 0) == .Some(b.get_pixel(1, 0))
+} }

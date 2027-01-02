@@ -1,0 +1,36 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+/// Tests the `Paragraph` widget against the expected `Buffer` by rendering it onto an equal area and comparing the rendered and
+/// expected content.
+priv fn paragraph_wide(move paragraph: ratatui.widgets.Paragraph, expected: ratatui.buffer.Buffer) needs { ratatui.Rust } fails { ratatui.Infallible } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(expected.area().width, expected.area().height))?
+    defer terminal.release()
+    terminal.draw({ mut f => f.render_widget(move paragraph, f.area()) })?.release()
+    terminal.backend().assert_buffer(expected)
+}
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "tests/widgets_paragraph.rs - widgets_paragraph_renders_double_width_graphemes" { provide { ratatui.Rust } {
+    let s = "コンピュータ上で文字を扱う場合、典型的には文字による通信を行う場合にその両端点では、"
+
+    let text = [ratatui.prelude.Line.from_str(s)]
+    let paragraph = ratatui.widgets.Paragraph.new(text)
+        .block(ratatui.widgets.Block.bordered())
+        .wrap(ratatui.widgets.Wrap { trim: true })
+
+    let expected = ratatui_tests.widgets.chart_lines([
+        "┌────────┐",
+        "│コンピュ│",
+        "│ータ上で│",
+        "│文字を扱│",
+        "│う場合、│",
+        "│典型的に│",
+        "│は文字に│",
+        "│よる通信│",
+        "│を行う場│",
+        "└────────┘",
+    ])
+    paragraph_wide(paragraph, expected)?
+    expected.release()
+} }

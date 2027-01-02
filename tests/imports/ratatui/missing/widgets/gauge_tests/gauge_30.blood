@@ -1,0 +1,10 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/gauge.rs - gauge::Gauge (line 30)" { provide { ratatui.Rust } {
+    ratatui.widgets.Gauge.default()
+        .block(ratatui.widgets.Block.bordered().title("Progress"))
+        .gauge_style(ratatui.prelude.Style.new().white().on_black().italic())
+        .percent(20)
+        .release()
+} }

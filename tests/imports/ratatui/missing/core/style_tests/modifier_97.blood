@@ -1,0 +1,6 @@
+// missing: const.associated
+namespace ratatui_tests.core
+
+test "ratatui-core/src/style.rs - style::Modifier (line 97)" { provide { ratatui.Rust } {
+    let _ = ratatui.prelude.Modifier.BOLD.bitor(ratatui.prelude.Modifier.ITALIC)
+} }

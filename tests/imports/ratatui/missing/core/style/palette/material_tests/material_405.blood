@@ -1,0 +1,7 @@
+// missing: const.free
+namespace ratatui_tests.core.style.palette
+
+test "ratatui-core/src/style/palette/material.rs - style::palette::material (line 405)" { provide { ratatui.Rust } {
+    assert ratatui.style.palette.material.RED.c500 == .Rgb(244, 67, 54)
+    assert ratatui.style.palette.material.BLUE.c500 == .Rgb(33, 150, 243)
+} }

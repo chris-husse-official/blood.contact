@@ -1,0 +1,16 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.buffer
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line.
+test "ratatui_core::buffer::buffer::tests::set_string_zero_width" { provide { ratatui.Rust } {
+    assert "\u{200b}".cell_width() == 0
+    let area = ratatui.layout.Rect.new(0, 0, 1, 1)
+    let buffer = ratatui.buffer.Buffer.empty(area)
+    defer buffer.release()
+    // Leading grapheme with zero width
+    let _ = buffer.set_stringn(0, 0, "\u{200b}a", 1, ratatui.prelude.Style.default())
+    assert ratatui_tests.rstyle_is(buffer, ["a"])
+    // Trailing grapheme with zero with
+    let _ = buffer.set_stringn(0, 0, "a\u{200b}", 1, ratatui.prelude.Style.default())
+    assert ratatui_tests.rstyle_is(buffer, ["a"])
+} }

@@ -1,0 +1,9 @@
+// missing: generics.rust_type
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::as_ref::tests::calendar_widget_implements_as_ref" { provide { time.Rust, ratatui.Rust } {
+    let assert .Ok(date) = time.Date.from_calendar_date(2024, .January, 1)
+    let monthly = ratatui.widgets.calendar.Monthly.new(date, ratatui.widgets.calendar.CalendarEventStore.default())
+    defer monthly.release()
+    let _ = monthly.as_ref()
+} }

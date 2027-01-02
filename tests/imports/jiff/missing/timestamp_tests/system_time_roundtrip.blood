@@ -1,0 +1,25 @@
+// missing: const.associated
+namespace jiff_tests
+
+// `SystemTime.try_from_timestamp` could make the epoch, but it is what this tests.
+// Differs: `TimeZone::UTC` is `fixed`, and `try_into` of a `ZonedDateTime` by value is the one of its borrow.
+test "timestamp::tests::system_time_roundtrip" { provide { jiff.Rust } {
+    let epoch = jiff.SystemTime.UNIX_EPOCH
+    let duration = std.time.nanos(1_234_567_890_123_456_789)
+    let times: Vec<Option<jiff.SystemTime>> = [
+        .Some(epoch),
+        epoch.checked_add(std.time.nanos(1)),
+        epoch.checked_sub(std.time.nanos(1)),
+        epoch.checked_add(duration),
+        epoch.checked_sub(duration),
+    ]
+    for time in times {
+        if time is .Some(system_time) {
+            let timestamp = jiff_tests.ok(jiff.Timestamp.try_from(system_time))?
+            let zoned = timestamp.to_zoned_datetime(timestamp_utc())
+            defer zoned.release()
+            assert jiff_tests.ok(jiff.SystemTime.try_from_timestamp(timestamp))?.eq(system_time)
+            assert jiff_tests.ok(jiff.SystemTime.try_from_zoned_date_time(zoned))?.eq(system_time)
+        }
+    }
+} }

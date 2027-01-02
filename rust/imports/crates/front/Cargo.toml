@@ -1,0 +1,13 @@
+[package]
+name = "front"
+version = "0.3.1"
+edition = "2024"
+
+[dependencies]
+back = { path = "../back" }
+side = { path = "../side" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
+
+[workspace]

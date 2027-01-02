@@ -1,0 +1,12 @@
+// missing: impl_arg.read_write
+namespace image_tests.codecs.jpeg
+
+test "codecs::jpeg::encoder::tests::check_color_types" { provide { image.Rust } {
+    let all: Vec<image.ColorType> = [.L8, .L16, .La8, .Rgb8, .Rgba8, .La16, .Rgb16, .Rgba16, .Rgb32F, .Rgba32F]
+    for color in all {
+        let img = image.DynamicImage.new(1, 1, color)
+        defer img.release()
+        let bytes: Vec<u8> = []
+        image_tests.ok(img.write_to(mut bytes, .Jpeg))?
+    }
+} }

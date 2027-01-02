@@ -1,0 +1,7 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/tabs.rs - tabs::Tabs<'a>::divider (line 271)" { provide { ratatui.Rust } {
+    let tabs = ratatui.widgets.Tabs.new(["Tab 1", "Tab 2"]).divider("-")
+    tabs.release()
+} }

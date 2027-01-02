@@ -1,0 +1,29 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.list
+
+// Differs: `Buffer::with_lines` is `list_lines`, which sets each line with `set_line`.
+test "ratatui_widgets::list::rendering::tests::padding_inconsistent_item_sizes" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    let state = ratatui.widgets.ListState.default().with_offset(0).with_selected(.Some(3))
+
+    let items = [
+        ratatui.widgets.ListItem.new("Item 0"),
+        ratatui.widgets.ListItem.new("Item 1"),
+        ratatui.widgets.ListItem.new("Item 2"),
+        ratatui.widgets.ListItem.new("Item 3"),
+        ratatui.widgets.ListItem.new("Item 4\nTest\nTest"),
+        ratatui.widgets.ListItem.new("Item 5"),
+    ]
+    let list = ratatui.widgets.List.new(move items).scroll_padding(1).highlight_symbol(">> ")
+
+    list.render(buffer.area(), mut buffer, mut state)
+
+    let expected = ratatui_tests.widgets.list_lines([
+        "   Item 1 ",
+        "   Item 2 ",
+        ">> Item 3 ",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

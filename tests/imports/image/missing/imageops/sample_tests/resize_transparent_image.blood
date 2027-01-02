@@ -1,0 +1,23 @@
+// missing: generics.rust_type
+namespace image_tests.imageops
+
+test "imageops::sample::tests::resize_transparent_image" { provide { image.Rust } {
+    let img = image_tests.ok(image.open("data/images/png/transparency/tp1n3p08.png"))?
+    defer img.release()
+    let assert .Some(rgba8) = img.as_rgba8()
+    let filters: Vec<image.imageops.FilterType> = [.Nearest, .Triangle, .CatmullRom, .Gaussian, .Lanczos3]
+    for filter in filters {
+        let resized = image.imageops.resize(rgba8, 16, 16, filter)
+        defer resized.release()
+        let view = image.imageops.crop_imm(resized, 5, 5, 6, 6)
+        defer view.release()
+        let cropped = view.to_image()
+        defer cropped.release()
+        let pixels = cropped.pixels()
+        defer pixels.release()
+        while pixels.next() is .Some(pixel) {
+            let alpha = pixel.f0[3]
+            std.test.assert_msg(alpha != 254 && alpha != 253, "alpha value: $alpha")
+        }
+    }
+} }

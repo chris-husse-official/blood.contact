@@ -1,0 +1,15 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::table::tests::render::render_empty_area" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 3))
+    defer buf.release()
+    let rows: Vec<ratatui.widgets.Row> = [
+        ratatui.widgets.Row.new(["Cell1", "Cell2"]),
+    ]
+    let table = ratatui.widgets.Table.new(move rows, [ratatui.layout.Constraint.Length(5), .Length(5)])
+    table.render_(ratatui.layout.Rect.new(0, 0, 0, 0), mut buf)
+    let expected = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 3))
+    defer expected.release()
+    assert buf.eq(expected)
+} }

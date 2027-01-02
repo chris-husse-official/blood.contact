@@ -1,0 +1,81 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "span::tests::test_round_relative_calendar_half_even" { provide { jiff.Rust } {
+    let relative = jiff.civil.date(2024, 3, 1)
+    for (span, increment, expected) in [
+        (jiff_tests.span().days(15).hours(12), 1i64, jiff_tests.span().months(0)),
+        (jiff_tests.span().months(1).days(15), 1i64, jiff_tests.span().months(2)),
+        (jiff_tests.span().months(1).days(14), 1i64, jiff_tests.span().months(1)),
+        (jiff_tests.span().months(1).days(16), 1i64, jiff_tests.span().months(2)),
+        (jiff_tests.span().months(2).days(15).hours(12), 1i64, jiff_tests.span().months(2)),
+        (jiff_tests.span().months(3).days(15), 1i64, jiff_tests.span().months(4)),
+        (jiff_tests.span().months(1).days(15).hours(12).neg(), 1i64, jiff_tests.span().months(2).neg()),
+        (jiff_tests.span().months(2).days(15).hours(12).neg(), 1i64, jiff_tests.span().months(2).neg()),
+        (jiff_tests.span().months(3).days(15).neg(), 1i64, jiff_tests.span().months(4).neg()),
+        (jiff_tests.span().months(2).days(30).hours(12), 2i64, jiff_tests.span().months(4)),
+        (jiff_tests.span().months(4).days(31), 2i64, jiff_tests.span().months(4)),
+        (jiff_tests.span().months(2).days(30).hours(12).neg(), 2i64, jiff_tests.span().months(4).neg()),
+        (jiff_tests.span().months(4).days(30).hours(12).neg(), 2i64, jiff_tests.span().months(4).neg()),
+    ] {
+        let options = jiff.SpanRound.new()
+            .largest(.Month)
+            .smallest(.Month)
+            .increment(increment)
+            .mode(.HalfEven)
+            .relative(jiff.SpanRelativeTo.from_date(relative))
+        std.test.assert_msg(jiff_tests.ok(span.round(options))?.fieldwise().eq(expected.fieldwise()), "${span.to_string()}, increment $increment")
+    }
+
+    let to_years = jiff.SpanRound.new()
+        .largest(.Year)
+        .smallest(.Month)
+        .mode(.HalfEven)
+        .relative(jiff.SpanRelativeTo.from_date(relative))
+    assert jiff_tests.ok(jiff_tests.span().months(11).days(14).round(to_years))?.fieldwise().eq(jiff_tests.span().years(1).fieldwise())
+
+    for (span, expected) in [
+        (jiff_tests.span().years(1).days(182).hours(12), jiff_tests.span().years(2)),
+        (jiff_tests.span().years(2).days(182).hours(12), jiff_tests.span().years(2)),
+        (jiff_tests.span().years(1).days(182).hours(12).neg(), jiff_tests.span().years(2).neg()),
+        (jiff_tests.span().years(2).days(182).hours(12).neg(), jiff_tests.span().years(2).neg()),
+    ] {
+        let options = jiff.SpanRound.new()
+            .largest(.Year)
+            .smallest(.Year)
+            .mode(.HalfEven)
+            .relative(jiff.SpanRelativeTo.from_date(jiff.civil.date(2024, 1, 1)))
+        std.test.assert_msg(jiff_tests.ok(span.round(options))?.fieldwise().eq(expected.fieldwise()), span.to_string())
+    }
+
+    for (span, expected) in [
+        (jiff_tests.span().weeks(1).days(3).hours(12), jiff_tests.span().weeks(2)),
+        (jiff_tests.span().weeks(2).days(3).hours(12), jiff_tests.span().weeks(2)),
+        (jiff_tests.span().weeks(1).days(3).hours(12).neg(), jiff_tests.span().weeks(2).neg()),
+        (jiff_tests.span().weeks(2).days(3).hours(12).neg(), jiff_tests.span().weeks(2).neg()),
+    ] {
+        let options = jiff.SpanRound.new()
+            .largest(.Week)
+            .smallest(.Week)
+            .mode(.HalfEven)
+            .relative(jiff.SpanRelativeTo.from_date(jiff.civil.date(2024, 3, 1)))
+        std.test.assert_msg(jiff_tests.ok(span.round(options))?.fieldwise().eq(expected.fieldwise()), span.to_string())
+    }
+
+    if !jiff.tz.db().is_definitively_empty() {
+        let zoned = jiff_tests.ok(jiff.civil.date(2024, 3, 9).at(0, 0, 0, 0).in_tz("America/New_York"))?
+        defer zoned.release()
+        for (span, expected) in [
+            (jiff_tests.span().days(1).hours(11).minutes(30), jiff_tests.span().days(2)),
+            (jiff_tests.span().days(2).hours(12), jiff_tests.span().days(2)),
+            (jiff_tests.span().days(1).hours(12).neg(), jiff_tests.span().days(2).neg()),
+        ] {
+            let options = jiff.SpanRound.new()
+                .largest(.Day)
+                .smallest(.Day)
+                .mode(.HalfEven)
+                .relative(jiff.SpanRelativeTo.from(zoned))
+            std.test.assert_msg(jiff_tests.ok(span.round(options))?.fieldwise().eq(expected.fieldwise()), span.to_string())
+        }
+    }
+} }

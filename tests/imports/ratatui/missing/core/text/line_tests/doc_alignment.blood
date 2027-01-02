@@ -1,0 +1,10 @@
+// missing: type.struct.borrowed.public
+namespace ratatui_tests.core.text
+
+test "ratatui-core/src/text/line.rs - text::line::Line<'a>::alignment (line 356)" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("Hi, what's up?")
+    assert line.alignment is .None
+    let right = line.alignment(.Right)
+    defer right.release()
+    assert right.alignment == .Some(.Right)
+} }

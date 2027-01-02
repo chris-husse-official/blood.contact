@@ -1,0 +1,35 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/round/largestunit-smallestunit-default.js
+test "tests/lib.rs - tc39_262::span::round::largestunit_smallestunit_default" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2020, 1, 1)
+    let almost_year = jiff_tests.span().days(364)
+    let options = jiff.SpanRound.new().smallest(.Year).relative(jiff.SpanRelativeTo.from_date(d))
+    assert jiff_tests.ok(almost_year.round(options))?.eq(jiff_tests.span().years(1).fieldwise())
+    let almost_month = jiff_tests.span().days(27)
+    let options = jiff.SpanRound.new().smallest(.Month).relative(jiff.SpanRelativeTo.from_date(d))
+    assert jiff_tests.ok(almost_month.round(options))?.eq(jiff_tests.span().months(1).fieldwise())
+    let almost_week = jiff_tests.span().days(6)
+    let options = jiff.SpanRound.new().smallest(.Week).relative(jiff.SpanRelativeTo.from_date(d))
+    assert jiff_tests.ok(almost_week.round(options))?.eq(jiff_tests.span().weeks(1).fieldwise())
+    let almost_week = jiff_tests.span().days(6)
+    let options = jiff.SpanRound.new().smallest(.Week).days_are_24_hours()
+    assert jiff_tests.ok(almost_week.round(options))?.eq(jiff_tests.span().weeks(1).fieldwise())
+    let almost_day = jiff_tests.span().seconds(86399)
+    let options = jiff.SpanRound.new().smallest(.Day).relative(jiff.SpanRelativeTo.from_date(d))
+    assert jiff_tests.ok(almost_day.round(options))?.eq(jiff_tests.span().days(1).fieldwise())
+    let almost_day = jiff_tests.span().seconds(86399)
+    let options = jiff.SpanRound.new().smallest(.Day).days_are_24_hours()
+    assert jiff_tests.ok(almost_day.round(options))?.eq(jiff_tests.span().days(1).fieldwise())
+    let almost_hour = jiff_tests.span().seconds(3599)
+    assert jiff_tests.ok(almost_hour.round(jiff.SpanRound.from_unit(.Hour)))?.eq(jiff_tests.span().hours(1).fieldwise())
+    let almost_minute = jiff_tests.span().seconds(59)
+    assert jiff_tests.ok(almost_minute.round(jiff.SpanRound.from_unit(.Minute)))?.eq(jiff_tests.span().minutes(1).fieldwise())
+    let almost_second = jiff_tests.span().nanoseconds(999999999)
+    assert jiff_tests.ok(almost_second.round(jiff.SpanRound.from_unit(.Second)))?.eq(jiff_tests.span().seconds(1).fieldwise())
+    let almost_millisecond = jiff_tests.span().nanoseconds(999999)
+    assert jiff_tests.ok(almost_millisecond.round(jiff.SpanRound.from_unit(.Millisecond)))?.eq(jiff_tests.span().milliseconds(1).fieldwise())
+    let almost_microsecond = jiff_tests.span().nanoseconds(999)
+    assert jiff_tests.ok(almost_microsecond.round(jiff.SpanRound.from_unit(.Microsecond)))?.eq(jiff_tests.span().microseconds(1).fieldwise())
+} }

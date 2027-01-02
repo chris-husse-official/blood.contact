@@ -1,0 +1,28 @@
+// missing: type.std.duration.long
+namespace jiff_tests
+
+// Differs: `Timestamp::MIN` and `MAX` are made with `constant`, `TimeZone::UTC` is `fixed`, and `try_into` of a `ZonedDateTime` by value is the one of its borrow.
+test "timestamp::tests::system_time_limits" { provide { jiff.Rust } {
+    let epoch = jiff.SystemTime.UNIX_EPOCH
+    let (min, max) = (timestamp_min(), timestamp_max())
+    let times: Vec<(jiff.Timestamp, Option<jiff.SystemTime>)> = [
+        (min, epoch.checked_sub(std.time.Duration.new(min.as_second().unsigned_abs(), 0))),
+        (max, epoch.checked_add(std.time.Duration.new(max.as_second().unsigned_abs(), max.subsec_nanosecond().unsigned_abs()))),
+    ]
+    // SystemTime's range varies by platform. In particular, some
+    // platforms cannot represent Timestamp::MIN (see issue #467).
+    for (timestamp, expected) in times {
+        let zoned = timestamp.to_zoned_datetime(timestamp_utc())
+        defer zoned.release()
+        match expected {
+            .Some(want) => {
+                assert jiff_tests.ok(jiff.SystemTime.try_from_timestamp(timestamp))?.eq(want)
+                assert jiff_tests.ok(jiff.SystemTime.try_from_zoned_date_time(zoned))?.eq(want)
+            }
+            .None => {
+                assert jiff_tests.err(jiff.SystemTime.try_from_timestamp(timestamp))?.len() > 0
+                assert jiff_tests.err(jiff.SystemTime.try_from_zoned_date_time(zoned))?.len() > 0
+            }
+        }
+    }
+} }

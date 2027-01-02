@@ -1,0 +1,10 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.style
+
+test "ratatui_core::style::stylize::tests::repeated_attributes" { provide { ratatui.Rust } {
+    let bg = ratatui.prelude.Style.default().bg(.Cyan)
+    let fg = ratatui.prelude.Style.default().fg(.Cyan)
+    // Behavior: the last one set is the definitive one
+    assert ratatui_tests.rstyle_same_span("hello".on_red().on_cyan(), ratatui.prelude.Span.styled("hello", bg))
+    assert ratatui_tests.rstyle_same_span("hello".red().cyan(), ratatui.prelude.Span.styled("hello", fg))
+} }

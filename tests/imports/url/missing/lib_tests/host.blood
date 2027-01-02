@@ -1,0 +1,20 @@
+// missing: type.enum.generic
+namespace url_tests
+
+test "src/lib.rs - Url::host (line 1180)" { provide { url.Rust } {
+    let u = url.Url.parse("https://127.0.0.1/index.html")?
+    defer u.release()
+    assert u.host() is .Some(_)
+
+    let u = url.Url.parse("ftp://rms@example.com")?
+    defer u.release()
+    assert u.host() is .Some(_)
+
+    let u = url.Url.parse("unix:/run/foo.socket")?
+    defer u.release()
+    assert u.host() is .None
+
+    let u = url.Url.parse("data:text/plain,Stuff")?
+    defer u.release()
+    assert u.host() is .None
+} }

@@ -1,0 +1,19 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::fill::tests::stylize_shorthand_works" { provide { ratatui.Rust } {
+    // The whole point of choosing the widget shape: composition with Stylize.
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 2, 1))
+    defer buffer.release()
+    ratatui.widgets.Fill.new("*")
+        .blue()
+        .bold()
+        .render(ratatui.layout.Rect.new(0, 0, 2, 1), mut buffer)
+    let expected = drawn_lines(["**"])
+    defer expected.release()
+    for x in 0..2u16 {
+        drawn_style(mut expected, x, 0, ratatui.prelude.Style.new().fg(.Blue).bold())
+    }
+    assert buffer.eq(expected)
+} }

@@ -1,0 +1,43 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::layout::tests::split::fill_spacing" { provide { ratatui.Rust } {
+    let cases: Vec<(Vec<(u16, u16)>, Vec<ratatui.layout.Constraint>, ratatui.layout.Flex, i16)> = [
+        ([(0, 50), (50, 50)], [.Fill(1), .Fill(1)], .Legacy, 0), // flex0
+        ([(0, 50), (50, 50)], [.Fill(1), .Fill(1)], .SpaceEvenly, 0), // flex0
+        ([(0, 50), (50, 50)], [.Fill(1), .Fill(1)], .SpaceBetween, 0), // flex0
+        ([(0, 50), (50, 50)], [.Fill(1), .Fill(1)], .SpaceAround, 0), // flex0
+        ([(0, 50), (50, 50)], [.Fill(1), .Fill(1)], .Start, 0), // flex0
+        ([(0, 50), (50, 50)], [.Fill(1), .Fill(1)], .Center, 0), // flex0
+        ([(0, 50), (50, 50)], [.Fill(1), .Fill(1)], .End, 0), // flex0
+        ([(0, 45), (55, 45)], [.Fill(1), .Fill(1)], .Legacy, 10), // flex10
+        ([(0, 45), (55, 45)], [.Fill(1), .Fill(1)], .Start, 10), // flex10
+        ([(0, 45), (55, 45)], [.Fill(1), .Fill(1)], .Center, 10), // flex10
+        ([(0, 45), (55, 45)], [.Fill(1), .Fill(1)], .End, 10), // flex10
+        ([(10, 35), (55, 35)], [.Fill(1), .Fill(1)], .SpaceEvenly, 10), // flex10
+        ([(0, 45), (55, 45)], [.Fill(1), .Fill(1)], .SpaceBetween, 10), // flex10
+        ([(10, 30), (60, 30)], [.Fill(1), .Fill(1)], .SpaceAround, 10), // flex10
+        ([(0, 45), (45, 10), (55, 45)], [.Fill(1), .Length(10), .Fill(1)], .Legacy, 0), // flex_length0
+        ([(0, 45), (45, 10), (55, 45)], [.Fill(1), .Length(10), .Fill(1)], .SpaceEvenly, 0), // flex_length0
+        ([(0, 45), (45, 10), (55, 45)], [.Fill(1), .Length(10), .Fill(1)], .SpaceBetween, 0), // flex_length0
+        ([(0, 45), (45, 10), (55, 45)], [.Fill(1), .Length(10), .Fill(1)], .SpaceAround, 0), // flex_length0
+        ([(0, 45), (45, 10), (55, 45)], [.Fill(1), .Length(10), .Fill(1)], .Start, 0), // flex_length0
+        ([(0, 45), (45, 10), (55, 45)], [.Fill(1), .Length(10), .Fill(1)], .Center, 0), // flex_length0
+        ([(0, 45), (45, 10), (55, 45)], [.Fill(1), .Length(10), .Fill(1)], .End, 0), // flex_length0
+        ([(0, 35), (45, 10), (65, 35)], [.Fill(1), .Length(10), .Fill(1)], .Legacy, 10), // flex_length10
+        ([(0, 35), (45, 10), (65, 35)], [.Fill(1), .Length(10), .Fill(1)], .Start, 10), // flex_length10
+        ([(0, 35), (45, 10), (65, 35)], [.Fill(1), .Length(10), .Fill(1)], .Center, 10), // flex_length10
+        ([(0, 35), (45, 10), (65, 35)], [.Fill(1), .Length(10), .Fill(1)], .End, 10), // flex_length10
+        ([(10, 25), (45, 10), (65, 25)], [.Fill(1), .Length(10), .Fill(1)], .SpaceEvenly, 10), // flex_length10
+        ([(0, 35), (45, 10), (65, 35)], [.Fill(1), .Length(10), .Fill(1)], .SpaceBetween, 10), // flex_length10
+        ([(10, 15), (45, 10), (75, 15)], [.Fill(1), .Length(10), .Fill(1)], .SpaceAround, 10), // flex_length10
+    ]
+    for (expected, constraints, flex, spacing) in cases {
+        let rect = ratatui.layout.Rect.new(0, 0, 100, 1)
+        let layout = ratatui.layout.Layout.horizontal(constraints).flex(flex).spacing(ratatui.layout.Spacing.from_i16(spacing))
+        defer layout.release()
+        let areas = layout.split(rect)
+        defer areas.release()
+        assert layout_places(areas.as_ref()) == expected
+    }
+} }

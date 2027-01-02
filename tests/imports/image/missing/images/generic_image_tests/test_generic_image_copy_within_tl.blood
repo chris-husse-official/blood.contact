@@ -1,0 +1,11 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+test "images::generic_image::tests::test_generic_image_copy_within_tl" { provide { image.Rust } {
+    let expected: Vec<u8> = [0, 1, 2, 3, 4, 0, 1, 2, 8, 4, 5, 6, 12, 8, 9, 10]
+    let assert .Some(img) = image.GrayImage.from_raw(4, 4, [0u8, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+    let part = img.sub_image(0, 0, 4, 4)
+    assert part.copy_within(image.math.Rect { x: 0, y: 0, width: 3, height: 3 }, 1, 1)
+    part.release()
+    assert img.into_raw() == expected
+} }

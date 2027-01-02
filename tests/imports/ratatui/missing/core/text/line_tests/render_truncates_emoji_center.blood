@@ -1,0 +1,47 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.core.text
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_truncates_emoji_center" { provide { ratatui.Rust } {
+    for (line_width, buf_width, expected) in [
+        (6u16, 0u16, ""),
+        (6u16, 1u16, " "), // left side of "🦀"
+        (6u16, 2u16, "🦀"),
+        (6u16, 3u16, "b🦀"),
+        (6u16, 4u16, "b🦀c"),
+        (7u16, 0u16, ""),
+        (7u16, 1u16, " "), // right side of "🦀"
+        (7u16, 2u16, "🦀"),
+        (7u16, 3u16, "🦀c"),
+        (7u16, 4u16, "b🦀c"),
+        (8u16, 0u16, ""),
+        (8u16, 1u16, " "), // right side of "🦀"
+        (8u16, 2u16, " c"), // right side of "🦀c"
+        (8u16, 3u16, "🦀c"),
+        (8u16, 4u16, "🦀cd"),
+        (8u16, 5u16, "b🦀cd"),
+        (9u16, 0u16, ""),
+        (9u16, 1u16, "c"),
+        (9u16, 2u16, " c"), // right side of "🦀c"
+        (9u16, 3u16, " cd"),
+        (9u16, 4u16, "🦀cd"),
+        (9u16, 5u16, "🦀cde"),
+        (9u16, 6u16, "b🦀cde"),
+    ] {
+        // The crab is 2 characters wide, so that the centre can cut it on its left or its right side. Four widths of the line are
+        // enough for all cases.
+        let value = match line_width {
+            6 => "ab🦀cd",
+            7 => "ab🦀cde",
+            8 => "ab🦀cdef",
+            _ => "ab🦀cdefg",
+        }
+        let line = ratatui.prelude.Line.from_str(value).centered()
+        let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, buf_width, 1))
+        defer buf.release()
+        line.render(buf.area(), mut buf)
+        let wanted = line_buffer([expected])
+        defer wanted.release()
+        assert buf.eq(wanted)
+    }
+} }

@@ -1,0 +1,8 @@
+Package { name: "scraper_tests", src: "src", ffi: Ffi { rust: Rust { crates: [
+    Crate { name: "scraper", version: "=0.29.0" },
+    Crate { name: "ego-tree", version: "=0.11.1" },
+    Crate { name: "html5ever", version: "=0.40.1" },
+    Crate { name: "markup5ever", version: "=0.40.0" },
+    Crate { name: "selectors", version: "=0.41.0" },
+    Crate { name: "tendril", version: "=0.5.1" },
+] } } }

@@ -1,0 +1,15 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+// Differs: `from_masked` takes a borrow; `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui-core/src/text/masked.rs - text::masked::Masked (line 13)" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 5, 1))
+    defer buffer.release()
+    let password = ratatui.prelude.Masked.new("12345", 'x')
+    defer password.release()
+
+    ratatui.prelude.Text.from_masked(password).render(buffer.area(), mut buffer)
+    let expected = line_buffer(["xxxxx"])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

@@ -1,13 +1,35 @@
 # The bridge: how Blood calls a Rust crate
 
 What the code does now: `driver/`, `cargo-blood/`, and in the fork of Blood `compiler/rustimport/` and `std/rust/`. The
-[design](superpowers/specs/2026-12-30-blood-rust-interop-design.md) says why it is so, [add-crate.md](add-crate.md) how a crate is brought over,
+designs of [the bridge](superpowers/specs/2026-12-30-blood-rust-interop-design.md) and of [the import](superpowers/specs/2027-01-01-import-crates-directly-design.md) say why it is so, [add-crate.md](add-crate.md) how a crate is brought over,
 [status.md](status.md) what works and what does not. Where the design says something else, this page holds.
 
-`schema_version` of the view is **9** (`RUST_VIEW_SCHEMA` in the fork). It stands for the calling convention as well: another number is refused,
-and after a change of either side every library has to be built again with `cargo blood build`.
+`schema_version` of the view is **10** (`RUST_VIEW_SCHEMA` in the fork). It stands for the calling convention as well: another number is refused,
+and after a change of either side every library has to be built again: an import by the next command, a bridge with `cargo blood build`.
 
 ## 1. From a crate to a Blood package
+
+There are two ways. A user **imports** crates: `package.blood` names them, and there is no Rust to write. A **bridge** by hand, with marks, is what we use ourselves: for the crates at the
+root of this repository, in `conformance/`, and for the tests of the bridge.
+
+### The import
+
+```
+crates in package.blood -- blood: cargo-blood import --> .blood/rust/<target>/current/ (one library, a view of each crate) -- blood --> program
+```
+
+- `ffi: Ffi { rust: Rust { crates: [Crate { name: "jiff", version: "0.2" }] } }`. A `Crate` has `name`, and `version` or `path`; it can have `as`, `features`, `default_features`, `require`
+  (paths that the import may not leave out) and `exact`. Beside `crates`, `Rust` can have `profile: Profile { lto, opt_level, codegen_units }`, and neither `dir` nor `targets`.
+- The crates of all packages of a project are one request: one library, one `Cargo.lock` beside `package.lock`, no crate in two versions. A package sees only the crates that it names.
+- `blood build`, `check`, `test` and `run` bring the import up to date first. If nothing that it was made from has changed, no tool of Rust is started. `--offline` (or `BLOOD_OFFLINE`)
+  keeps cargo off the network, `--frozen` also off `Cargo.lock`, and a command that writes nothing refuses an import that is not current.
+- Cargo runs once for all crates, always with `--release`, on a crate that `cargo-blood` generates in Blood's build folder, never in the project's folder. `cargo-blood` is the one beside
+  `blood`, or in the folder that `BLOOD_RUST_TOOLS` names. The toolchain is found through `rustup` and is never installed: the message prints the command.
+- Each crate is a namespace with one service, `Rust`, and a namespace in it for each module of Rust. An item has one path, the shortest public one.
+- What is public and reachable is imported, without what is `#[doc(hidden)]` or begins with `__`. What cannot cross is left out with its reason and stops nothing, unless `require` names it.
+- `blood rust` lists the crates of the project, `blood rust <crate>` what of one is left out. A crate imported by `path` can require an item itself, with `blood::visible`.
+
+### A bridge by hand
 
 ```
 bridge crate (Rust, with marks) -- cargo blood build --> rust-out/libblood_rust.a + rust-out/view.bview.json -- blood --> program
@@ -15,7 +37,7 @@ bridge crate (Rust, with marks) -- cargo blood build --> rust-out/libblood_rust.
 
 - `cargo blood build [-p CRATE] [--target T] [--out DIR]` builds **one** crate, with all of its dependencies, into one static library. `DIR` is
   `rust-out` if it is not named. It runs cargo with `blood-rustc` (the driver) as the compiler of that crate.
-- A Blood package imports one library: `ffi: Ffi { rust: Rust { dir: "rust-out" } }`. For wasm it lists a directory for each target:
+- A Blood package with a bridge has one library: `ffi: Ffi { rust: Rust { dir: "rust-out" } }`. For wasm it lists a directory for each target:
   `targets: [RustTarget { target: "wasm32-wasi", dir: "rust-wasi" }]`. The directory has to be inside the package.
 - Only the package that is built can import a library. A dependency with one is refused.
 - The name of the crate (`[lib] name`) is the namespace in Blood, and its service is `Rust`: `needs { rx.Rust }`, `provide { rx.Rust }`.
@@ -26,6 +48,8 @@ bridge crate (Rust, with marks) -- cargo blood build --> rust-out/libblood_rust.
   `RUSTFLAGS` win over it. Use the same value for both: nothing compares them.
 
 ## 2. The marks
+
+They are for a bridge by hand. An import needs none.
 
 Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell cargo about the name:
 `[lints.rust] unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }`.
@@ -140,7 +164,7 @@ take what a result takes, an `async` function what a function takes, a closure t
 | `&mut Vec<T>` | y | - | - | - | - | - | - | - |
 | `S` with serde alone | y | y | - | y | y | y | - | - |
 | `Vec<S>` | y | - | - | y | y | - | - | - |
-| `Vec<Object>` without a name, `&Vec<(T, u32)>`, `&[Object]`, `Box<Object>`, `Arc<Object>`, `Vec<&str>`, `u128`, `&Path`, `Range`, `NonZero` | - | - | - | - | - | - | - | - |
+| `Vec<Object>` without a name, `&Vec<(T, u32)>`, `&[Object]`, `Box<Object>`, `Arc<Object>`, `Vec<&str>`, `u128`, `&Path`, `Range`, `NonZero` without a name | - | - | - | - | - | - | - | - |
 
 A `&[&str]` is a list of texts in Blood (`frame.select_columns(["a", "b"])`), made for the call, so nothing that the function gives back or keeps may borrow from it.
 
@@ -201,7 +225,7 @@ unwinds, 1 done or `Ok`, 2 `Err`, 3 the answer is in Rust's room, `1 + n` varian
 
 ## 5. The view
 
-`view.bview.json`, written by `driver/src/view.rs`, read by `compiler/rustimport/`.
+`view.bview.json`, written by `driver/src/view.rs`, read by `compiler/rustimport/`. A bridge has one. An import has one for each crate, with the same `lib_digest`, and no `sources`: those are in `state.json` (below).
 
 | Field | |
 |---|---|
@@ -210,13 +234,18 @@ unwinds, 1 done or `Ok`, 2 `Err`, 3 the answer is in Rust's room, `1 + n` varian
 | `types` | `struct`, `enum` (with `stream`, `recursive`, `key` if so), `object` (`size`, `align` if it is more than a word, `drop`, `send`, `sync`, `lifetimes`, `elements`), `inline` (`Copy` with private fields), `message` (an error as its text) |
 | `functions` | `owner`, `name`, `symbol`, `params`, `result`, `error`, `borrows`; and if there is a reason `lent_symbol`, `generics`, `elements`, `async` |
 | a `result` of the kind `parts` | `name` and `variants` with their `fields`: the type that only this function gives, for an enum of objects |
-| `skipped` | `item`, `reason` |
+| `skipped` | `item`, `reason`, and `instead` if the item is there under another path |
 | `helpers`, `exact`, `stream`, `operations`, `values` | only if a function needs them |
+| `module` of a free function, `crate` of a named type | in an import: the module that it is in, and the other crate that has the type |
 
 - `borrows` has a list for each lifetime in the result: `{"param": i}` is the borrow of that parameter, `{"param": i, "lifetime": n}` one that its type passes on. An empty list is `'static`.
 - `async` is `{"start": null}` or has the type of the operation, its symbols, and which parameters are `lent` to it and which are `taken` and come back.
 - `elements` are type parameters with what they `need`; `generics` those that only serde reads or writes.
 - A size holds for one target. Nothing else in the view tells of a layout.
+
+Beside the library of an import lies `state.json`, written by `cargo-blood/src/import.rs` and read by `compiler/drive_core/workspace/manifest/crates.blood`, with a `schema_version` of its own (1):
+digests of the request, of `Cargo.lock`, of the tools and of each local source file, `BLOOD_CPU`, `RUSTFLAGS`, and the version of each crate. By it `blood` tells without starting anything of Rust
+whether the import is current. An editor does not compare the two variables.
 
 ## 6. Safety
 
@@ -228,7 +257,8 @@ What a crate's author and a Blood program can rely on: safe Blood code causes no
 - **Threads.** `Send` and `Sync` come from rustc. An object without them cannot reach another task.
 - **Panics.** A panic in Rust is caught and is a trap in Blood. On wasm32 it ends the machine. A trap of Blood inside a closure that Rust calls ends the program.
 - **Types apart.** All types of Blood are one type to Rust. So the driver looks through the finished library and refuses it if something asks for the `TypeId` of a type with a value of Blood in it
-  (`told_apart.rs`), or keeps code that can make such a value (`makers.rs`). One such function stops the build of the whole library.
+  (`told_apart.rs`), or keeps code that can make such a value (`makers.rs`). One such function stops the build of a bridge's whole library. An import leaves out the functions that lead
+  there, with the reason, and builds again, until the library holds; if it cannot tell which one it is, everything that could be. A library that fails the check is never published.
   A `Box<dyn Any>` with such a value is refused for the `type_id` in its table of functions, even if nobody calls it. With the mark `keeps_any` that place gets a
   function that panics, so the library is built, and a question that comes at run time is a trap, never a wrong answer. Code that names the type when it asks is refused as before.
 - **Same bounds for what leads into a container.** A value has only the operations of the function that put it in. So where a result is tied to another type of the call, as `Entry<K, V>` is to
@@ -259,6 +289,8 @@ What a crate's author and a Blood program can rely on: safe Blood code causes no
 - Everything new, and every bug, has its smallest case in `rust/`, the crate that the gates run: [add-crate.md](add-crate.md#the-crate-rust). What has to be refused goes into `rust/refused/`.
 - A new kind of value: try it in every column of the table above, inside a closure, and in an `async` function. Add it to `LEAVES` or `BORROWS` in `e2e/kinds/generate.py`, and run `just kinds`.
 - No name of a crate or of a test in the driver, the compiler or `std`.
+- What an import takes from a crate is decided in `driver/src/reader.rs` (what is public, and its path) and `driver/src/import.rs` (what is left out, until the library holds). A reason that gives advice goes through
+  `driver/src/reasons.rs`: whoever imports a crate can't change it, so the import has a text of its own there.
 - A new need of a type parameter: a row in `TRAITS` of `driver/src/erased/bounds.rs`, an arm in `blood_trait` (`compiler/rustimport/element.blood`) and in `glue_source` (`glue.blood`).
 - A new wrapper through which Rust can make a `T` has to call `expect` (`erased.rs`), or the library is refused.
 - What Rust gets as an address has to live to the end of the call: `std.rust.hold`.

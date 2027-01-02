@@ -1,0 +1,15 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+test "images::buffer::test::pixels_on_large_buffer" { provide { image.Rust } {
+    let assert .Some(img) = image.RgbImage.from_raw(1, 1, Vec.filled(6, 0u8))
+    defer img.release()
+
+    assert img.pixels().count() == 1
+    assert img.enumerate_pixels().count() == 1
+    assert img.pixels_mut().count() == 1
+    assert img.enumerate_pixels_mut().count() == 1
+
+    assert img.rows().count() == 1
+    assert img.rows_mut().count() == 1
+} }

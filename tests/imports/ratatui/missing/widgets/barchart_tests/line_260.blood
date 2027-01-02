@@ -1,0 +1,9 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/barchart.rs - barchart::BarChart<'a>::max (line 260)" { provide { ratatui.Rust } {
+    ratatui.widgets.BarChart.default()
+        .data(ratatui.widgets.BarGroup.from_array([("foo", 1), ("bar", 2), ("baz", 100)]))
+        .max(2)
+        .release()
+} }

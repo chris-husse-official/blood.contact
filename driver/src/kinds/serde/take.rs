@@ -4,6 +4,7 @@
 
 use crate::erased;
 use crate::kinds::closure::bounds::{Bounds, is_one};
+use crate::reasons;
 use crate::subset::{Collector, Refusal, Shape};
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
@@ -14,6 +15,7 @@ use rustc_span::{DUMMY_SP, Symbol, sym};
 use std::path::PathBuf;
 
 /// One type parameter of a function.
+#[derive(Clone)]
 pub struct Value {
     pub name: String,
     /// Where it stands among all parameters of the function.
@@ -36,8 +38,6 @@ impl Value {
 
 /// Why no result is a `&` of one, or of what has one in it.
 pub const LENT: &str = "is a borrow of a copy: return the value without the `&`";
-
-const GENERIC: &str = "generic: expose a free function that picks the types";
 
 impl<'tcx> Collector<'_, 'tcx> {
     /// Whether the type parameters that the function itself has are values that cross as words and a text. That is
@@ -120,7 +120,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                     kept: false,
                     is_named: !synthetic,
                 }),
-                GenericParamDefKind::Const { .. } => return Err(GENERIC.into()),
+                GenericParamDefKind::Const { .. } => return Err(reasons::a_constant().into()),
             }
         }
         let mut missing = None;
@@ -154,17 +154,11 @@ impl<'tcx> Collector<'_, 'tcx> {
             }
         }
         if let Some(Value { name, .. }) = values.iter().find(|v| !v.write && !v.read) {
-            return Err(format!(
-                "its type parameter `{name}` has neither `Serialize` nor `Deserialize`, but another one has: give it one \
-                 of them too, or expose two functions"
-            ));
+            return Err(reasons::only_one_with_serde(name));
         }
         if let Some((index, bound)) = missing {
             let name = &values.iter().find(|v| v.index == index).expect("it is from there").name;
-            return Err(format!(
-                "its type parameter `{name}` needs `{bound}`, and a Blood value has only what serde needs: expose a \
-                 function without that bound"
-            ));
+            return Err(reasons::more_than_serde(name, bound));
         }
         if values.len() > MOST {
             return Err(format!("it has more than {MOST} type parameters"));
@@ -205,12 +199,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         let is_list = matches!(ty.kind(), ty::Slice(of) if self.value(*of).is_some());
         match held {
             Some(value) if !is_list => {
-                let why = format!(
-                    "holds a `{value}`: a value of Blood's own stands alone, in a `Vec` or in a slice, and in a \
-                     result in an `Option` or a tuple. Make all of it the type parameter, or write a function that \
-                     takes it apart"
-                );
-                Refusal { why: why.into(), ..refusal }
+                Refusal { why: reasons::holds_a_value(value).into(), ..refusal }
             }
             _ => refusal,
         }

@@ -1,0 +1,14 @@
+// missing: fn.hidden.beside_all
+namespace url_tests.tests
+
+test "tests/unit.rs - test_set_href" { provide { url.Rust } {
+    let u = url.Url.parse("https://existing.url")?
+    defer u.release()
+
+    assert (try url.quirks.set_href(mut u, "mal//formed")) is .Err(_)
+
+    assert (try url.quirks.set_href(mut u, "https://user:pass@domain.com:9742/path/file.ext?key=val&key2=val2#fragment")) is .Ok(_)
+    let expected = url.Url.parse("https://user:pass@domain.com:9742/path/file.ext?key=val&key2=val2#fragment")?
+    defer expected.release()
+    assert u.eq(expected)
+} }

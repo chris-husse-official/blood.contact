@@ -1,0 +1,8 @@
+// missing: type.ref_mut.number.result
+namespace ratatui_tests.widgets.table
+
+test "ratatui_widgets::table::state::tests::offset_mut" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new()
+    state.offset_mut().set(1)
+    assert state.offset() == 1
+} }

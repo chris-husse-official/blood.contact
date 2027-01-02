@@ -1,0 +1,17 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line stands for `Span::raw`.
+test "ratatui_core::text::span::tests::widget::render_out_of_bounds" { provide { ratatui.Rust } {
+    for (x, y) in [(20u16, 0u16), (0u16, 20u16), (20u16, 20u16)] {
+        let small_buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 1))
+        defer small_buf.release()
+        let out_of_bounds = ratatui.layout.Rect.new(x, y, 10, 1)
+        let source = ratatui.prelude.Line.from_str("Hello, World!")
+        defer source.release()
+        source.to_span().render(out_of_bounds, mut small_buf)
+        let expected = ratatui.buffer.Buffer.empty(small_buf.area())
+        defer expected.release()
+        assert small_buf.eq(expected)
+    }
+} }

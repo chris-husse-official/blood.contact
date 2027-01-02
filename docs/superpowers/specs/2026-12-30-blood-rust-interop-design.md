@@ -3,7 +3,7 @@
 Status: hardened draft for approval · 2026-12-30
 
 > **Built, and partly overtaken (2027-01-01).** How the bridge works now is in [docs/bridge.md](../../bridge.md), what works and what is missing in [docs/status.md](../../status.md). Read this page for the
-> reasons. Where it differs, bridge.md holds: closures go both ways (the non-goals say they don't), the view has `schema_version` 7 (not 3), results may borrow from `&mut`, and most of §8 "Still unproved" has been
+> reasons. Where it differs, bridge.md holds: closures go both ways (the non-goals say they don't), the view has `schema_version` 10 (not 3), results may borrow from `&mut`, and most of §8 "Still unproved" has been
 > proved by the suites. §7 to §9 tell history.
 
 Every claim marked **[proved]** was run against Blood 0.0.28 (debug and `--release`, LLVM) or cargo on
@@ -25,6 +25,8 @@ just code in Rust.")
 
 1. A type is exposed with one inert attribute; Blood uses it with no glue. Third-party crates that know
    nothing about Blood are exposed from the consumer's own crate, one line per type. Core from the start.
+   > **Changed (2027-01-01):** a user needs no attribute and no Rust: `package.blood` names the crate, and what can cross of its public API is there. The attributes remain for bridges written by hand.
+   > Where this differs from [the design of the import](2027-01-01-import-crates-directly-design.md), that one holds.
 2. The Blood compiler itself understands Rust imports: a manifest field, no generated files on disk.
 3. Borrowed results (`-> &str`, `-> RopeSlice<'_>`) are checked Blood views tied to their owner: no copy,
    no `std.Unsafe`.
@@ -39,7 +41,9 @@ just code in Rust.")
 - macOS arm64 `--dev` (not testable here; port later).
 - Rust calling Blood; callbacks into Blood.
 - Blood running cargo. Building Rust is a separate command.
+  > **Changed (2027-01-01):** for crates named in `package.blood`, `blood` runs cargo itself, and only when something that the import was made from has changed: [the design of the import](2027-01-01-import-crates-directly-design.md).
 - Exposing a crate without anyone choosing which types.
+  > **Changed (2027-01-01):** an import takes all that is public and can cross: [the design of the import](2027-01-01-import-crates-directly-design.md).
 - Validating the crates. Tests look for errors at the boundary only.
 - Faking a Rust service in tests; Rust crates in dependency packages (refused with a clear message).
 
@@ -94,6 +98,9 @@ and generic or `#[inline]` third-party methods have no symbol to call).
 ## The design
 
 ### 1. Rust side
+
+> **Changed (2027-01-01):** this is the bridge written by hand. An import has no consumer crate of the user's: `blood` has one library and a view for each crate made for all packages of a project, from a crate that
+> it generates, and the driver reads the public API instead of marks. See [the design of the import](2027-01-01-import-crates-directly-design.md).
 
 **One consumer crate per Blood package.** It is either the crate itself or a small crate that re-exports
 others. Its name is the Blood namespace. `cargo blood build` runs, on that crate and with its own
@@ -402,6 +409,9 @@ say what it captures, so nothing could check it for another thread), and a name 
 with the order of the functions).
 
 ### 5. The Blood compiler side
+
+> **Changed (2027-01-01):** the manifest also has `crates`, for which `blood` brings the import up to date before a command. Each crate is a package with a namespace for each module of Rust, and several packages can name
+> the same crate. See [the design of the import](2027-01-01-import-crates-directly-design.md).
 
 - **Manifest:** one new `Ffi` field names the output directory: `rust: Rust { dir: "rust-out" }`. A library for another target
   has a directory of its own, `targets: [RustTarget { target: "wasm32-wasi", dir: "rust-wasi" }]`; each is checked by itself. The library is linked like any archive and

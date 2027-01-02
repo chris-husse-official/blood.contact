@@ -1,0 +1,356 @@
+/// From `ratatui-core/src/buffer/buffer.rs`.
+namespace ratatui_tests.core.buffer
+
+/// Whether `cell_mut(at)` is `Some(&mut expected)`.
+priv fn buffer_mut_is(mut buffer: ratatui.buffer.Buffer, at: ratatui.layout.Position, expected: ratatui.buffer.Cell) -> bool needs { ratatui.Rust } {
+    if buffer.cell_mut(at) is .Some(found) {
+        let same = found.eq(expected)
+        found.release()
+        same
+    } else { false }
+}
+
+/// Whether `cell_mut(at)` is `None`.
+priv fn buffer_mut_is_none(mut buffer: ratatui.buffer.Buffer, at: ratatui.layout.Position) -> bool needs { ratatui.Rust } {
+    if buffer.cell_mut(at) is .Some(found) {
+        found.release()
+        false
+    } else { true }
+}
+
+// Differs: the tuple for a `Position` is converted with `From`.
+test "ratatui-core/src/buffer/buffer.rs - buffer::buffer::Buffer::cell (line 167)" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 10))
+    defer buffer.release()
+    let blank = ratatui.buffer.Cell.default()
+    defer blank.release()
+    assert buffer.cell(ratatui.layout.Position.new(0, 0)) is .Some(cell) && cell.eq(blank)
+    assert buffer.cell(ratatui.layout.Position.new(10, 10)) is .None
+    assert buffer.cell(ratatui.layout.Position.from_u16_u16((0, 0))) is .Some(cell) && cell.eq(blank)
+    assert buffer.cell(ratatui.layout.Position.from_u16_u16((10, 10))) is .None
+} }
+
+// Differs: the tuple for a `Position` is converted with `From`.
+test "ratatui-core/src/buffer/buffer.rs - buffer::buffer::Buffer::cell_mut (line 196)" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 10))
+    defer buffer.release()
+    if buffer.cell_mut(ratatui.layout.Position.new(0, 0)) is .Some(cell) {
+        cell.set_symbol("A").release()
+        cell.release()
+    }
+    if buffer.cell_mut(ratatui.layout.Position.from_u16_u16((0, 0))) is .Some(cell) {
+        cell.set_style(ratatui.prelude.Style.default().fg(.Red)).release()
+        cell.release()
+    }
+} }
+
+test "ratatui-core/src/buffer/buffer.rs - buffer::buffer::Buffer::index_of (line 225)" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(200, 100, 10, 10))
+    defer buffer.release()
+    // Global coordinates to the top corner of this buffer's area
+    assert buffer.index_of(200, 100) == 0
+} }
+
+test "ratatui-core/src/buffer/buffer.rs - buffer::buffer::Buffer::index_of (line 238)" { provide { std.test.TrapChild, std.os.Libc, ratatui.Rust } {
+    // Top coordinate is outside of the buffer in global coordinate space, as the Buffer's area starts at (200, 100).
+    let _ = ratatui_tests.panicked({ =>
+        let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(200, 100, 10, 10))
+        defer buffer.release()
+        let _ = buffer.index_of(0, 0)
+    })?
+} }
+
+test "ratatui-core/src/buffer/buffer.rs - buffer::buffer::Buffer::pos_of (line 285)" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(200, 100, 10, 10)
+    let buffer = ratatui.buffer.Buffer.empty(rect)
+    defer buffer.release()
+    assert buffer.pos_of(0) == (200u16, 100u16)
+    assert buffer.pos_of(14) == (204u16, 101u16)
+} }
+
+// Differs: `content.len()` is `area().area()`, which it is always equal to.
+test "ratatui_core::buffer::buffer::tests::it_translates_to_and_from_coordinates" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(200, 100, 50, 80)
+    let buf = ratatui.buffer.Buffer.empty(rect)
+    defer buf.release()
+    let count = buf.area().area().to_u64()
+    // First cell is at the upper left corner.
+    assert buf.pos_of(0) == (200u16, 100u16)
+    assert buf.index_of(200, 100) == 0
+    // Last cell is in the lower right.
+    assert buf.pos_of(count - 1) == (249u16, 179u16)
+    assert buf.index_of(249, 179) == count - 1
+} }
+
+test "ratatui_core::buffer::buffer::tests::index_of_panics_on_out_of_bounds" { provide { std.test.TrapChild, std.os.Libc, ratatui.Rust } {
+    let cases: Vec<(u16, u16)> = [(9, 10), (10, 9), (20, 10), (10, 20)]
+    for (x, y) in cases {
+        assert ratatui_tests.panicked({ =>
+            let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(10, 10, 10, 10))
+            defer buf.release()
+            let _ = buf.index_of(x, y)
+        })?.contains("index outside of buffer: the area is Rect { x: 10, y: 10, width: 10, height: 10 } but index is")
+    }
+} }
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line; the tuple for a `Position` is converted with `From`.
+test "ratatui_core::buffer::buffer::tests::test_cell" { provide { ratatui.Rust } {
+    let buf = ratatui_tests.rstyle_lines(["Hello", "World"])
+    defer buf.release()
+    let expected = ratatui.buffer.Cell.default()
+    defer expected.release()
+    expected.set_symbol("H").release()
+    assert buf.cell(ratatui.layout.Position.from_u16_u16((0, 0))) is .Some(cell) && cell.eq(expected)
+    assert buf.cell(ratatui.layout.Position.from_u16_u16((10, 10))) is .None
+    assert buf.cell(ratatui.layout.Position.new(0, 0)) is .Some(cell) && cell.eq(expected)
+    assert buf.cell(ratatui.layout.Position.new(10, 10)) is .None
+} }
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line; the tuple for a `Position` is converted with `From`.
+test "ratatui_core::buffer::buffer::tests::test_cell_mut" { provide { ratatui.Rust } {
+    let buf = ratatui_tests.rstyle_lines(["Hello", "World"])
+    defer buf.release()
+    let expected = ratatui.buffer.Cell.default()
+    defer expected.release()
+    expected.set_symbol("H").release()
+    assert buffer_mut_is(mut buf, ratatui.layout.Position.from_u16_u16((0, 0)), expected)
+    assert buffer_mut_is_none(mut buf, ratatui.layout.Position.from_u16_u16((10, 10)))
+    assert buffer_mut_is(mut buf, ratatui.layout.Position.new(0, 0), expected)
+    assert buffer_mut_is_none(mut buf, ratatui.layout.Position.new(10, 10))
+} }
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line.
+test "ratatui_core::buffer::buffer::tests::set_string" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 5, 1)
+    let buffer = ratatui.buffer.Buffer.empty(area)
+    defer buffer.release()
+    // Zero-width
+    let _ = buffer.set_stringn(0, 0, "aaa", 0, ratatui.prelude.Style.default())
+    assert ratatui_tests.rstyle_is(buffer, ["     "])
+    buffer.set_string(0, 0, "aaa", ratatui.prelude.Style.default())
+    assert ratatui_tests.rstyle_is(buffer, ["aaa  "])
+    // Width limit:
+    let _ = buffer.set_stringn(0, 0, "bbbbbbbbbbbbbb", 4, ratatui.prelude.Style.default())
+    assert ratatui_tests.rstyle_is(buffer, ["bbbb "])
+    buffer.set_string(0, 0, "12345", ratatui.prelude.Style.default())
+    assert ratatui_tests.rstyle_is(buffer, ["12345"])
+    // Width truncation:
+    buffer.set_string(0, 0, "123456", ratatui.prelude.Style.default())
+    assert ratatui_tests.rstyle_is(buffer, ["12345"])
+    // multi-line
+    let two = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 5, 2))
+    defer two.release()
+    two.set_string(0, 0, "12345", ratatui.prelude.Style.default())
+    two.set_string(0, 1, "67890", ratatui.prelude.Style.default())
+    assert ratatui_tests.rstyle_is(two, ["12345", "67890"])
+} }
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line.
+test "ratatui_core::buffer::buffer::tests::set_string_multi_width_overwrite" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 5, 1)
+    let buffer = ratatui.buffer.Buffer.empty(area)
+    defer buffer.release()
+    // multi-width overwrite
+    buffer.set_string(0, 0, "aaaaa", ratatui.prelude.Style.default())
+    buffer.set_string(0, 0, "称号", ratatui.prelude.Style.default())
+    assert ratatui_tests.rstyle_is(buffer, ["称号a"])
+} }
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line.
+test "ratatui_core::buffer::buffer::tests::set_string_double_width" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 5, 1)
+    let buffer = ratatui.buffer.Buffer.empty(area)
+    defer buffer.release()
+    buffer.set_string(0, 0, "コン", ratatui.prelude.Style.default())
+    assert ratatui_tests.rstyle_is(buffer, ["コン "])
+    // Only 1 space left.
+    buffer.set_string(0, 0, "コンピ", ratatui.prelude.Style.default())
+    assert ratatui_tests.rstyle_is(buffer, ["コン "])
+} }
+
+// Differs: `content[i]` is `get(i, 0)` or `get_mut(i, 0)`.
+test "ratatui_core::buffer::buffer::tests::set_string_halfwidth_katakana_with_dakuten" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 5, 1)
+    // Fullwidth katakana: 2 cells
+    let full = ratatui.buffer.Buffer.empty(area)
+    defer full.release()
+    full.set_string(0, 0, "ガ", ratatui.prelude.Style.default())
+    let expected = ratatui.buffer.Buffer.empty(area)
+    defer expected.release()
+    expected.set_string(0, 0, "ガ", ratatui.prelude.Style.default())
+    assert full.eq(expected)
+    // Halfwidth katakana (no dakuten): 1 cell
+    let half = ratatui.buffer.Buffer.empty(area)
+    defer half.release()
+    half.set_string(0, 0, "ｶ", ratatui.prelude.Style.default())
+    assert half.get(0, 0).symbol() == "ｶ"
+    assert half.get(1, 0).symbol() == " "
+    // Halfwidth katakana + non-combining dakuten (U+FF9E): the whole cluster is in cell 0, and cell 1 is reset (width 2)
+    let dakuten = ratatui.buffer.Buffer.empty(area)
+    defer dakuten.release()
+    dakuten.set_string(0, 0, "ｶﾞ", ratatui.prelude.Style.default())
+    assert dakuten.get(0, 0).symbol() == "ｶﾞ"
+    assert dakuten.get(1, 0).symbol() == " "
+    assert dakuten.get(2, 0).symbol() == " "
+    // Halfwidth katakana + non-combining handakuten (U+FF9F): grapheme cluster takes 2 cells
+    let handakuten = ratatui.buffer.Buffer.empty(area)
+    defer handakuten.release()
+    handakuten.set_string(0, 0, "ﾊﾟ", ratatui.prelude.Style.default())
+    assert handakuten.get(0, 0).symbol() == "ﾊﾟ"
+    assert handakuten.get(1, 0).symbol() == " "
+    assert handakuten.get(2, 0).symbol() == " "
+    // Multiple halfwidth katakana with dakuten: each cluster takes 2 cells (4 total)
+    let several = ratatui.buffer.Buffer.empty(area)
+    defer several.release()
+    several.set_string(0, 0, "ｶﾞｷﾞ", ratatui.prelude.Style.default())
+    assert several.get(0, 0).symbol() == "ｶﾞ"
+    assert several.get(1, 0).symbol() == " "
+    assert several.get(2, 0).symbol() == "ｷﾞ"
+    assert several.get(3, 0).symbol() == " "
+    assert several.get(4, 0).symbol() == " "
+    // Overflow: only first 2 grapheme clusters fit (4 cells out of 5)
+    let overflow = ratatui.buffer.Buffer.empty(area)
+    defer overflow.release()
+    overflow.set_string(0, 0, "ｶﾞｷﾞｸﾞ", ratatui.prelude.Style.default())
+    assert overflow.get(0, 0).symbol() == "ｶﾞ"
+    assert overflow.get(1, 0).symbol() == " "
+    assert overflow.get(2, 0).symbol() == "ｷﾞ"
+    assert overflow.get(3, 0).symbol() == " "
+    assert overflow.get(4, 0).symbol() == " "
+} }
+
+// Differs: `content[i]` is `get(i, 0)` or `get_mut(i, 0)`.
+test "ratatui_core::buffer::buffer::tests::set_string_combining_vs_halfwidth_dakuten" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 5, 1)
+    // Combining dakuten (U+3099): merges with the katakana into a single cell (width 1)
+    let buffer1 = ratatui.buffer.Buffer.empty(area)
+    defer buffer1.release()
+    let (x1, _) = buffer1.set_stringn(0, 0, "ｶ゙", std.u64.MAX, ratatui.prelude.Style.default())
+    assert buffer1.get(0, 0).symbol() == "ｶ゙"
+    assert buffer1.get(0, 0).cell_width() == 1
+    assert x1 == 1
+    // Non-combining halfwidth dakuten (U+FF9E): the cluster is stored in cell 0, but takes 2 cells width
+    let buffer2 = ratatui.buffer.Buffer.empty(area)
+    defer buffer2.release()
+    let (x2, _) = buffer2.set_stringn(0, 0, "ｶﾞ", std.u64.MAX, ratatui.prelude.Style.default())
+    assert buffer2.get(0, 0).symbol() == "ｶﾞ"
+    assert buffer2.get(0, 0).cell_width() == 2
+    assert x2 == 2
+} }
+
+// Differs: `Line::raw(x)` is `Line::from(x)`.
+test "ratatui_core::buffer::buffer::tests::set_line_raw" { provide { ratatui.Rust } {
+    let cases: Vec<(str, str)> = [("", "     "), ("1", "1    "), ("12345", "12345"), ("123456", "12345")]
+    for (content, expected) in cases {
+        let small = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 5, 1))
+        defer small.release()
+        let line = ratatui.prelude.Line.from_str(content)
+        defer line.release()
+        let _ = small.set_line(0, 0, line, 5)
+        // note: testing with empty / set_string here instead of with_lines because with_lines calls set_line
+        let wanted = ratatui.buffer.Buffer.empty(small.area())
+        defer wanted.release()
+        wanted.set_string(0, 0, expected, ratatui.prelude.Style.default())
+        assert small.eq(wanted)
+    }
+} }
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line, with `x.red()` as the style of its line.
+test "ratatui_core::buffer::buffer::tests::set_style" { provide { ratatui.Rust } {
+    let buffer = ratatui_tests.rstyle_lines(["aaaaa", "bbbbb", "ccccc"])
+    defer buffer.release()
+    buffer.set_style(ratatui.layout.Rect.new(0, 1, 5, 1), ratatui.prelude.Style.new().red())
+    let expected = ratatui_tests.rstyle_styled_lines([("aaaaa", ratatui.prelude.Style.new()), ("bbbbb", ratatui.prelude.Style.new().red()), ("ccccc", ratatui.prelude.Style.new())])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line, with `x.red()` as the style of its line.
+test "ratatui_core::buffer::buffer::tests::set_style_does_not_panic_when_out_of_area" { provide { ratatui.Rust } {
+    let buffer = ratatui_tests.rstyle_lines(["aaaaa", "bbbbb", "ccccc"])
+    defer buffer.release()
+    buffer.set_style(ratatui.layout.Rect.new(0, 1, 10, 3), ratatui.prelude.Style.new().red())
+    let expected = ratatui_tests.rstyle_styled_lines([("aaaaa", ratatui.prelude.Style.new()), ("bbbbb", ratatui.prelude.Style.new().red()), ("ccccc", ratatui.prelude.Style.new().red())])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line; `Cell::new("x")` is `Cell::from('x')`.
+test "ratatui_core::buffer::buffer::tests::merge" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.layout.Rect, ratatui.layout.Rect, Vec<str>)> = [
+        (ratatui.layout.Rect.new(0, 0, 2, 2), ratatui.layout.Rect.new(0, 2, 2, 2), ["11", "11", "22", "22"]),
+        (ratatui.layout.Rect.new(2, 2, 2, 2), ratatui.layout.Rect.new(0, 0, 2, 2), ["22  ", "22  ", "  11", "  11"]),
+    ]
+    for (first, second, expected) in cases {
+        let one = ratatui.buffer.Buffer.filled(first, ratatui.buffer.Cell.from(std.text.Char('1')))
+        defer one.release()
+        let two = ratatui.buffer.Buffer.filled(second, ratatui.buffer.Cell.from(std.text.Char('2')))
+        defer two.release()
+        one.merge(two)
+        assert ratatui_tests.rstyle_is(one, expected)
+    }
+} }
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line; `Cell::new("x")` is `Cell::from('x')`; `expected.area = ..` is `resize` to an area of the same size, which changes nothing else.
+test "ratatui_core::buffer::buffer::tests::merge_with_offset" { provide { ratatui.Rust } {
+    let one = ratatui.buffer.Buffer.filled(ratatui.layout.Rect { x: 3, y: 3, width: 2, height: 2 }, ratatui.buffer.Cell.from(std.text.Char('1')))
+    defer one.release()
+    let two = ratatui.buffer.Buffer.filled(ratatui.layout.Rect { x: 1, y: 1, width: 3, height: 4 }, ratatui.buffer.Cell.from(std.text.Char('2')))
+    defer two.release()
+    one.merge(two)
+    let expected = ratatui_tests.rstyle_lines(["222 ", "222 ", "2221", "2221"])
+    defer expected.release()
+    expected.resize(ratatui.layout.Rect { x: 1, y: 1, width: 4, height: 4 })
+    assert one.eq(expected)
+} }
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line; `Cell::new("x")` is `Cell::from('x')`.
+test "ratatui_core::buffer::buffer::tests::control_sequence_rendered_full" { provide { ratatui.Rust } {
+    let text = "I \x1b[0;36mwas\x1b[0m here!"
+    let buffer = ratatui.buffer.Buffer.filled(ratatui.layout.Rect.new(0, 0, 25, 3), ratatui.buffer.Cell.from(std.text.Char('x')))
+    defer buffer.release()
+    buffer.set_string(1, 1, text, ratatui.prelude.Style.new())
+    assert ratatui_tests.rstyle_is(buffer, ["xxxxxxxxxxxxxxxxxxxxxxxxx", "xI [0;36mwas[0m here!xxxx", "xxxxxxxxxxxxxxxxxxxxxxxxx"])
+} }
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line; `Cell::new("x")` is `Cell::from('x')`.
+test "ratatui_core::buffer::buffer::tests::control_sequence_rendered_partially" { provide { ratatui.Rust } {
+    let text = "I \x1b[0;36mwas\x1b[0m here!"
+    let buffer = ratatui.buffer.Buffer.filled(ratatui.layout.Rect.new(0, 0, 11, 3), ratatui.buffer.Cell.from(std.text.Char('x')))
+    defer buffer.release()
+    buffer.set_string(1, 1, text, ratatui.prelude.Style.new())
+    assert ratatui_tests.rstyle_is(buffer, ["xxxxxxxxxxx", "xI [0;36mwa", "xxxxxxxxxxx"])
+} }
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line; `Cell::new("x")` is `Cell::from('x')`.
+test "ratatui_core::buffer::buffer::tests::renders_emoji" { provide { ratatui.Rust } {
+    let cases: Vec<(str, str)> = [
+        // Shrug without gender or skintone. Has a width of 2 like all emojis have.
+        ("🤷", "🤷xxxxx"),
+        // A bear, a zero-width joiner and a snowflake: a single emoji with a width of 2.
+        ("🐻‍❄️", "🐻‍❄️xxxxx"),
+        // An eye, a zero-width joiner and a speech bubble, both with a 'display as emoji' variation selector
+        ("👁️‍🗨️", "👁️‍🗨️xxxxx"),
+        // Keyboard keycap emoji: base symbol + VS16 for emoji presentation
+        ("⌨️", "⌨️xxxxx"),
+    ]
+    for (input, expected) in cases {
+        let buffer = ratatui.buffer.Buffer.filled(ratatui.layout.Rect.new(0, 0, 7, 1), ratatui.buffer.Cell.from(std.text.Char('x')))
+        defer buffer.release()
+        buffer.set_string(0, 0, input, ratatui.prelude.Style.new())
+        assert ratatui_tests.rstyle_is(buffer, [expected.clone()])
+    }
+} }
+
+test "ratatui_core::buffer::buffer::tests::index_pos_of_u16_max" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 256, 256 + 1))
+    defer buffer.release()
+    assert buffer.index_of(255, 255) == 65535
+    assert buffer.pos_of(65535) == (255u16, 255u16)
+    assert buffer.index_of(0, 256) == 65536
+    assert buffer.pos_of(65536) == (0u16, 256u16)
+    assert buffer.index_of(1, 256) == 65537
+    assert buffer.pos_of(65537) == (1u16, 256u16)
+    assert buffer.index_of(255, 256) == 65791
+    assert buffer.pos_of(65791) == (255u16, 256u16)
+} }

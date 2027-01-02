@@ -1,0 +1,23 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/widgets_table.rs - widgets_table_columns_dont_panic" { provide { ratatui.Rust } {
+    // based on https://github.com/fdehau/tui-rs/issues/470#issuecomment-852562848
+    let table_width = 98u16
+    let table = ratatui.widgets.Table.new([ratatui.widgets.Row.new(["r1", "r2", "r3", "r4"])], [.Percentage(15), .Percentage(15), .Percentage(25), .Percentage(45)])
+        .header(ratatui.widgets.Row.new(["h1", "h2", "h3", "h4"]))
+        .block(ratatui.widgets.Block.bordered())
+        .highlight_symbol(">> ")
+        .column_spacing(1)
+
+    let state = ratatui.widgets.TableState.default()
+
+    // select first, which would cause a panic before fix
+    state.select(.Some(0))
+
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(table_width, 8))?
+    defer terminal.release()
+    terminal.draw({ mut f =>
+        f.render_stateful_widget(table, f.area(), mut state)
+    })?.release()
+} }

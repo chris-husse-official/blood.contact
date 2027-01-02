@@ -1,0 +1,9 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/fill.rs - fill::Fill (line 18)" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 5))
+    defer buf.release()
+    let fill = ratatui.widgets.Fill.new("X").blue().bold()
+    fill.render(ratatui.layout.Rect.new(0, 0, 10, 3), mut buf)
+} }

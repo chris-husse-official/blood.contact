@@ -18,8 +18,9 @@ fn run_module(name: &str, target: &str, source: &str) {
     assert_eq!(view["target"].str(), target);
 
     let module = dir.join("module.wasm");
+    let sysroot = Path::new(env!("CARGO")).ancestors().nth(2).unwrap();
     let linked =
-        Command::new(concat!(env!("BLOOD_SYSROOT"), "/lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld"))
+        Command::new(sysroot.join("lib/rustlib/x86_64-unknown-linux-gnu/bin/rust-lld"))
             // What is undefined comes from the script.
             .args([
                 "-flavor",

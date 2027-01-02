@@ -1,0 +1,17 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `Rect.new(0, 0, 0, 0)` stands for `Rect::ZERO`.
+test "ratatui_widgets::table::tests::render_in_zero_size_buffer" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 0, 0))
+    defer buffer.release()
+    let rows: Vec<ratatui.widgets.Row> = [
+        ratatui.widgets.Row.new(["Cell1", "Cell2", "Cell3"]),
+        ratatui.widgets.Row.new(["Cell4", "Cell5", "Cell6"]),
+    ]
+    let table = ratatui.widgets.Table.new(move rows, [ratatui.layout.Constraint.Length(10), .Length(10), .Length(10)])
+        .header(ratatui.widgets.Row.new(["Header1", "Header2", "Header3"]))
+        .footer(ratatui.widgets.Row.new(["Footer1", "Footer2", "Footer3"]))
+    // This should not panic, even if the buffer has zero size.
+    table.render_(buffer.area(), mut buffer)
+} }

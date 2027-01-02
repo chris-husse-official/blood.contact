@@ -1,0 +1,42 @@
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` and `drawn_line` stand for `Buffer::with_lines`.
+test "ratatui_widgets::clear::tests::render" { provide { ratatui.Rust } {
+    let buffer = drawn_lines(["xxxxxxxxxxxxxxx" for _ in 0..7])
+    defer buffer.release()
+    let clear = ratatui.widgets.Clear {}
+    clear.render(ratatui.layout.Rect.new(1, 2, 3, 4), mut buffer)
+    let expected = drawn_lines([
+        "xxxxxxxxxxxxxxx",
+        "xxxxxxxxxxxxxxx",
+        "x   xxxxxxxxxxx",
+        "x   xxxxxxxxxxx",
+        "x   xxxxxxxxxxx",
+        "x   xxxxxxxxxxx",
+        "xxxxxxxxxxxxxxx",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: `drawn_lines` and `drawn_line` stand for `Buffer::with_lines`.
+test "ratatui_widgets::clear::tests::render_fully_out_of_bounds" { provide { ratatui.Rust } {
+    let buffer = drawn_lines(["xxxxxxxxxxxxxxx" for _ in 0..7])
+    defer buffer.release()
+    let clear = ratatui.widgets.Clear {}
+    clear.render(ratatui.layout.Rect.new(100, 0, 100, 100), mut buffer)
+    let expected = drawn_lines(["xxxxxxxxxxxxxxx" for _ in 0..7])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: `drawn_lines` and `drawn_line` stand for `Buffer::with_lines`.
+test "ratatui_widgets::clear::tests::render_partially_out_of_bounds" { provide { ratatui.Rust } {
+    let buffer = drawn_lines(["xxxxxxxxxxxxxxx" for _ in 0..7])
+    defer buffer.release()
+    let clear = ratatui.widgets.Clear {}
+    clear.render(ratatui.layout.Rect.new(2, 0, 100, 100), mut buffer)
+    let expected = drawn_lines(["xx             " for _ in 0..7])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

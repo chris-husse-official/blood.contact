@@ -1,0 +1,21 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::table::tests::render::render_with_block" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 3))
+    defer buf.release()
+    let rows: Vec<ratatui.widgets.Row> = [
+        ratatui.widgets.Row.new(["Cell1", "Cell2"]),
+        ratatui.widgets.Row.new(["Cell3", "Cell4"]),
+    ]
+    let block = ratatui.widgets.Block.bordered().title("Block")
+    let table = ratatui.widgets.Table.new(move rows, [ratatui.layout.Constraint.Length(5), .Length(5)]).block(move block)
+    table.render_(ratatui.layout.Rect.new(0, 0, 15, 3), mut buf)
+    let expected = ratatui.buffer.Buffer.with_lines([
+        "┌Block────────┐",
+        "│Cell1 Cell2  │",
+        "└─────────────┘",
+    ])
+    defer expected.release()
+    assert buf.eq(expected)
+} }

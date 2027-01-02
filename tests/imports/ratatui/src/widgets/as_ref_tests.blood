@@ -1,0 +1,8 @@
+namespace ratatui_tests.widgets
+
+// Differs: `as_ref` is what Blood has for this on every object, and not the crate's own.
+test "ratatui-widgets/src/as_ref.rs - as_ref::impl_as_ref (line 8)" { provide { ratatui.Rust } {
+    let block = ratatui.widgets.Block.default()
+    defer block.release()
+    let _ = block.as_ref()
+} }

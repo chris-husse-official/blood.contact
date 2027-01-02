@@ -1,0 +1,12 @@
+// missing: generics.rust_type
+namespace ratatui_tests.widgets
+
+// Rust's example only declares this function.
+fn clear_draw_on_clear(mut f: ratatui.Frame, area: ratatui.layout.Rect) needs { ratatui.Rust } {
+    let block = ratatui.widgets.Block.bordered().title(ratatui.prelude.Line.from_str("Block"))
+    f.render_widget(ratatui.widgets.Clear {}, area) // <- this will clear/reset the area first
+    f.render_widget(move block, area) // now render the block widget
+}
+
+test "ratatui-widgets/src/clear.rs - clear::Clear (line 13)" { provide { ratatui.Rust } {
+} }

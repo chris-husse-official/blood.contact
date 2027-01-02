@@ -1,0 +1,16 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt.friendly
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::print_span (line 1151)" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+
+        let span = jiff_tests.span().years(3).months(5)
+
+        let buf = ""
+        // Printing to a `String` can never fail.
+        jiff_tests.ok(printer.print_span(span, mut buf))?
+        assert buf == "3y 5mo"
+    }
+}

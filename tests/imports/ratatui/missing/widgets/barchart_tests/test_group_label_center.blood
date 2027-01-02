@@ -1,0 +1,27 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::barchart::tests::test_group_label_center" { provide { ratatui.Rust } {
+    // test the centered group position when one bar is outside the group
+    let group = ratatui.widgets.BarGroup.from_array([("a", 1), ("b", 2), ("c", 3), ("c", 4)])
+    let chart = ratatui.widgets.BarChart.default()
+        .data(
+            group
+                .duplicate()
+                .label(ratatui.prelude.Line.from_str("G1").alignment(.Center)),
+        )
+        .data(group.label(ratatui.prelude.Line.from_str("G2").alignment(.Center)))
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 13, 5))
+    defer buffer.release()
+    chart.render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "    ▂ █     ▂",
+        "  ▄ █ █   ▄ █",
+        "▆ 2 3 4 ▆ 2 3",
+        "a b c c a b c",
+        "  G1     G2  ",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

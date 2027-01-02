@@ -1,5 +1,10 @@
 # Adding a crate
 
+**A new crate is added with `/import-crate <name>`** ([the skill](../.claude/skills/import-crate/SKILL.md)). It imports the crate as it is, into `tests/imports/<name>/`, translates its public-facing tests, and writes the stage of each
+into `ratchet.tests`. It adds no support and writes no Rust. `just import <name>` runs them again: no gate does, and a stage that falls or a test that is gone is an error.
+
+The rest of this page is about the bridge itself, and about the crates that have a **bridge written by hand**. [The list of features](#the-list-of-features) and [the crate `rust`](#the-crate-rust) count for both ways.
+
 Three rules come before everything else:
 
 1. **Here, a crate's tests run only when somebody works on that crate:** `just port <crate>`. Neither `just check` nor `just verify` runs them. On GitHub each pull request runs those of every crate, each in a job of its own.
@@ -71,7 +76,7 @@ A new combination of kinds that are both there belongs into the generator of `ki
 
 ## The crate's own tests are the measure
 
-A crate counts as supported when the tests of its public API pass from Blood. For every crate there is a directory at the root of this
+A crate with a bridge counts as supported when the tests of its public API pass from Blood. For every crate there is a directory at the root of this
 repository, and in it a translation of every one of those tests. A tool checks the mapping, so the claim doesn't rest on anybody's word.
 
 ## Layout

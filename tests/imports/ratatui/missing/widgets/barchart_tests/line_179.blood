@@ -1,0 +1,15 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/barchart.rs - barchart::BarChart<'a>::grouped (line 179)" { provide { ratatui.Rust } {
+    ratatui.widgets.BarChart.grouped([
+        ratatui.widgets.BarGroup.with_label(
+            ratatui.prelude.Line.from_str("Group 1"),
+            [ratatui.widgets.Bar.with_label(ratatui.prelude.Line.from_str("A"), 10), ratatui.widgets.Bar.with_label(ratatui.prelude.Line.from_str("B"), 20)],
+        ),
+        ratatui.widgets.BarGroup.with_label(
+            ratatui.prelude.Line.from_str("Group 2"),
+            [ratatui.widgets.Bar.with_label(ratatui.prelude.Line.from_str("C"), 30), ratatui.widgets.Bar.with_label(ratatui.prelude.Line.from_str("D"), 40)],
+        ),
+    ]).release()
+} }

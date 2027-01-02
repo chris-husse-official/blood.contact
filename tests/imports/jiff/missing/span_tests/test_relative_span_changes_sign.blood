@@ -1,0 +1,28 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "span::tests::test_relative_span_changes_sign" { provide { jiff.Rust } {
+    let tz = jiff_tests.ok(jiff.tz.TimeZone.posix("EST+13EDT-13,M3.2.0,M11.1.0"))?
+    defer tz.release()
+    for (second, span, hours) in [
+        // Subtracting a day across the spring gap moves forward.
+        (1_710_082_800i64, jiff_tests.span().days(1).neg(), 2i64),
+        // Adding a day across the autumn fold moves backward.
+        (1_730_552_400i64, jiff_tests.span().days(1), -2i64),
+    ] {
+        let relative = jiff_tests.ok(jiff.Timestamp.from_second(second))?.to_zoned_datetime(move tz.duplicate())
+        defer relative.release()
+        let end = jiff_tests.ok(relative.checked_add(jiff.ZonedDateTimeArithmetic.from_span(span)))?
+        defer end.release()
+        let duration = jiff.SignedDuration.from_hours(hours)
+        assert relative.duration_until(end).eq(duration)
+
+        let rounded = jiff_tests.ok(span.round(jiff.SpanRound.new().relative(jiff.SpanRelativeTo.from(relative))))?
+        assert rounded.fieldwise().eq(jiff_tests.span().hours(hours).fieldwise())
+        let again = jiff_tests.ok(relative.checked_add(jiff.ZonedDateTimeArithmetic.from_span(rounded)))?
+        defer again.release()
+        assert again.eq(end)
+        assert jiff_tests.ok(span.to_duration(jiff.SpanRelativeTo.from(relative)))?.eq(duration)
+        assert jiff_tests.ok(span.total(jiff.SpanTotal.from_unit_zoned_date_time((.Hour, relative))))? == hours.to_f64()
+    }
+} }

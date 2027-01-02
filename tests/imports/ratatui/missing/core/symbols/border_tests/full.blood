@@ -1,0 +1,9 @@
+// missing: const.free
+namespace ratatui_tests.core.symbols
+
+test "ratatui_core::symbols::border::tests::full" { provide { ratatui.Rust } {
+    let set = ratatui.symbols.border.FULL
+    // The helper `render` of the tests: `░` stands for empty space.
+    let rendered = "░░░░░░\n░${set.top_left}${set.horizontal_top}${set.horizontal_top}${set.top_right}░\n░${set.vertical_left}░░${set.vertical_right}░\n░${set.vertical_left}░░${set.vertical_right}░\n░${set.bottom_left}${set.horizontal_bottom}${set.horizontal_bottom}${set.bottom_right}░\n░░░░░░"
+    assert rendered == "░░░░░░\n░████░\n░█░░█░\n░█░░█░\n░████░\n░░░░░░"
+} }

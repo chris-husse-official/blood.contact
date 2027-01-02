@@ -1,0 +1,55 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "tests/widgets_barchart.rs - widgets_barchart_group" { provide { ratatui.Rust } {
+    let terminal_height = 11u16
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(35, terminal_height))?
+    defer terminal.release()
+    terminal.draw({ mut f =>
+        let barchart = ratatui.widgets.BarChart.default()
+            .block(ratatui.widgets.Block.bordered())
+            .data(ratatui.widgets.BarGroup.default().label("Mar").bars([
+                ratatui.widgets.Bar.default()
+                    .value(10)
+                    .label("C1")
+                    .style(ratatui.prelude.Style.default().fg(.Red))
+                    .value_style(ratatui.prelude.Style.default().fg(.Blue)),
+                ratatui.widgets.Bar.default()
+                    .value(20)
+                    .style(ratatui.prelude.Style.default().fg(.Green))
+                    .text_value("20M"),
+            ]))
+            .data([("C1", 50), ("C2", 40)])
+            .data([("C1", 60), ("C2", 90)])
+            .data([("xx", 10), ("xx", 10)])
+            .group_gap(2)
+            .bar_width(4)
+            .bar_gap(1)
+        f.render_widget(barchart, f.area())
+    })?.release()
+
+    let expected = ratatui_tests.widgets.chart_lines([
+        "┌─────────────────────────────────┐",
+        "│                             ████│",
+        "│                             ████│",
+        "│                        ▅▅▅▅ ████│",
+        "│            ▇▇▇▇        ████ ████│",
+        "│            ████ ████   ████ ████│",
+        "│     ▄▄▄▄   ████ ████   ████ ████│",
+        "│▆10▆ 20M█   █50█ █40█   █60█ █90█│",
+        "│ C1          C1   C2     C1   C2 │",
+        "│Mar                              │",
+        "└─────────────────────────────────┘",
+    ])
+    defer expected.release()
+    for y in 1..(terminal_height - 3) {
+        for x in 1..5u16 {
+            ratatui_tests.widgets.chart_fg(mut expected, x, y, .Red)
+            ratatui_tests.widgets.chart_fg(mut expected, x + 5, y, .Green)
+        }
+    }
+    ratatui_tests.widgets.chart_fg(mut expected, 2, 7, .Blue)
+    ratatui_tests.widgets.chart_fg(mut expected, 3, 7, .Blue)
+    terminal.backend().assert_buffer(expected)
+} }

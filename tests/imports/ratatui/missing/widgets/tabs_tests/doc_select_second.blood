@@ -1,0 +1,7 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/tabs.rs - tabs::Tabs<'a>::select (line 208)" { provide { ratatui.Rust } {
+    let tabs = ratatui.widgets.Tabs.new(["Tab 1", "Tab 2"]).select(.Some(1))
+    tabs.release()
+} }

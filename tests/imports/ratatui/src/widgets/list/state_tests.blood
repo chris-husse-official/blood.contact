@@ -1,0 +1,132 @@
+namespace ratatui_tests.widgets.list
+
+test "ratatui_widgets::list::state::tests::selected" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.ListState.default()
+    assert state.selected() == .None
+
+    state.select(.Some(1))
+    assert state.selected() == .Some(1)
+
+    state.select(.None)
+    assert state.selected() == .None
+} }
+
+// Differs: the methods `selected` and `offset` for the fields.
+test "ratatui_widgets::list::state::tests::select" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.ListState.default()
+    assert state.selected() == .None
+    assert state.offset() == 0
+
+    state.select(.Some(2))
+    assert state.selected() == .Some(2)
+    assert state.offset() == 0
+
+    state.select(.None)
+    assert state.selected() == .None
+    assert state.offset() == 0
+} }
+
+// Differs: the method `selected` for the field.
+test "ratatui_widgets::list::state::tests::state_navigation" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.ListState.default()
+    state.select_first()
+    assert state.selected() == .Some(0)
+
+    state.select_previous() // should not go below 0
+    assert state.selected() == .Some(0)
+
+    state.select_next()
+    assert state.selected() == .Some(1)
+
+    state.select_previous()
+    assert state.selected() == .Some(0)
+
+    state.select_last()
+    assert state.selected() == .Some(std.u64.MAX)
+
+    state.select_next() // should not go above usize::MAX
+    assert state.selected() == .Some(std.u64.MAX)
+
+    state.select_previous()
+    assert state.selected() == .Some(std.u64.MAX - 1)
+
+    state.select_next()
+    assert state.selected() == .Some(std.u64.MAX)
+
+    let state = ratatui.widgets.ListState.default()
+    state.select_next()
+    assert state.selected() == .Some(0)
+
+    let state = ratatui.widgets.ListState.default()
+    state.select_previous()
+    assert state.selected() == .Some(std.u64.MAX)
+
+    let state = ratatui.widgets.ListState.default()
+    state.select(.Some(2))
+    state.scroll_down_by(4)
+    assert state.selected() == .Some(6)
+
+    let state = ratatui.widgets.ListState.default()
+    state.scroll_up_by(3)
+    assert state.selected() == .Some(0)
+
+    state.select(.Some(6))
+    state.scroll_up_by(4)
+    assert state.selected() == .Some(2)
+
+    state.scroll_up_by(4)
+    assert state.selected() == .Some(0)
+} }
+
+test "ratatui-widgets/src/list/state.rs - list::state::ListState::with_offset (line 57)" { provide { ratatui.Rust } {
+    let _ = ratatui.widgets.ListState.default().with_offset(1)
+} }
+
+test "ratatui-widgets/src/list/state.rs - list::state::ListState::with_selected (line 74)" { provide { ratatui.Rust } {
+    let _ = ratatui.widgets.ListState.default().with_selected(.Some(1))
+} }
+
+test "ratatui-widgets/src/list/state.rs - list::state::ListState::offset (line 89)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.ListState.default()
+    assert state.offset() == 0
+} }
+
+test "ratatui-widgets/src/list/state.rs - list::state::ListState::selected (line 119)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.ListState.default()
+    assert state.selected() == .None
+} }
+
+test "ratatui-widgets/src/list/state.rs - list::state::ListState::select (line 151)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.ListState.default()
+    state.select(.Some(1))
+} }
+
+test "ratatui-widgets/src/list/state.rs - list::state::ListState::select_next (line 171)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.ListState.default()
+    state.select_next()
+} }
+
+test "ratatui-widgets/src/list/state.rs - list::state::ListState::select_previous (line 189)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.ListState.default()
+    state.select_previous()
+} }
+
+test "ratatui-widgets/src/list/state.rs - list::state::ListState::select_first (line 207)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.ListState.default()
+    state.select_first()
+} }
+
+test "ratatui-widgets/src/list/state.rs - list::state::ListState::select_last (line 224)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.ListState.default()
+    state.select_last()
+} }
+
+test "ratatui-widgets/src/list/state.rs - list::state::ListState::scroll_down_by (line 242)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.ListState.default()
+    state.scroll_down_by(4)
+} }
+
+test "ratatui-widgets/src/list/state.rs - list::state::ListState::scroll_up_by (line 261)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.ListState.default()
+    state.scroll_up_by(4)
+} }

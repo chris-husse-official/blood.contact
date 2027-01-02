@@ -1,0 +1,99 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`; functions stand for the constants of `Borders`.
+test "ratatui_widgets::block::tests::render_partial_borders" { provide { ratatui.Rust } {
+    for strategy in [ratatui.symbols.merge.MergeStrategy.Replace, .Exact, .Fuzzy] {
+        let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+        defer buffer.release()
+        ratatui.widgets.Block.new()
+            .borders(borders_top().bitor(borders_left()).bitor(borders_right()).bitor(borders_bottom()))
+            .merge_borders(strategy)
+            .render(buffer.area(), mut buffer)
+        let expected = drawn_lines([
+            "┌────────┐",
+            "│        │",
+            "└────────┘",
+        ])
+        defer expected.release()
+        assert buffer.eq(expected)
+        let buffer_2 = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+        defer buffer_2.release()
+        ratatui.widgets.Block.new()
+            .borders(borders_top().bitor(borders_left()))
+            .merge_borders(strategy)
+            .render(buffer_2.area(), mut buffer_2)
+        let expected_2 = drawn_lines([
+            "┌─────────",
+            "│         ",
+            "│         ",
+        ])
+        defer expected_2.release()
+        assert buffer_2.eq(expected_2)
+        let buffer_3 = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+        defer buffer_3.release()
+        ratatui.widgets.Block.new()
+            .borders(borders_top().bitor(borders_right()))
+            .merge_borders(strategy)
+            .render(buffer_3.area(), mut buffer_3)
+        let expected_3 = drawn_lines([
+            "─────────┐",
+            "         │",
+            "         │",
+        ])
+        defer expected_3.release()
+        assert buffer_3.eq(expected_3)
+        let buffer_4 = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+        defer buffer_4.release()
+        ratatui.widgets.Block.new()
+            .borders(borders_bottom().bitor(borders_left()))
+            .merge_borders(strategy)
+            .render(buffer_4.area(), mut buffer_4)
+        let expected_4 = drawn_lines([
+            "│         ",
+            "│         ",
+            "└─────────",
+        ])
+        defer expected_4.release()
+        assert buffer_4.eq(expected_4)
+        let buffer_5 = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+        defer buffer_5.release()
+        ratatui.widgets.Block.new()
+            .borders(borders_bottom().bitor(borders_right()))
+            .merge_borders(strategy)
+            .render(buffer_5.area(), mut buffer_5)
+        let expected_5 = drawn_lines([
+            "         │",
+            "         │",
+            "─────────┘",
+        ])
+        defer expected_5.release()
+        assert buffer_5.eq(expected_5)
+        let buffer_6 = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+        defer buffer_6.release()
+        ratatui.widgets.Block.new()
+            .borders(borders_top().bitor(borders_bottom()))
+            .merge_borders(strategy)
+            .render(buffer_6.area(), mut buffer_6)
+        let expected_6 = drawn_lines([
+            "──────────",
+            "          ",
+            "──────────",
+        ])
+        defer expected_6.release()
+        assert buffer_6.eq(expected_6)
+        let buffer_7 = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+        defer buffer_7.release()
+        ratatui.widgets.Block.new()
+            .borders(borders_left().bitor(borders_right()))
+            .merge_borders(strategy)
+            .render(buffer_7.area(), mut buffer_7)
+        let expected_7 = drawn_lines([
+            "│        │",
+            "│        │",
+            "│        │",
+        ])
+        defer expected_7.release()
+        assert buffer_7.eq(expected_7)
+    }
+} }

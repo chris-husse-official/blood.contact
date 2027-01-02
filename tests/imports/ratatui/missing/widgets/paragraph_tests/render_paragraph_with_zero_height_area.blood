@@ -1,0 +1,24 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+priv fn paragraph_case_render_paragraph_with_zero_height_area(paragraph: ratatui.widgets.Paragraph, expected: ratatui.buffer.Buffer) needs { ratatui.Rust, std.test.Asserts } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, expected.area().width, expected.area().height))
+    defer buffer.release()
+    paragraph.duplicate().render(buffer.area(), mut buffer)
+    assert buffer.eq(expected)
+}
+
+// Differs: `duplicate` and `render` stand for `render` of `&Paragraph`.
+test "ratatui_widgets::paragraph::tests::test_render_paragraph_with_zero_height_area" { provide { ratatui.Rust } {
+    let text = "Hello, world!"
+    let expected = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 0))
+    defer expected.release()
+
+    for paragraph in move [ratatui.widgets.Paragraph.new(text), ratatui.widgets.Paragraph.new(text).wrap(ratatui.widgets.Wrap { trim: false }), ratatui.widgets.Paragraph.new(text).wrap(ratatui.widgets.Wrap { trim: true })] {
+        paragraph_case_render_paragraph_with_zero_height_area(paragraph, expected)
+        let scrolled = paragraph.duplicate().scroll((2, 4))
+        paragraph_case_render_paragraph_with_zero_height_area(scrolled, expected)
+        scrolled.release()
+        paragraph.release()
+    }
+} }

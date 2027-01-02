@@ -1,0 +1,49 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+test "images::buffer::test::exact_size_iter_size_hint" { provide { image.Rust } {
+    // `ExactSizeIterator` requires that `size_hint` gives the same value as `len`. This should work for any size of the image.
+    let n = 10u32
+    let assert .Some(img) = image.RgbImage.from_raw(n, n, Vec.filled((n * n * 3).to_u64(), 0u8))
+    defer img.release()
+
+    let pixels = img.pixels()
+    let exact_len = pixels.len()
+    assert pixels.size_hint() == (exact_len, .Some(exact_len))
+    pixels.release()
+
+    let pixels_mut = img.pixels_mut()
+    let exact_len = pixels_mut.len()
+    assert pixels_mut.size_hint() == (exact_len, .Some(exact_len))
+    pixels_mut.release()
+
+    let rows = img.rows()
+    let exact_len = rows.len()
+    assert rows.size_hint() == (exact_len, .Some(exact_len))
+    rows.release()
+
+    let rows_mut = img.rows_mut()
+    let exact_len = rows_mut.len()
+    assert rows_mut.size_hint() == (exact_len, .Some(exact_len))
+    rows_mut.release()
+
+    let enumerate_pixels = img.enumerate_pixels()
+    let exact_len = enumerate_pixels.len()
+    assert enumerate_pixels.size_hint() == (exact_len, .Some(exact_len))
+    enumerate_pixels.release()
+
+    let enumerate_rows = img.enumerate_rows()
+    let exact_len = enumerate_rows.len()
+    assert enumerate_rows.size_hint() == (exact_len, .Some(exact_len))
+    enumerate_rows.release()
+
+    let enumerate_pixels_mut = img.enumerate_pixels_mut()
+    let exact_len = enumerate_pixels_mut.len()
+    assert enumerate_pixels_mut.size_hint() == (exact_len, .Some(exact_len))
+    enumerate_pixels_mut.release()
+
+    let enumerate_rows_mut = img.enumerate_rows_mut()
+    let exact_len = enumerate_rows_mut.len()
+    assert enumerate_rows_mut.size_hint() == (exact_len, .Some(exact_len))
+    enumerate_rows_mut.release()
+} }

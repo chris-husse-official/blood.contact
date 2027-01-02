@@ -1,0 +1,25 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.list
+
+// Differs: `Buffer::with_lines` is `list_lines`, which sets each line with `set_line`.
+test "ratatui_widgets::list::rendering::tests::highlight_symbol_overflow" { provide { ratatui.Rust } {
+    // Regression test for a bug where highlight symbol being greater than width caused a panic due
+    // to subtraction with underflow.
+    //
+    // See https://github.com/ratatui/ratatui/pull/949 for details
+    for (highlight_symbol, item, line) in [
+        (">>>>", "Item1", ">>>>Item1 "), // enough space to render the highlight symbol
+        (">>>>>", "Item1", ">>>>>Item1"), // exact space to render the highlight symbol
+        (">>>>>>", "Item1", ">>>>>>Item"), // not enough space
+    ] {
+        let single_line_buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 1))
+        defer single_line_buf.release()
+        let list = ratatui.widgets.List.new([item]).highlight_symbol(highlight_symbol)
+        let state = ratatui.widgets.ListState.default()
+        state.select(.Some(0))
+        list.render(single_line_buf.area(), mut single_line_buf, mut state)
+        let expected = ratatui_tests.widgets.list_lines([line])
+        defer expected.release()
+        assert single_line_buf.eq(expected)
+    }
+} }

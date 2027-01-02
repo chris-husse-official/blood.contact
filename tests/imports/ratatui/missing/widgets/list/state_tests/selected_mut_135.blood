@@ -1,0 +1,7 @@
+// missing: type.ref_mut.option.result
+namespace ratatui_tests.widgets.list
+
+test "ratatui-widgets/src/list/state.rs - list::state::ListState::selected_mut (line 135)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.ListState.default()
+    state.selected_mut().set(.Some(1))
+} }

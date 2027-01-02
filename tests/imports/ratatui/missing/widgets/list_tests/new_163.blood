@@ -1,0 +1,11 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `Text::from` and `patch_style` for `Text::styled`.
+test "ratatui-widgets/src/list.rs - list::List<'a>::new (line 163)" { provide { ratatui.Rust } {
+    let list = ratatui.widgets.List.new([
+        ratatui.prelude.Text.from_str("Item 1").patch_style(ratatui.prelude.Style.new().red()),
+        ratatui.prelude.Text.from_str("Item 2").patch_style(ratatui.prelude.Style.new().red()),
+    ])
+    list.release()
+} }

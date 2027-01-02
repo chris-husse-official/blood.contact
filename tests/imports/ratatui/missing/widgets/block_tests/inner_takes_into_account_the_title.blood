@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::block::tests::inner_takes_into_account_the_title" { provide { ratatui.Rust } {
+    for alignment in [ratatui.layout.HorizontalAlignment.Left, .Center, .Right] {
+        let area = ratatui.layout.Rect.new(0, 0, 0, 1)
+        let expected = ratatui.layout.Rect.new(0, 1, 0, 0)
+        let block = ratatui.widgets.Block.new().title(ratatui.prelude.Line.from_str("Test").alignment(alignment))
+        defer block.release()
+        assert block.inner(area) == expected
+    }
+} }

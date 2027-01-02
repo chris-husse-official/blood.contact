@@ -1,0 +1,22 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`; `Cell.from(std.text.Char('x'))` for `Cell::new("x")`; the text "█" for the constant `symbols::shade::FULL`.
+test "ratatui_widgets::sparkline::tests::it_renders_with_absent_value_style_double_height" { provide { ratatui.Rust } {
+    let data: Vec<Option<u64>> = [.None, .Some(1), .Some(2), .Some(3), .Some(4), .Some(5), .Some(6), .Some(7), .Some(8)]
+    let widget = ratatui.widgets.Sparkline.default()
+        .absent_value_style(ratatui.prelude.Style.default().fg(.Red))
+        .absent_value_symbol("█")
+        .data(data)
+    let area = ratatui.layout.Rect.new(0, 0, 12, 2)
+    let buffer = ratatui.buffer.Buffer.filled(area, ratatui.buffer.Cell.from(std.text.Char('x')))
+    defer buffer.release()
+    widget.render(area, mut buffer)
+    let expected = chart_lines([
+        "█    ▂▄▆█xxx",
+        "█▂▄▆█████xxx",
+    ])
+    defer expected.release()
+    expected.set_style(ratatui.layout.Rect.new(0, 0, 1, 2), ratatui.prelude.Style.default().fg(.Red))
+    assert buffer.eq(expected)
+} }

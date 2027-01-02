@@ -44,6 +44,11 @@ kinds e2e/kinds
 kept e2e/kept e2e/refused-kept
 "
 
+# Our own projects that name Rust crates, those of `rust/imports/crates`: one with two packages, whose tests the gates run,
+# and those with uses that Blood refuses.
+imports := "rust/imports"
+refused-imports := "rust/imports/refused rust/imports/refused-methods rust/imports/refused-paths rust/imports/clash"
+
 # Bridges to crates of others, beside those with a directory at the root. `just port <package>` runs them, no gate does.
 others := "
 rope rope refused-rope
@@ -63,6 +68,9 @@ formats formats refused-formats
 # A cache for what the bridge crates depend on: see `CACHE` in driver/src/main.rs.
 export BLOOD_RUSTC_CACHE := env("BLOOD_RUSTC_CACHE", shell("command -v kache || true"))
 
+# The compiler looks for `cargo-blood` beside itself, and ours lies elsewhere.
+export BLOOD_RUST_TOOLS := env("BLOOD_RUST_TOOLS", root / "target/release")
+
 # Build the Rust libraries and views of our own packages
 rust: _tools
     #!/usr/bin/env bash
@@ -71,6 +79,8 @@ rust: _tools
     while read -r crate packages; do
         if [[ -n $crate ]]; then echo "$crate $(for package in $packages; do printf '%s ' "{{root}}/$package/rust-out"; done)"; fi
     done <<< "{{own}}" | sed 's/ *$//' | xargs -P 8 -L 1 "{{just_executable()}}" --justfile "{{justfile()}}" _bridge
+    cd "{{root}}/{{imports}}"
+    said=$("{{blood_path}}" rust < /dev/null 2>&1) || { printf 'imports: FAILED\n%s\n' "$said"; exit 1; }
 
 _bridge crate +outs:
     #!/usr/bin/env bash
@@ -87,7 +97,7 @@ packages:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "{{work_path}}"
-    awk -v root="{{root}}" 'NF { print root "/" $2 }' <<< "{{own}}" \
+    { awk -v root="{{root}}" 'NF { print root "/" $2 }' <<< "{{own}}"; echo "{{root}}/{{imports}}"; } \
       | xargs -P 6 -I{} "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" _checked {}
 
 _checked dir:
@@ -98,15 +108,17 @@ _checked dir:
     db=$(basename "$1"); if [[ -d $1/bridge ]]; then db=port-$db; fi
     said=$("{{blood_path}}" check --db "{{work_path}}/$db-x64" < /dev/null 2>&1) || { printf '%s: FAILED: blood check\n%s\n' "$(basename "$1")" "$said"; exit 1; }
 
-# The tests of the driver and the tools, all files at once, and of what puts code on the website
+# The tests of the driver and the tools, all files at once, of what puts code on the website, and of `tools/same.py`
 driver-tests:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{root}}"
+    # The driver's library of rustc, as `cargo test` has it. Users get it from `cargo-blood`.
+    export LD_LIBRARY_PATH="$(rustc --print sysroot)/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     cargo test --release --no-run --message-format json 2> /dev/null \
       | python3 -c 'import json, os, sys; [print(os.path.dirname(m["manifest_path"]), m["executable"]) for m in map(json.loads, sys.stdin) if m.get("executable") and m["profile"]["test"]]' \
       | xargs -P 8 -L 1 bash -c 'cd "$0"; said=$("$1" 2>&1) || { printf "%s: FAILED\n%s\n" "$1" "$said"; exit 1; }; printf "%s: %s\n" "$(basename "$1")" "$(grep "^test result" <<< "$said")"'
-    for tests in landing_page/tools/test_*.py; do said=$(python3 -I "$tests" 2>&1) || { printf '%s: FAILED\n%s\n' "$tests" "$said"; exit 1; }; echo "$tests: $(tail -1 <<< "$said")"; done
+    for tests in landing_page/tools/test_*.py tools/test_*.py; do said=$(python3 -I "$tests" 2>&1) || { printf '%s: FAILED\n%s\n' "$tests" "$said"; exit 1; }; echo "$tests: $(tail -1 <<< "$said")"; done
 
 # What the website shows and nobody has accepted yet: each piece of code, the text beside it, and the command to accept it
 site-review:
@@ -177,11 +189,11 @@ _library crate package:
 
 # Our own suites with `--dev`, every function compiled by the x64 backend
 [parallel]
-test: (_suites "x64") refused
+test: (_suites "x64") refused _imported-once
 
 # No feature falls, and no test of the bridge is lost: after `test` has passed. `kinds` is made by a program
 _ratchet: _port-tool
-    cd "{{root}}" && target/release/port features && target/release/port ratchet rust e2e/kept
+    cd "{{root}}" && target/release/port features && target/release/port ratchet rust e2e/kept {{imports}}
 
 # What of Rust works from Blood: checks features.toml, or shows a part of it: `just features status=no crate=tantivy`, `just features type.slice`
 features *WORDS: _port-tool
@@ -196,7 +208,7 @@ _suites mode:
     set -euo pipefail
     just() { "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" "$@"; }
     export -f just; export mode=$1
-    awk -v root="{{root}}" 'NF { dir = name = $2; sub("/?[^/]*$", "", dir); sub(".*/", "", name); print name, root "/" dir }' <<< "{{own}}" | xargs -P 32 -L 1 bash -c 'just _suite "$0" "$mode" "$1"'
+    { echo "{{own}}"; echo "project {{imports}}"; } | awk -v root="{{root}}" 'NF { dir = name = $2; sub("/?[^/]*$", "", dir); sub(".*/", "", name); print name, root "/" dir }' | xargs -P 32 -L 1 bash -c 'just _suite "$0" "$mode" "$1"'
 
 # The suites of one crate, when you work on it: `just port indexmap`, or with `full` in all three modes. No gate runs them
 port crate how="x64": _tools
@@ -228,6 +240,18 @@ port crate how="x64": _tools
     if ((${#dirs[@]} == 0)); then echo "port: there is no crate \`$1\`. \`just ports\` lists them"; exit 1; fi
     for package in "${refused[@]}"; do just _refused "e2e/$package"; done
     cd "{{root}}" && target/release/port ratchet "${dirs[@]}"
+
+# What compiles now moves from `missing/` to `src/`, and `ratchet.tests` has the stage of each test. No gate runs them.
+# The tests of a crate that is imported as it is, in `tests/imports/<crate>`: none may come less far than before
+import crate: _tools
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ ! -e {{root}}/tests/imports/$1/package.blood ]]; then echo "import: there is no package \`tests/imports/$1\`"; exit 1; fi
+    # As a user has it: what the x64 backend cannot do, LLVM does.
+    unset BLOOD_DEV_STRICT BLOOD_DEV_STATS
+    export BLOOD_DEV_BACKEND=x64
+    cd "{{root}}"
+    nice -n 10 target/release/port import "tests/imports/$1" "{{blood_path}}" "{{work_path}}/import-$1"
 
 # The names that `just port` takes
 ports:
@@ -407,25 +431,82 @@ kinds depth="2" shards="all/8" modes="x64": _tools
 kinds-quick: _tools
     nice -n 19 python3 e2e/kinds/run.py --driver target/release/cargo-blood --blood "{{blood_path}}" --work "{{work_path}}/quick" --quick --refused "{{work_path}}/kinds/refused.tsv"
 
-# Compare what our own packages of refused uses expect Blood to refuse with what it refuses, by file, line and error code
+# Compare what our own packages of refused uses expect Blood to refuse with what it refuses, by file, line and error code,
+# and those with a `messages.txt` by every word
 refused:
-    @tr ' ' '\n' <<< "{{own}}" | grep refused | xargs -P 16 -I{} "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" _refused {}
+    @tr ' ' '\n' <<< "{{own}} {{refused-imports}}" | grep -E 'refused|clash' | xargs -P 16 -I{} "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" _refused {}
 
 _refused package:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "{{work_path}}"
     cd "{{root}}/$1"
+    # Without a network cargo adds advice to its errors, and Blood a line: `messages.txt` has neither. Nothing here needs one.
+    unset BLOOD_OFFLINE
+    # What an import says that is made only now is no part of the messages. One that fails does so again below.
+    if [[ -e messages.txt ]]; then "{{blood_path}}" rust < /dev/null &> /dev/null || true; fi
     said=$(nice -n 10 "{{blood_path}}" check --db "{{work_path}}/${1//\//-}" < /dev/null 2>&1) || true
-    want=$(grep -noE '// refused: .*' src/*.blood /dev/null | sed -E 's/^src\/([^:]*):([0-9]+):\/\/ refused: /\1 \2 /' | sort)
+    want=$({ grep -noE '// refused: .*' src/*.blood /dev/null 2> /dev/null || true; } | sed -E 's/^src\/([^:]*):([0-9]+):\/\/ refused: /\1 \2 /' | sort)
     got=$(sed -nE 's/^\[[a-z]+\] (rejected|unsupported) ([a-z_]+): .* (at|\(in) src\/([a-z_]+\.blood):([0-9]+):.*$/\4 \5 \2/p' <<< "$said" | sort)
-    if [[ -z $want || $want != "$got" ]]; then
+    if [[ $want != "$got" || -z $want && ! -e messages.txt ]]; then
         printf '%s: FAILED: expected (<) and actual (>) refusals differ\n' "$1"
         diff <(echo "$want") <(echo "$got") || true
         printf '%s\n' "$said"
         exit 1
     fi
-    printf '%s: %s uses refused as expected\n' "$1" "$(wc -l <<< "$want")"
+    if [[ -e messages.txt ]]; then
+        now="{{work_path}}/${1//\//-}.messages"
+        # Cargo's progress depends on what else runs.
+        grep -vE '^ +(Locking|Blocking|Updating) ' <<< "${said//"{{root}}"/ROOT}" > "$now"
+        if ! diff messages.txt "$now"; then printf '%s: FAILED: expected (<) and actual (>) messages differ. If these are right: cp %s %s\n' "$1" "$now" "$1/messages.txt"; exit 1; fi
+    fi
+    printf '%s: %s uses refused as expected\n' "$1" "$(grep -c . <<< "$want" || true)"
+
+# An import that is current starts no tool of Rust. A stand-in for `cargo-blood` counts how often Blood starts it, and lets the real one do the
+# work. Blood also compares the tools themselves with those of the import, so the stand-in writes its own digest where that of the real one is.
+_imported-once:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dir="{{work_path}}/imported-once"
+    rm -rf "$dir"
+    mkdir -p "$dir/tools" "$dir/project/src"
+    cp -r "{{root}}/{{imports}}/crates/side" "$dir/side"
+    echo 'Package { name: "once", src: "src", ffi: Ffi { rust: Rust { crates: [Crate { name: "side", path: "../side" }] } } }' > "$dir/project/package.blood"
+    printf 'namespace once\n\nfn one() -> u64 { 1 }\n' > "$dir/project/src/once.blood"
+    real=$BLOOD_RUST_TOOLS
+    ln -s "$real/blood-rustc" "$dir/tools/blood-rustc"
+    # `blood` calls it with: import REQUEST --lock LOCK --out OUT
+    cat > "$dir/tools/cargo-blood" <<'END'
+    #!/bin/sh
+    here=$(dirname "$0")/..
+    echo "$*" >> "$here/calls"
+    "$REAL_RUST_TOOLS/cargo-blood" "$@" || exit
+    sed -i "s/^\"tools\": .*/\"tools\": \"$(cat "$here/digest")\",/" "$6/current/state.json"
+    END
+    chmod +x "$dir/tools/cargo-blood"
+    cat "$dir/tools/cargo-blood" "$dir/tools/blood-rustc" > "$dir/both"
+    LD_LIBRARY_PATH="$(cd "{{root}}" && rustc --print sysroot)/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$real/blood-rustc" --digest "$dir/both" > "$dir/digest"
+    : > "$dir/calls"
+    export REAL_RUST_TOOLS=$real BLOOD_RUST_TOOLS=$dir/tools
+    cd "$dir/project"
+    # started <how often, all in all> <after what> <arguments of blood>..
+    started() {
+        local want=$1 after=$2 said calls; shift 2
+        said=$("{{blood_path}}" "$@" < /dev/null 2>&1) || { printf 'imported-once: FAILED: blood %s, after %s\n%s\n' "$1" "$after" "$said"; exit 1; }
+        calls=$(wc -l < "$dir/calls")
+        if ((calls != want)); then printf 'imported-once: FAILED: blood %s, after %s: cargo-blood was started %s times so far, not %s\n%s\n' "$1" "$after" "$calls" "$want" "$said"; exit 1; fi
+    }
+    check=(check --db "$dir/db")
+    started 1 "nothing was imported" "${check[@]}"
+    started 1 "no change" "${check[@]}"
+    started 1 "no change" rust
+    echo 'fn two() -> u64 { 2 }' >> src/once.blood
+    started 1 "a change of a Blood file" "${check[@]}"
+    echo 'pub struct More(pub u8);' >> "$dir/side/src/lib.rs"
+    started 2 "a change of the crate" "${check[@]}"
+    started 2 "no change since" "${check[@]}"
+    started 2 "no change since" rust
+    echo "imported-once: cargo-blood is started when the crate has changed, and only then"
 
 # A small grep in Blood around the crate `regex`, against the same program in Rust: same output, and the time of each
 demo pattern='fn \w+_ty\b' file='': _tools
@@ -657,7 +738,7 @@ _wasm-port-library crate:
 _wasm-suite-library package: (_wasm-library package "wasm32-wasip1" (work_path / "wasm" / package / "rust-wasi"))
 
 [parallel]
-_wasm-all: (_wasm-suite "rust" root) (_wasm-suite "kinds") _wasm-ends _wasm-web
+_wasm-all: (_wasm-suite "rust" root) (_wasm-suite "kinds") (_wasm-suite "app" (root / imports)) _wasm-ends _wasm-web
 
 # One crate's suite on wasm32, when you work on it: `just port-wasm indexmap`. Not for what needs sockets or a C library
 port-wasm crate: _tools _wasm-host
@@ -675,7 +756,9 @@ _wasm-suite package dir=suites:
     mkdir -p "$dir/src"
     : > "$dir/calls" > "$dir/left-out"
     write() { mkdir -p "$(dirname "$1")"; if ! cmp -s - "$1" <<< "$2"; then printf '%s\n' "$2" > "$1"; fi; }
-    write "$dir/package.blood" "Package { name: \"$app\", src: \"src\", ffi: Ffi { rust: Rust { dir: \"rust-out\", targets: [RustTarget { target: \"wasm32-wasi\", dir: \"rust-wasi\" }] } } }"
+    # The program names the same crates as the package, or has the library of the one that is called like it.
+    crates=$(sed -nE 's/^ *Crate \{ name: "([^"]*)".*/\1/p' "$from/package.blood" | xargs)
+    if [[ -n $crates ]]; then write "$dir/package.blood" "$(sed "s#path: \"#&$from/#" "$from/package.blood")"; else write "$dir/package.blood" "Package { name: \"$app\", src: \"src\", ffi: Ffi { rust: Rust { dir: \"rust-out\", targets: [RustTarget { target: \"wasm32-wasi\", dir: \"rust-wasi\" }] } } }"; fi
     mapfile -t files < <(cd "$from/src" && find . -name '*tests.blood' -printf '%P\n' | sort)
     for file in "${files[@]}"; do
         name=${file%.blood}
@@ -683,7 +766,7 @@ _wasm-suite package dir=suites:
         to=${name%_tests} to=${to//tests/suite}
         write "$dir/src/$to.blood" "$(awk -v file="${name//\//_}" -v app="$app" -v calls="$dir/calls" -v left_out="$dir/left-out" -f "{{root}}/e2e/wasm/tests.awk" "$from/src/$file")"
     done
-    write "$dir/src/main.blood" "$(awk -v app="$app" -v crate="${1//-/_}" -f "{{root}}/e2e/wasm/main.awk" "$dir/calls")"
+    write "$dir/src/main.blood" "$(awk -v app="$app" -v crates="${crates:-${1//-/_}}" -f "{{root}}/e2e/wasm/main.awk" "$dir/calls")"
     cd "$dir"
     tests=$(wc -l < calls)
     if (($(cat calls left-out | wc -l) != $(cd "$from/src" && cat "${files[@]}" | grep -c '^test "'))); then echo "$1 wasm: FAILED: tests.awk has not seen every test"; exit 1; fi

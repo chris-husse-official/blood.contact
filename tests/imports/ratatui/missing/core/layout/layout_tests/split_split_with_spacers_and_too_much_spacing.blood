@@ -1,0 +1,24 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::layout::tests::split::split_with_spacers_and_too_much_spacing" { provide { ratatui.Rust } {
+    let cases: Vec<(Vec<(u16, u16)>, Vec<ratatui.layout.Constraint>, ratatui.layout.Flex, i16)> = [
+        ([(0, 0), (0, 100), (100, 0)], [.Length(10), .Length(10)], .Legacy, 200), // spacers
+        ([(0, 0), (0, 100), (100, 0)], [.Length(10), .Length(10)], .SpaceBetween, 200), // spacers
+        ([(0, 33), (33, 34), (67, 33)], [.Length(10), .Length(10)], .SpaceEvenly, 200), // spacers
+        ([(0, 25), (25, 50), (75, 25)], [.Length(10), .Length(10)], .SpaceAround, 200), // spacers
+        ([(0, 0), (0, 100), (100, 0)], [.Length(10), .Length(10)], .Start, 200), // spacers
+        ([(0, 0), (0, 100), (100, 0)], [.Length(10), .Length(10)], .Center, 200), // spacers
+        ([(0, 0), (0, 100), (100, 0)], [.Length(10), .Length(10)], .End, 200), // spacers
+    ]
+    for (expected, constraints, flex, spacing) in cases {
+        let rect = ratatui.layout.Rect.new(0, 0, 100, 1)
+        let layout = ratatui.layout.Layout.horizontal(constraints).flex(flex).spacing(ratatui.layout.Spacing.from_i16(spacing))
+        defer layout.release()
+        let (areas, spacers) = layout.split_with_spacers(rect)
+        defer areas.release()
+        defer spacers.release()
+        assert spacers.as_ref().len() == constraints.len() + 1
+        assert layout_places(spacers.as_ref()) == expected
+    }
+} }

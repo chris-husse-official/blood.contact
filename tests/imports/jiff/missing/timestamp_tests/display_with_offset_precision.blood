@@ -1,0 +1,14 @@
+// missing: trait.display.options
+namespace jiff_tests
+
+// Differs: `Offset::UTC` is `offset(0)`.
+test "src/timestamp.rs - timestamp::TimestampDisplayWithOffset (line 2762)" { provide { jiff.Rust } {
+    let offset = jiff.tz.offset(-5)
+    let ts = jiff_tests.ok(jiff.Timestamp.new(1_123_456_789, 123_000_000))?
+    assert ts.display_with_offset(offset).to_string_as("{:.6}") == "2005-08-07T18:19:49.123000-05:00"
+    // Precision values greater than 9 are clamped to 9.
+    assert ts.display_with_offset(offset).to_string_as("{:.300}") == "2005-08-07T18:19:49.123000000-05:00"
+    // A precision of 0 implies the entire fractional
+    // component is always truncated.
+    assert ts.display_with_offset(jiff.tz.offset(0)).to_string_as("{:.0}") == "2005-08-07T23:19:49+00:00"
+} }

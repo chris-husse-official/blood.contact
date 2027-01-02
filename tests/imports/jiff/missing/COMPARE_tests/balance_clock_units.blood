@@ -1,0 +1,14 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/../COMPARE.md - _documentation::comparison (line 982)" { provide { jiff.Rust } {
+    // Balance down to seconds.
+    let span1 = jiff_tests.span().hours(4).minutes(36).seconds(59)
+    let span2 = jiff_tests.ok(span1.round(jiff.SpanRound.new().largest(.Second)))?
+    assert span2.eq(jiff_tests.span().seconds(16_619).fieldwise())
+
+    // Now go back by balancing up to hours.
+    let span3 = jiff_tests.span().seconds(16_619)
+    let span4 = jiff_tests.ok(span3.round(jiff.SpanRound.new().largest(.Hour)))?
+    assert span4.eq(jiff_tests.span().hours(4).minutes(36).seconds(59).fieldwise())
+} }

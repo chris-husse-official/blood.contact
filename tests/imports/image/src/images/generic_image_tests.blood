@@ -1,0 +1,22 @@
+namespace image_tests.images
+
+/// `ImageBuffer::from_pixel(3, 3, Rgba([255u8, 0, 0, 255]))`.
+fn generic_image_red() -> image.RgbaImage needs { image.Rust, std.test.Asserts } {
+    let assert .Some(img) = image.RgbaImage.from_raw(3, 3, buffer_filled([255, 0, 0, 255], 9))
+    img
+}
+
+// Differs: `from_raw` with the bytes of all pixels for `new` and `put_pixel`.
+test "images::generic_image::tests::test_in_bounds" { provide { image.Rust } {
+    let assert .Some(target) = image.RgbaImage.from_raw(2, 2, [255u8, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    defer target.release()
+
+    assert target.in_bounds(0, 0)
+    assert target.in_bounds(1, 0)
+    assert target.in_bounds(0, 1)
+    assert target.in_bounds(1, 1)
+
+    assert !target.in_bounds(2, 0)
+    assert !target.in_bounds(0, 2)
+    assert !target.in_bounds(2, 2)
+} }

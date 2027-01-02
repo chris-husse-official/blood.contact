@@ -1,0 +1,14 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `paragraph_lines` stands for `Buffer::with_lines`, which takes any iterator: the same `empty` and `set_line`.
+test "ratatui_widgets::tabs::tests::render_in_minimal_buffer" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 1, 1))
+    defer buffer.release()
+    let tabs = ratatui.widgets.Tabs.new(["Tab1", "Tab2", "Tab3", "Tab4"]).select(.Some(1)).divider("|")
+    // This should not panic, even if the buffer is too small to render the tabs.
+    tabs.render(buffer.area(), mut buffer)
+    let expected = paragraph_lines([" "])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

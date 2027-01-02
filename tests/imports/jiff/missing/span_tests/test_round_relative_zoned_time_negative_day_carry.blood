@@ -1,0 +1,33 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+// Differs: `TimeZone.get("UTC")` stands for the constant `TimeZone::UTC`.
+test "span::tests::test_round_relative_zoned_time_negative_day_carry" { provide { jiff.Rust } {
+    let utc = jiff_tests.ok(jiff.tz.TimeZone.get("UTC"))?
+    let relative = jiff_tests.ok(jiff.civil.date(2024, 6, 1).at(0, 0, 0, 0).to_zoned_datetime(move utc))?
+    defer relative.release()
+    for days in [0i64, 1i64] {
+        for (index, minute) in [(0u64, 30i64), (1u64, 50i64)] {
+            let span = jiff.Span.new().days(days).hours(23).minutes(minute).neg()
+            // Whether 23h30m and 23h50m round away from zero into a whole day.
+            for (mode, carry) in [
+                (jiff.RoundMode.Ceil, [false, false]),
+                (jiff.RoundMode.Floor, [true, true]),
+                (jiff.RoundMode.Expand, [true, true]),
+                (jiff.RoundMode.Trunc, [false, false]),
+                (jiff.RoundMode.HalfCeil, [false, true]),
+                (jiff.RoundMode.HalfFloor, [true, true]),
+                (jiff.RoundMode.HalfExpand, [true, true]),
+                (jiff.RoundMode.HalfTrunc, [false, true]),
+                (jiff.RoundMode.HalfEven, [true, true]),
+            ] {
+                let expected = if carry[index] { jiff_tests.span().days(days + 1).neg() } else { jiff.Span.new().days(days).hours(23).neg() }
+                let options = jiff.SpanRound.new().largest(.Day).smallest(.Hour).mode(mode)
+                let civil = jiff_tests.ok(span.round(options.relative(jiff.SpanRelativeTo.from_date_time(relative.datetime()))))?
+                std.test.assert_msg(civil.fieldwise().eq(expected.fieldwise()), "civil ${span.to_string()}")
+                let zoned = jiff_tests.ok(span.round(options.relative(jiff.SpanRelativeTo.from(relative))))?
+                std.test.assert_msg(zoned.fieldwise().eq(expected.fieldwise()), "zoned ${span.to_string()}")
+            }
+        }
+    }
+} }

@@ -1,0 +1,21 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::title_border_style" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    ratatui.widgets.Block.bordered()
+        .title(ratatui.prelude.Line.from_str("test"))
+        .border_style(ratatui.prelude.Style.new().yellow())
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "┌test────┐",
+        "│        │",
+        "└────────┘",
+    ])
+    defer expected.release()
+    expected.set_style(ratatui.layout.Rect.new(0, 0, 10, 3), ratatui.prelude.Style.new().yellow())
+    expected.set_style(ratatui.layout.Rect.new(1, 1, 8, 1), ratatui.prelude.Style.reset())
+    assert buffer.eq(expected)
+} }

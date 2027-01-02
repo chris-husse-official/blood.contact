@@ -1,0 +1,15 @@
+// missing: generics.rust_type
+namespace image_tests.codecs.jpeg
+
+test "codecs::jpeg::encoder::sub_image_encoder_regression_1412" { provide { image.Rust } {
+    let img = image.DynamicImage.new_rgb8(1280, 720)
+    defer img.release()
+    let subimg = image.imageops.crop_imm(img, 0, 358, 425, 361)
+    defer subimg.release()
+
+    let encoded_crop: Vec<u8> = []
+    let encoder = image.codecs.jpeg.JpegEncoder.new(mut encoded_crop)
+    defer encoder.release()
+
+    image_tests.ok(encoder.encode_image(subimg.deref()))?
+} }

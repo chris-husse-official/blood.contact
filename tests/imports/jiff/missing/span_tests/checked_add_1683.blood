@@ -1,0 +1,8 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span::checked_add (line 1683)" { provide { jiff.Rust } {
+    let span1 = jiff_tests.span().months(1).days(15)
+    let span2 = jiff_tests.span().days(15)
+    assert jiff_tests.err(span1.checked_add(jiff.SpanArithmetic.from_span(span2)))?.len() > 0
+} }

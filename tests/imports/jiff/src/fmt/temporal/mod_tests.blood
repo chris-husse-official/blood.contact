@@ -1,0 +1,493 @@
+/// A parser or printer that Rust makes in a `static` or a `const` is made in the test here.
+namespace jiff_tests.fmt.temporal
+
+/// `parser.parse_time_zone(text)? == expected`
+priv fn mod_zone_is(parser: jiff.fmt.temporal.DateTimeParser, text: [u8], move expected: jiff.tz.TimeZone) -> bool needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    defer expected.release()
+    let found = jiff_tests.ok(parser.parse_time_zone(text))?
+    defer found.release()
+    found.eq(expected)
+}
+
+test "fmt::temporal::tests::err_temporal_datetime_offset" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    assert jiff_tests.err(parser.parse_date(b"2024-07-15+02"))? == "parsed value '2024-07-15', but unparsed input \"+02\" remains (expected no unparsed input)"
+    assert jiff_tests.err(parser.parse_date(b"2024-07-15-02"))? == "parsed value '2024-07-15', but unparsed input \"-02\" remains (expected no unparsed input)"
+} }
+
+test "fmt::temporal::tests::err_temporal_datetime_unparsed_input" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    assert jiff_tests.err(parser.parse_datetime(b"2026-04-17 19:43 AM"))? == "parsed value '2026-04-17T19:43:00', but unparsed input \" AM\" remains (expected no unparsed input)"
+} }
+
+test "fmt::temporal::tests::year_zero" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    assert jiff_tests.ok(parser.parse_date(b"0000-01-01"))?.to_string() == "0000-01-01"
+    assert jiff_tests.ok(parser.parse_date(b"+000000-01-01"))?.to_string() == "0000-01-01"
+    assert jiff_tests.err(parser.parse_date(b"-000000-01-01"))? == "year zero must be written without a sign or a positive sign, but not a negative sign"
+} }
+
+// Differs: `Offset.from_seconds` stands for the constant `Offset::MIN` (-25:59:59), and for `Offset::hms`, which is there in jiff's own tests only.
+test "fmt::temporal::tests::minimum_offset_roundtrip" { provide { jiff.Rust } {
+    let least = jiff_tests.ok(jiff.tz.Offset.from_seconds(-93599))?
+    let zdt = jiff_tests.ok(jiff.civil.date(2025, 12, 25).at(17, 0, 0, 0).to_zoned_datetime(jiff.tz.TimeZone.fixed(least)))?
+    defer zdt.release()
+    let string = zdt.to_string()
+    assert string == "2025-12-25T17:00:00-25:59[-25:59]"
+
+    let got = jiff_tests.ok(jiff.ZonedDateTime.from_str(string))?
+    defer got.release()
+    // The offset is rounded to minutes when it is printed, and would then be beyond jiff's limits. So it is cut off.
+    let rounded = jiff_tests.ok(jiff.tz.Offset.from_seconds(93540))?.negate()
+    let expected = jiff_tests.ok(jiff.civil.date(2025, 12, 25).at(17, 0, 0, 0).to_zoned_datetime(jiff.tz.TimeZone.fixed(rounded)))?
+    defer expected.release()
+    assert expected.eq(got)
+} }
+
+// Differs: `Offset.from_seconds` stands for the constant `Offset::MAX` (25:59:59), and for `Offset::hms`, which is there in jiff's own tests only.
+test "fmt::temporal::tests::maximum_offset_roundtrip" { provide { jiff.Rust } {
+    let greatest = jiff_tests.ok(jiff.tz.Offset.from_seconds(93599))?
+    let zdt = jiff_tests.ok(jiff.civil.date(2025, 12, 25).at(17, 0, 0, 0).to_zoned_datetime(jiff.tz.TimeZone.fixed(greatest)))?
+    defer zdt.release()
+    let string = zdt.to_string()
+    assert string == "2025-12-25T17:00:00+25:59[+25:59]"
+
+    let got = jiff_tests.ok(jiff.ZonedDateTime.from_str(string))?
+    defer got.release()
+    let rounded = jiff_tests.ok(jiff.tz.Offset.from_seconds(93540))?
+    let expected = jiff_tests.ok(jiff.civil.date(2025, 12, 25).at(17, 0, 0, 0).to_zoned_datetime(jiff.tz.TimeZone.fixed(rounded)))?
+    defer expected.release()
+    assert expected.eq(got)
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal (line 86)" { provide { jiff.Rust } {
+    let spans: Vec<(str, jiff.Span)> = [
+        ("P40D", jiff_tests.span().days(40)),
+        ("P1y1d", jiff_tests.span().years(1).days(1)),
+        ("P3dT4h59m", jiff_tests.span().days(3).hours(4).minutes(59)),
+        ("PT2H30M", jiff_tests.span().hours(2).minutes(30)),
+        ("P1m", jiff_tests.span().months(1)),
+        ("P1w", jiff_tests.span().weeks(1)),
+        ("P1w4d", jiff_tests.span().weeks(1).days(4)),
+        ("PT1m", jiff_tests.span().minutes(1)),
+        ("PT0.0021s", jiff_tests.span().milliseconds(2).microseconds(100)),
+        ("PT0s", jiff_tests.span().seconds(0)),
+        ("P0d", jiff_tests.span().seconds(0)),
+        ("P1y1m1dT1h1m1.1s", jiff_tests.span().years(1).months(1).days(1).hours(1).minutes(1).seconds(1).milliseconds(100)),
+    ]
+    for (string, span) in spans {
+        let parsed = jiff_tests.ok(jiff.Span.from_str(string))?
+        std.test.assert_msg(span.fieldwise().eq(parsed.fieldwise()), "result of parsing $string")
+    }
+} }
+
+// Differs: `SignedDuration.new(0, 0)` stands for the constant `SignedDuration::ZERO`.
+test "src/fmt/temporal/mod.rs - fmt::temporal (line 121)" { provide { jiff.Rust } {
+    let durations: Vec<(str, jiff.SignedDuration)> = [
+        ("PT2H30M", jiff.SignedDuration.from_secs(2 * 60 * 60 + 30 * 60)),
+        ("PT2.5h", jiff.SignedDuration.from_secs(2 * 60 * 60 + 30 * 60)),
+        ("PT1m", jiff.SignedDuration.from_mins(1)),
+        ("PT1.5m", jiff.SignedDuration.from_secs(90)),
+        ("PT0.0021s", jiff.SignedDuration.new(0, 2100000)),
+        ("PT0s", jiff.SignedDuration.new(0, 0)),
+        ("PT0.000000001s", jiff.SignedDuration.from_nanos(1)),
+    ]
+    for (string, duration) in durations {
+        let parsed = jiff_tests.ok(jiff.SignedDuration.from_str(string))?
+        std.test.assert_msg(duration.eq(parsed), "result of parsing $string")
+    }
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser (line 223)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    let zdt = jiff_tests.ok(parser.parse_zoned_datetime(b"2024-06-15T07-04[America/New_York]"))?
+    defer zdt.release()
+    assert zdt.datetime().eq(jiff.civil.date(2024, 6, 15).at(7, 0, 0, 0))
+    let zone = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+    defer zone.release()
+    assert zdt.time_zone().eq(zone)
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser (line 240)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    let zdt = jiff_tests.ok(parser.parse_zoned_datetime(b"2024-06-15 07-04[America/New_York]"))?
+    defer zdt.release()
+    assert zdt.datetime().eq(jiff.civil.date(2024, 6, 15).at(7, 0, 0, 0))
+    let zone = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+    defer zone.release()
+    assert zdt.time_zone().eq(zone)
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::offset_conflict (line 314)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    // DST in Indiana/Vevay began at 2006-04-02T02:00 local time.
+    let result = parser.parse_zoned_datetime(b"2006-04-02T02:30-05[America/Indiana/Vevay]")
+    assert jiff_tests.err_of(move result, { move zdt => zdt.release() })? == "datetime could not resolve to timestamp since `reject` conflict resolution was chosen, and because datetime has offset `-05`, but the time zone `America/Indiana/Vevay` for the given datetime falls in a gap (between offsets `-05` and `-04`), and all offsets for a gap are regarded as invalid"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::offset_conflict (line 384)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    let zdt = jiff_tests.ok(parser.parse_zoned_datetime(b"2025-06-20T17:30Z[America/New_York]"))?
+    defer zdt.release()
+    assert zdt.to_string() == "2025-06-20T13:30:00-04:00[America/New_York]"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::offset_conflict (line 404)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    let result = parser.parse_zoned_datetime(b"2025-06-20T17:30+00[America/New_York]")
+    assert jiff_tests.err_of(move result, { move zdt => zdt.release() })? == "datetime could not resolve to a timestamp since `reject` conflict resolution was chosen, and because datetime has offset `+00`, but the time zone `America/New_York` for the given datetime unambiguously has offset `-04`"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_zoned_datetime (line 535)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    assert jiff_tests.err_of(parser.parse_zoned_datetime(b"2024-06-08T07:00-04"), { move zdt => zdt.release() })?.len() > 0
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_zoned_datetime (line 547)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    let zdt = jiff_tests.ok(parser.parse_zoned_datetime(b"2024-06-08T07:00-04[-04]"))?
+    defer zdt.release()
+    assert zdt.datetime().eq(jiff.civil.date(2024, 6, 8).at(7, 0, 0, 0))
+    assert zdt.offset().eq(jiff.tz.offset(-4))
+} }
+
+// Differs: `TimeZone.fixed(offset(0))`, which gives the same value, stands for the constant `TimeZone::UTC`.
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_zoned_datetime (line 562)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    let timestamp = jiff_tests.ok(parser.parse_timestamp(b"2024-06-08T07:00-04"))?
+    let zdt = timestamp.to_zoned_datetime(jiff.tz.TimeZone.fixed(jiff.tz.offset(0)))
+    defer zdt.release()
+    assert zdt.datetime().eq(jiff.civil.date(2024, 6, 8).at(11, 0, 0, 0))
+    assert zdt.offset().eq(jiff.tz.offset(0))
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_timestamp (line 682)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    let timestamp = jiff_tests.ok(parser.parse_timestamp(b"2024-03-10T02:05-04"))?
+    assert timestamp.to_string() == "2024-03-10T06:05:00Z"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_timestamp (line 698)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    let timestamp = jiff_tests.ok(parser.parse_timestamp(b"2024-03-10T02:05-04[America/New_York]"))?
+    assert timestamp.to_string() == "2024-03-10T06:05:00Z"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_datetime (line 737)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    let datetime = jiff_tests.ok(parser.parse_datetime(b"2024-03-10T02:05"))?
+    assert datetime.eq(jiff.civil.date(2024, 3, 10).at(2, 5, 0, 0))
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_datetime (line 753)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    assert jiff_tests.err(parser.parse_datetime(b"2024-03-10T02:05Z"))?.len() > 0
+    // Note though that -00 and +00 offsets parse successfully.
+    let plus = jiff_tests.ok(parser.parse_datetime(b"2024-03-10T02:05+00"))?
+    assert plus.eq(jiff.civil.date(2024, 3, 10).at(2, 5, 0, 0))
+    let minus = jiff_tests.ok(parser.parse_datetime(b"2024-03-10T02:05-00"))?
+    assert minus.eq(jiff.civil.date(2024, 3, 10).at(2, 5, 0, 0))
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_date (line 796)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    let d = jiff_tests.ok(parser.parse_date(b"2024-03-10"))?
+    assert d.eq(jiff.civil.date(2024, 3, 10))
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_date (line 812)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    assert jiff_tests.err(parser.parse_date(b"2024-03-10T00:00:00Z"))?.len() > 0
+    // Note though that -00 and +00 offsets parse successfully.
+    let plus = jiff_tests.ok(parser.parse_date(b"2024-03-10T00:00:00+00"))?
+    assert plus.eq(jiff.civil.date(2024, 3, 10))
+    let minus = jiff_tests.ok(parser.parse_date(b"2024-03-10T00:00:00-00"))?
+    assert minus.eq(jiff.civil.date(2024, 3, 10))
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_time (line 854)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    let t = jiff_tests.ok(parser.parse_time(b"02:05"))?
+    assert t.eq(jiff.civil.time(2, 5, 0, 0))
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_time (line 870)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    assert jiff_tests.err(parser.parse_time(b"02:05Z"))?.len() > 0
+    // Note though that -00 and +00 offsets parse successfully.
+    let plus = jiff_tests.ok(parser.parse_time(b"02:05+00"))?
+    assert plus.eq(jiff.civil.time(2, 5, 0, 0))
+    let minus = jiff_tests.ok(parser.parse_time(b"02:05-00"))?
+    assert minus.eq(jiff.civil.time(2, 5, 0, 0))
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_time_zone (line 909)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    assert mod_zone_is(parser, b"-05:00", jiff.tz.TimeZone.fixed(jiff.tz.offset(-5)))?
+    let odd = jiff_tests.ok(jiff.tz.Offset.from_seconds(5 * 60 * 60 + 1))?
+    assert mod_zone_is(parser, b"+05:00:01", jiff.tz.TimeZone.fixed(odd))?
+    assert mod_zone_is(parser, b"America/New_York", jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?)?
+    assert mod_zone_is(parser, b"Asia/Jerusalem", jiff_tests.ok(jiff.tz.TimeZone.get("Asia/Jerusalem"))?)?
+    assert mod_zone_is(parser, b"EST5EDT,M3.2.0,M11.1.0", jiff_tests.ok(jiff.tz.TimeZone.posix("EST5EDT,M3.2.0,M11.1.0"))?)?
+
+    // Some error cases!
+    assert jiff_tests.err_of(parser.parse_time_zone(b"Z"), { move tz => tz.release() })?.len() > 0
+    assert jiff_tests.err_of(parser.parse_time_zone(b"05:00"), { move tz => tz.release() })?.len() > 0
+    assert jiff_tests.err_of(parser.parse_time_zone(b"+05:00:01.5"), { move tz => tz.release() })?.len() > 0
+    assert jiff_tests.err_of(parser.parse_time_zone(b"Does/Not/Exist"), { move tz => tz.release() })?.len() > 0
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_time_zone_with (line 966)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    let db = jiff.tz.db()
+    let found = jiff_tests.ok(parser.parse_time_zone_with(db, b"America/New_York"))?
+    defer found.release()
+    let expected = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+    defer expected.release()
+    assert found.eq(expected)
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_pieces (line 1023)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    let timestamp = b"2025-01-02T15:13-05"
+    // Normally this operation will fail.
+    assert jiff_tests.err_of(parser.parse_zoned_datetime(timestamp), { move zdt => zdt.release() })? == "failed to find time zone annotation in square brackets, which is required for parsing a zoned datetime"
+
+    // `Pieces` gives direct access to the components parsed from the string.
+    let pieces = jiff_tests.ok(parser.parse_pieces(timestamp))?
+    defer pieces.release()
+    let time = pieces.time() ?? jiff.civil.Time.midnight()
+    let dt = pieces.date().to_datetime(time)
+    let tz = match jiff_tests.ok(pieces.to_time_zone())? {
+        .Some(tz) => tz
+        .None => {
+            let assert .Some(offset) = pieces.to_numeric_offset()
+            jiff.tz.TimeZone.fixed(offset)
+        }
+    }
+    defer tz.release()
+    let zdt = jiff_tests.ok(tz.to_zoned_datetime(dt))?
+    defer zdt.release()
+    assert zdt.to_string() == "2025-01-02T15:13:00-05:00[-05:00]"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_pieces (line 1071)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    assert jiff_tests.err(parser.parse_date(b"2024-03-10T00:00:00Z"))? == "cannot parse civil date/time from string with a Zulu offset, parse as a `jiff::Timestamp` first and convert to a civil date/time instead"
+} }
+
+// Differs: `offset(0)` stands for the constant `Offset::UTC`.
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_pieces (line 1089)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new()
+    defer parser.release()
+    let pieces = jiff_tests.ok(parser.parse_pieces(b"2024-03-10T00:00:00Z"))?
+    defer pieces.release()
+    assert pieces.date().eq(jiff.civil.date(2024, 3, 10))
+    assert pieces.time() is .Some(t) && t.eq(jiff.civil.time(0, 0, 0, 0))
+    assert pieces.to_numeric_offset() is .Some(offset) && offset.eq(jiff.tz.offset(0))
+    assert pieces_no_zone(pieces)?
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::zoned_datetime_to_string (line 1348)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 6, 15).at(7, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert printer.zoned_datetime_to_string(zdt) == "2024-06-15T07:00:00-04:00[America/New_York]"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::timestamp_to_string (line 1398)" { provide { jiff.Rust } {
+    let timestamp = jiff_tests.ok(jiff.Timestamp.new(0, 1))?
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+    assert printer.timestamp_to_string(timestamp) == "1970-01-01T00:00:00.000000001Z"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::timestamp_with_offset_to_string (line 1437)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+    let timestamp = jiff_tests.ok(jiff.Timestamp.new(0, 1))?
+    assert printer.timestamp_with_offset_to_string(timestamp, jiff.tz.offset(-5)) == "1969-12-31T19:00:00.000000001-05:00"
+} }
+
+// Differs: `offset(0)` stands for the constant `Offset::UTC`.
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::timestamp_with_offset_to_string (line 1452)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+    let timestamp = jiff_tests.ok(jiff.Timestamp.new(0, 1))?
+    assert printer.timestamp_with_offset_to_string(timestamp, jiff.tz.offset(0)) == "1970-01-01T00:00:00.000000001+00:00"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::datetime_to_string (line 1483)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+    let dt = jiff.civil.date(2024, 6, 15).at(7, 0, 0, 0)
+    assert printer.datetime_to_string(dt) == "2024-06-15T07:00:00"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::date_to_string (line 1509)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+    let d = jiff.civil.date(2024, 6, 15)
+    assert printer.date_to_string(d) == "2024-06-15"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::time_to_string (line 1532)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+    let t = jiff.civil.time(7, 0, 0, 0)
+    assert printer.time_to_string(t) == "07:00:00"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::time_zone_to_string (line 1563)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+    // IANA time zone
+    let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+    defer tz.release()
+    assert jiff_tests.ok(printer.time_zone_to_string(tz))? == "America/New_York"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::SpanParser (line 2040)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.SpanParser.new()
+    defer parser.release()
+    let span = jiff_tests.ok(parser.parse_span(b"P3y7m25dT7h36m"))?
+    assert span.eq(jiff_tests.span().years(3).months(7).days(25).hours(7).minutes(36).fieldwise())
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::SpanParser::parse_span (line 2077)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.SpanParser.new()
+    defer parser.release()
+    let span = jiff_tests.ok(parser.parse_span(b"PT48m"))?
+    assert span.eq(jiff_tests.span().minutes(48).fieldwise())
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::SpanParser::parse_span (line 2093)" { provide { jiff.Rust } {
+    let span = jiff_tests.ok(jiff.Span.from_str("PT48m"))?
+    assert span.eq(jiff_tests.span().minutes(48).fieldwise())
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::SpanParser::parse_duration (line 2119)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.SpanParser.new()
+    defer parser.release()
+    let duration = jiff_tests.ok(parser.parse_duration(b"PT48m"))?
+    assert duration.eq(jiff.SignedDuration.from_mins(48))
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::SpanParser::parse_duration (line 2136)" { provide { jiff.Rust } {
+    let duration = jiff_tests.ok(jiff.SignedDuration.from_str("PT48m"))?
+    assert duration.eq(jiff.SignedDuration.from_mins(48))
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::SpanParser::parse_unsigned_duration (line 2165)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.SpanParser.new()
+    defer parser.release()
+    let duration = jiff_tests.ok(parser.parse_unsigned_duration(b"PT48m"))?
+    assert duration == std.time.seconds(48 * 60)
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::SpanPrinter::lowercase (line 2265)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().years(5).days(10).hours(1)
+    let printer = jiff.fmt.temporal.SpanPrinter.new()
+    assert printer.span_to_string(span) == "P5Y10DT1H"
+    let lower = printer.lowercase(true)
+    defer lower.release()
+    assert lower.span_to_string(span) == "P5y10dT1h"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::SpanPrinter::span_to_string (line 2285)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.SpanPrinter.new()
+    defer printer.release()
+    let span = jiff_tests.span().years(3).months(5)
+    assert printer.span_to_string(span) == "P3Y5M"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::SpanPrinter::duration_to_string (line 2313)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.SpanPrinter.new()
+    defer printer.release()
+    let dur = jiff.SignedDuration.new(86525, 123000789)
+    assert printer.duration_to_string(dur) == "PT24H2M5.123000789S"
+    assert printer.duration_to_string(dur.neg()) == "-PT24H2M5.123000789S"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::SpanPrinter::unsigned_duration_to_string (line 2345)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.SpanPrinter.new()
+    defer printer.release()
+    let dur = std.time.Duration { ns: 86525123000789 }
+    assert printer.unsigned_duration_to_string(dur) == "PT24H2M5.123000789S"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::disambiguation (line 460)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new().disambiguation(.Earlier)
+    defer parser.release()
+    let zdt = jiff_tests.ok(parser.parse_zoned_datetime(b"2024-03-10T02:05[America/New_York]"))?
+    defer zdt.release()
+    assert zdt.datetime().eq(jiff.civil.date(2024, 3, 10).at(1, 5, 0, 0))
+    assert zdt.offset().eq(jiff.tz.offset(-5))
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::disambiguation (line 481)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new().disambiguation(.Later)
+    defer parser.release()
+    let zdt = jiff_tests.ok(parser.parse_zoned_datetime(b"1947-06-08T02:05[Pacific/Honolulu]"))?
+    defer zdt.release()
+    // 02:05 didn't exist on clocks on 1947-06-08, and the later time is 02:35.
+    assert zdt.datetime().eq(jiff.civil.date(1947, 6, 8).at(2, 35, 0, 0))
+    assert zdt.offset().eq(jiff.tz.offset(-10))
+
+    // 10 minutes before is 01:55, and the offset is corrected to -10:30.
+    let before = jiff_tests.ok(zdt.checked_sub(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().minutes(10))))?
+    defer before.release()
+    assert before.datetime().eq(jiff.civil.date(1947, 6, 8).at(1, 55, 0, 0))
+    let offset = jiff_tests.ok(jiff.tz.offset(-10).saturating_sub(jiff.tz.OffsetArithmetic.from_span(jiff_tests.span().minutes(30))))?
+    assert before.offset().eq(offset)
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::offset_conflict (line 285)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new().offset_conflict(.AlwaysOffset)
+    defer parser.release()
+    let zdt = jiff_tests.ok(parser.parse_zoned_datetime(b"2024-06-09T07:00-05[America/New_York]"))?
+    defer zdt.release()
+    // The time and the offset have been corrected. The instant is the same.
+    assert zdt.datetime().eq(jiff.civil.date(2024, 6, 9).at(8, 0, 0, 0))
+    assert zdt.offset().eq(jiff.tz.offset(-4))
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::offset_conflict (line 338)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new().offset_conflict(.AlwaysOffset)
+    defer parser.release()
+    let zdt = jiff_tests.ok(parser.parse_zoned_datetime(b"2006-04-02T02:30-05[America/Indiana/Vevay]"))?
+    defer zdt.release()
+    assert zdt.to_string() == "2006-04-02T03:30:00-04:00[America/Indiana/Vevay]"
+} }
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::offset_conflict (line 358)" { provide { jiff.Rust } {
+    let parser = jiff.fmt.temporal.DateTimeParser.new().disambiguation(.Earlier).offset_conflict(.AlwaysTimeZone)
+    defer parser.release()
+    let zdt = jiff_tests.ok(parser.parse_zoned_datetime(b"2006-04-02T02:30-05[America/Indiana/Vevay]"))?
+    defer zdt.release()
+    assert zdt.to_string() == "2006-04-02T01:30:00-05:00[America/Indiana/Vevay]"
+} }

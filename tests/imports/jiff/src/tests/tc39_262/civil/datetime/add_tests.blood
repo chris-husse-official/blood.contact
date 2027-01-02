@@ -1,0 +1,34 @@
+namespace jiff_tests.tests.tc39_262.civil.datetime
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/add/ambiguous-date.js
+//
+// DIFFERENCE: Jiff doesn't currently support `overflow: reject` semantics.
+test "tests/lib.rs - tc39_262::civil::datetime::add::ambiguous_date" { provide { jiff.Rust } {
+    let dt1 = jiff.civil.date(2020, 1, 31).at(15, 0, 0, 0)
+    assert dt1.add_span(jiff_tests.span().months(1)).eq(jiff.civil.date(2020, 2, 29).at(15, 0, 0, 0))
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/add/balance-negative-time-units.js
+test "tests/lib.rs - tc39_262::civil::datetime::add::balance_negative_time_units" { provide { jiff.Rust } {
+    let dt = jiff.civil.date(1996, 5, 2).at(1, 1, 1, 1001001)
+    assert dt.add_span(jiff_tests.span().nanoseconds(2).neg()).eq(jiff.civil.date(1996, 5, 2).at(1, 1, 1, 1000999))
+    assert dt.sub_span(jiff_tests.span().nanoseconds(2)).eq(jiff.civil.date(1996, 5, 2).at(1, 1, 1, 1000999))
+    assert dt.add_span(jiff_tests.span().microseconds(2).neg()).eq(jiff.civil.date(1996, 5, 2).at(1, 1, 1, 999001))
+    assert dt.sub_span(jiff_tests.span().microseconds(2)).eq(jiff.civil.date(1996, 5, 2).at(1, 1, 1, 999001))
+    assert dt.add_span(jiff_tests.span().milliseconds(2).neg()).eq(jiff.civil.date(1996, 5, 2).at(1, 1, 0, 999001001))
+    assert dt.sub_span(jiff_tests.span().milliseconds(2)).eq(jiff.civil.date(1996, 5, 2).at(1, 1, 0, 999001001))
+    assert dt.add_span(jiff_tests.span().seconds(2).neg()).eq(jiff.civil.date(1996, 5, 2).at(1, 0, 59, 1001001))
+    assert dt.sub_span(jiff_tests.span().seconds(2)).eq(jiff.civil.date(1996, 5, 2).at(1, 0, 59, 1001001))
+    assert dt.add_span(jiff_tests.span().minutes(2).neg()).eq(jiff.civil.date(1996, 5, 2).at(0, 59, 1, 1001001))
+    assert dt.sub_span(jiff_tests.span().minutes(2)).eq(jiff.civil.date(1996, 5, 2).at(0, 59, 1, 1001001))
+    assert dt.add_span(jiff_tests.span().hours(2).neg()).eq(jiff.civil.date(1996, 5, 1).at(23, 1, 1, 1001001))
+    assert dt.sub_span(jiff_tests.span().hours(2)).eq(jiff.civil.date(1996, 5, 1).at(23, 1, 1, 1001001))
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/add/hour-overflow.js
+test "tests/lib.rs - tc39_262::civil::datetime::add::hour_overflow" { provide { jiff.Rust } {
+    let dt = jiff.civil.date(2020, 5, 31).at(23, 12, 38, 271986102)
+    assert dt.add_span(jiff_tests.span().hours(2)).eq(jiff.civil.date(2020, 6, 1).at(1, 12, 38, 271986102))
+    let dt = jiff.civil.date(2019, 10, 29).at(10, 46, 38, 271986102)
+    assert dt.sub_span(jiff_tests.span().hours(12)).eq(jiff.civil.date(2019, 10, 28).at(22, 46, 38, 271986102))
+} }

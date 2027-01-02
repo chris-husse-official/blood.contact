@@ -1,0 +1,27 @@
+// missing: closure.trap_inside
+namespace moka_tests.sync
+
+// Differs: `is_waiter_map_empty` is private. The type of the error is a text, for one that has no values.
+test "sync::cache::tests::handle_panic_in_try_get_with" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // needs threads
+    let cache = moka.sync.Cache.new<i32, i32>(16)
+    defer cache.release()
+    let barrier: Atomic<u64> = Atomic.new(0)
+
+    scope {
+        let panicking = fork {
+            let cache_ref = cache.duplicate()
+            defer cache_ref.release()
+            let _ = cache_ref.try_get_with<str>(1, { =>
+                moka_tests.threads_meet(barrier, 2)
+                moka_tests.threads_pause(50)
+                std.test.fail_msg("Panic during try_get_with")
+                .Ok(0)
+            })
+        }
+
+        moka_tests.threads_meet(barrier, 2)
+        assert cache.try_get_with<str>(1, { => .Ok(5) }) == .Ok(5)
+        let _ = panicking.join()
+    }
+} }

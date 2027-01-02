@@ -1,0 +1,13 @@
+// missing: lifetime.impl_for_some
+namespace ratatui_tests.core.text
+
+// `collect` is `from_iter` of the chain of two iterators, here of a list.
+test "ratatui_core::text::text::tests::collect" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_iter(["The first line", "The second line"])
+    defer text.release()
+    let first = ratatui.prelude.Line.from_str("The first line")
+    defer first.release()
+    let second = ratatui.prelude.Line.from_str("The second line")
+    defer second.release()
+    assert text.lines.len() == 2 && text.lines[0].eq(first) && text.lines[1].eq(second)
+} }

@@ -1,0 +1,18 @@
+/// From `ratatui-core/src/symbols/marker.rs`.
+namespace ratatui_tests.core.symbols
+
+test "ratatui_core::symbols::marker::tests::marker_tostring" { provide { ratatui.Rust } {
+    assert ratatui.symbols.Marker.Dot.to_string() == "Dot"
+    assert ratatui.symbols.Marker.Block.to_string() == "Block"
+    assert ratatui.symbols.Marker.Bar.to_string() == "Bar"
+    assert ratatui.symbols.Marker.Braille.to_string() == "Braille"
+    assert ratatui.symbols.Marker.Custom(std.text.Char('+')).to_string() == "Custom"
+} }
+
+test "ratatui_core::symbols::marker::tests::marker_from_str" { provide { ratatui.Rust } {
+    assert ratatui.symbols.Marker.from_str("Dot")? == .Dot
+    assert ratatui.symbols.Marker.from_str("Block")? == .Block
+    assert ratatui.symbols.Marker.from_str("Bar")? == .Bar
+    assert ratatui.symbols.Marker.from_str("Braille")? == .Braille
+    assert (try ratatui.symbols.Marker.from_str("")) == .Err(strum.ParseError.VariantNotFound)
+} }

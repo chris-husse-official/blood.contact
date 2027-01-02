@@ -1,0 +1,17 @@
+// missing: type.enum.object.construct
+namespace ratatui_tests.core.buffer
+
+// Differs: `BufferDiff::new(a, b)` is `a.diff_iter(b)`, and `collect` is a loop; `Buffer::with_lines` is `empty` and a `set_line` for each line; `content[i]` is `get(i, 0)` or `get_mut(i, 0)`; `cell.diff_option = x` is `set_diff_option(x)`.
+test "ratatui_core::buffer::diff::tests::skip_cells_are_skipped" { provide { ratatui.Rust } {
+    let prev = ratatui_tests.rstyle_lines(["abc"])
+    defer prev.release()
+    let next = ratatui_tests.rstyle_lines(["xyz"])
+    defer next.release()
+    let next1 = next.get_mut(1, 0)
+    next1.set_diff_option(ratatui.buffer.CellDiffOption.Skip).release()
+    next1.release()
+    let diff = diff_all(prev, next)
+    assert diff.len() == 2
+    assert diff[0].symbol == "x"
+    assert diff[1].symbol == "z"
+} }

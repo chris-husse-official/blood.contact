@@ -1,0 +1,8 @@
+// missing: type.std.fmt_arguments
+namespace jiff_tests.error
+
+test "src/error/mod.rs - error::Error::from_args (line 93)" { provide { jiff.Rust } {
+    let err = jiff.Error.from_args("something failed")
+    defer err.release()
+    assert err.to_string() == "something failed"
+} }

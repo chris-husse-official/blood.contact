@@ -1,0 +1,7 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.table
+
+test "ratatui-widgets/src/table/row.rs - table::row::Row (line 63)" { provide { ratatui.Rust } {
+    let cells: Vec<str> = ["Cell1", "Cell2", "Cell3"]
+    ratatui.widgets.Row.new(cells).red().italic().release()
+} }

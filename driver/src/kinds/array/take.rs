@@ -4,6 +4,7 @@
 use crate::encode::words;
 use crate::kinds::data::{Added, Data, NotData};
 use crate::kinds::tuple::take::TUPLES;
+use crate::reasons;
 use crate::subset::{Collector, PlainKind, Refusal, Shape, UNSUPPORTED, is_loose, plain_parts};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, Ty, TypingEnv};
@@ -54,7 +55,7 @@ pub fn look<'tcx>(
         return Err(NotData::of(ty, "is empty, and Blood has no such array"));
     }
     if len > 32 && !matches!(of, Data::Scalar(name) if !is_loose(name)) {
-        return Err(NotData::of(ty, "is a long array of things that are no numbers: use a `Vec`"));
+        return Err(NotData::of(ty, reasons::advised("is a long array of things that are no numbers: use a `Vec`")));
     }
     Ok(Data::Array(Box::new(of), len))
 }

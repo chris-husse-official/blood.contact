@@ -1,0 +1,7 @@
+// missing: type.int.i128
+namespace jiff_tests
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::as_nanos (line 982)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(12, 123_456_789).as_nanos() == 12_123_456_789
+    assert jiff.SignedDuration.new(-12, -123_456_789).as_nanos() == -12_123_456_789
+} }

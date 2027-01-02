@@ -1,0 +1,10 @@
+// missing: const.associated
+namespace jiff_tests.civil
+
+test "civil::time::tests::min" { provide { jiff.Rust } {
+    let t = jiff.civil.Time.MIN
+    assert t.hour() == 0
+    assert t.minute() == 0
+    assert t.second() == 0
+    assert t.subsec_nanosecond() == 0
+} }

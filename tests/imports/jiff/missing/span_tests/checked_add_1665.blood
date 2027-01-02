@@ -1,0 +1,9 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span::checked_add (line 1665)" { provide { jiff.Rust } {
+    let span1 = jiff_tests.span().days(2).hours(23)
+    let span2 = jiff_tests.span().hours(2)
+    let sum = jiff_tests.ok(span1.checked_add(jiff.SpanArithmetic.from_span_span_relative_to((span2, jiff.SpanRelativeTo.days_are_24_hours()))))?
+    assert sum.eq(jiff_tests.span().days(3).hours(1).fieldwise())
+} }

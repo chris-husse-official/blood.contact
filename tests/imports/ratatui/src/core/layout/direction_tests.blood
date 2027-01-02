@@ -1,0 +1,17 @@
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::direction::tests::direction_to_string" { provide { ratatui.Rust } {
+    assert ratatui.layout.Direction.Horizontal.to_string() == "Horizontal"
+    assert ratatui.layout.Direction.Vertical.to_string() == "Vertical"
+} }
+
+test "ratatui_core::layout::direction::tests::other" { provide { ratatui.Rust } {
+    assert ratatui.layout.Direction.Horizontal.perpendicular() == .Vertical
+    assert ratatui.layout.Direction.Vertical.perpendicular() == .Horizontal
+} }
+
+test "ratatui_core::layout::direction::tests::direction_from_str" { provide { ratatui.Rust } {
+    assert (try ratatui.layout.Direction.from_str("Horizontal")) == .Ok(.Horizontal)
+    assert (try ratatui.layout.Direction.from_str("Vertical")) == .Ok(.Vertical)
+    assert (try ratatui.layout.Direction.from_str("")) == .Err(.VariantNotFound)
+} }

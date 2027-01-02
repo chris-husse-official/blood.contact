@@ -1,0 +1,14 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.widgets
+
+// In Rust this is a `String`, which is a `str` in Blood too.
+test "ratatui_core::widgets::widget::tests::render_string_truncate" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 20, 1))
+    defer buf.release()
+    let area = ratatui.layout.Rect.new(buf.area().x, buf.area().y, 11, buf.area().height)
+    let widget = "hello world, just hello"
+    widget.render(area, mut buf)
+    let expected = ratatui_tests.term_lines(["hello world         "])
+    defer expected.release()
+    assert buf.eq(expected)
+} }

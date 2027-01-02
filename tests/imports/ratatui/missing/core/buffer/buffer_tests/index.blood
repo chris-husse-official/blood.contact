@@ -1,0 +1,12 @@
+// missing: lifetime.impl_for_some
+namespace ratatui_tests.core.buffer
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line; the tuple for a `Position` is converted with `From`.
+test "ratatui_core::buffer::buffer::tests::index" { provide { ratatui.Rust } {
+    let buf = ratatui_tests.rstyle_lines(["Hello", "World"])
+    defer buf.release()
+    let expected = ratatui.buffer.Cell.default()
+    defer expected.release()
+    expected.set_symbol("H").release()
+    assert buf.index(ratatui.layout.Position.from_u16_u16((0, 0))).eq(expected)
+} }

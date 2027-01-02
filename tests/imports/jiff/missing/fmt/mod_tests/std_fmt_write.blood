@@ -1,0 +1,18 @@
+// missing: type.struct.generic.public
+namespace jiff_tests.fmt
+
+priv struct ModMyDateTime { of: jiff.civil.DateTime }
+
+priv fn ModMyDateTime.to_string(this: ModMyDateTime) -> str needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+    let f = ""
+    jiff_tests.ok(printer.print_datetime(this.of, jiff.fmt.StdFmtWrite.new(mut f)))?
+    f
+}
+
+// Differs: a method `to_string` stands for the `impl std::fmt::Display`, and a text for its `Formatter`.
+test "src/fmt/mod.rs - fmt::StdFmtWrite (line 443)" { provide { jiff.Rust } {
+    let dt = ModMyDateTime { of: jiff.civil.DateTime.constant(2024, 6, 15, 17, 30, 0, 0) }
+    assert dt.to_string()? == "2024-06-15T17:30:00"
+} }

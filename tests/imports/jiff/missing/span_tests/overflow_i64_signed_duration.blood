@@ -1,0 +1,22 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+// Differs: `SignedDuration.new` with the greatest and the least values stands for the constants `SignedDuration::MAX` and `SignedDuration::MIN`.
+test "span::tests::overflow_i64_signed_duration" { provide { jiff.Rust } {
+    let min = jiff.SignedDuration.new(std.i64.MIN, -999_999_999)
+    let max = jiff.SignedDuration.new(std.i64.MAX, 999_999_999)
+
+    for span in [jiff_tests.span().nanoseconds(1), jiff_tests.span().microseconds(1), jiff_tests.span().milliseconds(1), jiff_tests.span().seconds(1), jiff_tests.span().minutes(1), jiff_tests.span().hours(1)] {
+        assert jiff_tests.err(span.checked_add(jiff.SpanArithmetic.from_signed_duration(max)))?.len() > 0
+        assert jiff_tests.err(span.checked_add(jiff.SpanArithmetic.from_signed_duration(min)))?.len() > 0
+        assert jiff_tests.err(span.checked_sub(jiff.SpanArithmetic.from_signed_duration(max)))?.len() > 0
+        assert jiff_tests.err(span.checked_sub(jiff.SpanArithmetic.from_signed_duration(min)))?.len() > 0
+    }
+
+    for span in [jiff_tests.span().days(1), jiff_tests.span().weeks(1)] {
+        assert jiff_tests.err(span.checked_add(jiff.SpanArithmetic.from_signed_duration(max).days_are_24_hours()))?.len() > 0
+        assert jiff_tests.err(span.checked_add(jiff.SpanArithmetic.from_signed_duration(min).days_are_24_hours()))?.len() > 0
+        assert jiff_tests.err(span.checked_sub(jiff.SpanArithmetic.from_signed_duration(max).days_are_24_hours()))?.len() > 0
+        assert jiff_tests.err(span.checked_sub(jiff.SpanArithmetic.from_signed_duration(min).days_are_24_hours()))?.len() > 0
+    }
+} }

@@ -1,0 +1,8 @@
+// missing: type.object.vec.unnamed
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/chart.rs - chart::Chart<'a>::new (line 557)" { provide { ratatui.Rust } {
+    let data_points: Vec<(f64, f64)> = []
+    let chart = ratatui.widgets.Chart.new([ratatui.widgets.Dataset.default().data(data_points)])
+    chart.release()
+} }

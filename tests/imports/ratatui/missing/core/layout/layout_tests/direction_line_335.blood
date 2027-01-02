@@ -1,0 +1,16 @@
+// missing: impl_arg.iterator.into
+namespace ratatui_tests.core.layout
+
+test "ratatui-core/src/layout/layout.rs - layout::layout::Layout::direction (line 335)" { provide { ratatui.Rust } {
+    let layout_1 = ratatui.layout.Layout.default().direction(.Horizontal).constraints([.Length(5), .Fill(1)])
+    defer layout_1.release()
+    let areas_1 = layout_1.split(ratatui.layout.Rect.new(0, 0, 10, 10))
+    defer areas_1.release()
+    assert areas_1.as_ref() == [ratatui.layout.Rect.new(0, 0, 5, 10), ratatui.layout.Rect.new(5, 0, 5, 10)]
+
+    let layout_2 = ratatui.layout.Layout.default().direction(.Vertical).constraints([.Length(5), .Fill(1)])
+    defer layout_2.release()
+    let areas_2 = layout_2.split(ratatui.layout.Rect.new(0, 0, 10, 10))
+    defer areas_2.release()
+    assert areas_2.as_ref() == [ratatui.layout.Rect.new(0, 0, 10, 5), ratatui.layout.Rect.new(0, 5, 10, 5)]
+} }

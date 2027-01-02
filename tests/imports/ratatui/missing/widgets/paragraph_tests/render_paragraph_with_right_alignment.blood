@@ -1,0 +1,32 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+priv fn paragraph_case_render_paragraph_with_right_alignment(paragraph: ratatui.widgets.Paragraph, lines: [str]) needs { ratatui.Rust, std.test.Asserts } {
+    let expected = paragraph_lines(lines)
+    defer expected.release()
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, expected.area().width, expected.area().height))
+    defer buffer.release()
+    paragraph.duplicate().render(buffer.area(), mut buffer)
+    assert buffer.eq(expected)
+}
+
+// Differs: `paragraph_lines` stands for `Buffer::with_lines`, which takes any iterator: the same `empty` and `set_line`.
+// Differs: `duplicate` and `render` stand for `render` of `&Paragraph`.
+test "ratatui_widgets::paragraph::tests::test_render_paragraph_with_right_alignment" { provide { ratatui.Rust } {
+    let truncated_paragraph = ratatui.widgets.Paragraph.new("Hello, world!").alignment(.Right)
+    defer truncated_paragraph.release()
+    let wrapped_paragraph = truncated_paragraph.duplicate().wrap(ratatui.widgets.Wrap { trim: false })
+    defer wrapped_paragraph.release()
+    let trimmed_paragraph = truncated_paragraph.duplicate().wrap(ratatui.widgets.Wrap { trim: true })
+    defer trimmed_paragraph.release()
+
+    for paragraph in move [truncated_paragraph.duplicate(), wrapped_paragraph.duplicate(), trimmed_paragraph.duplicate()] {
+        paragraph_case_render_paragraph_with_right_alignment(paragraph, ["  Hello, world!"])
+        paragraph_case_render_paragraph_with_right_alignment(paragraph, ["Hello, world!"])
+        paragraph.release()
+    }
+
+    paragraph_case_render_paragraph_with_right_alignment(truncated_paragraph, ["Hello, wor"])
+    paragraph_case_render_paragraph_with_right_alignment(wrapped_paragraph, ["    Hello,", "    world!"])
+    paragraph_case_render_paragraph_with_right_alignment(trimmed_paragraph, ["    Hello,", "    world!"])
+} }

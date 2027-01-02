@@ -1,0 +1,18 @@
+/// Methods that an import has left out, of types that are there. `messages.txt` has what Blood says to each.
+namespace refused_methods
+
+// Without `back` in the list, what `front` re-exports is its own: this is no error.
+fn own(thing: front.Thing, watch: front.back.Watch) -> u64 needs { front.Rust } {
+    thing.id().to_u64() + front.take(watch.thing(1)).to_u64() + front.watched(watch)
+}
+
+// It asks for more than its type does.
+fn sorted(mut map: front.Map<str, u64>) needs { front.Rust } { map.sort() } // refused: dot_call
+
+// It asks for `Copy`, for which the type does not.
+fn value(cell: front.Cell<u64>) -> u64 needs { front.Rust } { cell.get() } // refused: dot_call
+
+// One line stands for all methods of a trait that are left out for the same reason.
+fn numbered(map: front.Map<str, u64>) needs { front.Rust } {
+    for both in map.iter().enumerate() { let _ = both } // refused: dot_call
+}

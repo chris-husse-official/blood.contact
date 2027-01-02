@@ -1,0 +1,14 @@
+// missing: generics.rust_type
+namespace jiff_tests.fmt.strtime
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_string_with_config (line 1281)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.from_date_time(jiff.civil.date(2025, 7, 1).at(17, 30, 0, 0))
+        defer tm.release()
+        assert jiff_tests.ok(tm.to_string(b"%c"))? == "2025 M07 1, Tue 17:30:00"
+
+        let config = jiff.fmt.strtime.Config.new().custom(jiff.fmt.strtime.PosixCustom.new())
+        defer config.release()
+        assert jiff_tests.ok(tm.to_string_with_config(config, b"%c"))? == "Tue Jul  1 17:30:00 2025"
+    }
+}

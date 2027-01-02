@@ -1,12 +1,13 @@
 //! What the wrapper calls a function by, and what the function is called in Blood.
 
 use super::function::Asked;
-use super::{Collector, spelled};
+use super::Collector;
 use crate::erased;
 use crate::marks::ExposedType;
 use crate::subset::instances::Of;
 use rustc_hir::def_id::DefId;
-use rustc_middle::ty;
+use rustc_middle::ty::{self, Ty};
+use rustc_span::sym;
 
 pub struct Names {
     /// The path that the wrapper calls.
@@ -80,10 +81,30 @@ impl<'tcx> Collector<'_, 'tcx> {
         let named = tcx.generics_of(of).own_params.iter().filter(is_named);
         let named =
             named.map(|p| match asked.args[p.index as usize].as_type().filter(|_| !of_arguments(p)) {
-                Some(ty) => spelled(tcx, ty).unwrap_or("_".into()),
+                Some(ty) => self.form_of(ty),
                 None => "_".into(),
             });
         let more = named.collect::<Vec<_>>().join(", ");
         if more.is_empty() { more } else { format!("<{more}>") }
+    }
+
+    /// How the wrappers write a type of which the compiler has to know no more than what it is at the outside: `[_]` is not
+    /// `Vec<_>`, and a `Vec` has one trait for both.
+    fn form_of(&self, ty: Ty<'tcx>) -> String {
+        if let Some(number) = erased::parameter(self.tcx, ty) {
+            return erased::path(number);
+        }
+        if let Some(path) = self.path_of(ty) {
+            return path;
+        }
+        match *ty.kind() {
+            ty::Str => "str".into(),
+            ty::Slice(of) => format!("[{}]", self.form_of(of)),
+            ty::Adt(adt, args) if self.tcx.is_diagnostic_item(sym::Vec, adt.did()) => {
+                format!("rt::vec::Vec<{}>", self.form_of(args.type_at(0)))
+            }
+            ty::Tuple(parts) => format!("({})", parts.iter().map(|part| self.form_of(part) + ",").collect::<String>()),
+            _ => "_".into(),
+        }
     }
 }

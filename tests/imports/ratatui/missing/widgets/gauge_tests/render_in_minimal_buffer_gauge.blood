@@ -1,0 +1,14 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `Buffer::with_lines` is `list_lines`, which sets each line with `set_line`.
+test "ratatui_widgets::gauge::tests::render_in_minimal_buffer_gauge" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 1, 1))
+    defer buffer.release()
+    let gauge = ratatui.widgets.Gauge.default().percent(50)
+    // This should not panic, even if the buffer is too small to render the gauge.
+    gauge.render(buffer.area(), mut buffer)
+    let expected = list_lines(["5"])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

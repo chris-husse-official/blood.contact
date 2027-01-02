@@ -1,0 +1,123 @@
+/// From `ratatui-core/src/style/color.rs`.
+namespace ratatui_tests.core.style
+
+test "ratatui-core/src/style/color.rs - style::color::Color (line 45)" { provide { ratatui.Rust } {
+    assert ratatui.prelude.Color.from_str("red")? == .Red
+    assert ratatui.prelude.Color.from_str("red")? == .Red
+    assert ratatui.prelude.Color.from_str("lightred")? == .LightRed
+    assert ratatui.prelude.Color.from_str("light red")? == .LightRed
+    assert ratatui.prelude.Color.from_str("light-red")? == .LightRed
+    assert ratatui.prelude.Color.from_str("light_red")? == .LightRed
+    assert ratatui.prelude.Color.from_str("lightRed")? == .LightRed
+    assert ratatui.prelude.Color.from_str("bright red")? == .LightRed
+    assert ratatui.prelude.Color.from_str("bright-red")? == .LightRed
+    assert ratatui.prelude.Color.from_str("silver")? == .Gray
+    assert ratatui.prelude.Color.from_str("dark-grey")? == .DarkGray
+    assert ratatui.prelude.Color.from_str("dark gray")? == .DarkGray
+    assert ratatui.prelude.Color.from_str("light-black")? == .DarkGray
+    assert ratatui.prelude.Color.from_str("white")? == .White
+    assert ratatui.prelude.Color.from_str("bright white")? == .White
+} }
+
+test "ratatui-core/src/style/color.rs - style::color::Color (line 269)" { provide { ratatui.Rust } {
+    assert ratatui.prelude.Color.from_str("blue")? == .Blue
+    assert ratatui.prelude.Color.from_str("#FF0000")? == .Rgb(255, 0, 0)
+    assert ratatui.prelude.Color.from_str("10")? == .Indexed(10)
+    assert (try ratatui.prelude.Color.from_str("invalid_color")) is .Err(_)
+} }
+
+test "ratatui_core::style::color::tests::from_u32" { provide { ratatui.Rust } {
+    assert ratatui.prelude.Color.from_u32(0x000000) == .Rgb(0, 0, 0)
+    assert ratatui.prelude.Color.from_u32(0xFF0000) == .Rgb(255, 0, 0)
+    assert ratatui.prelude.Color.from_u32(0x00FF00) == .Rgb(0, 255, 0)
+    assert ratatui.prelude.Color.from_u32(0x0000FF) == .Rgb(0, 0, 255)
+    assert ratatui.prelude.Color.from_u32(0xFFFFFF) == .Rgb(255, 255, 255)
+} }
+
+test "ratatui_core::style::color::tests::from_rgb_color" { provide { ratatui.Rust } {
+    assert ratatui.prelude.Color.from_str("#FF0000")? == .Rgb(255, 0, 0)
+} }
+
+test "ratatui_core::style::color::tests::from_indexed_color" { provide { ratatui.Rust } {
+    assert ratatui.prelude.Color.from_str("10")? == .Indexed(10)
+} }
+
+test "ratatui_core::style::color::tests::from_ansi_color" { provide { ratatui.Rust } {
+    assert ratatui.prelude.Color.from_str("reset")? == .Reset
+    assert ratatui.prelude.Color.from_str("black")? == .Black
+    assert ratatui.prelude.Color.from_str("red")? == .Red
+    assert ratatui.prelude.Color.from_str("green")? == .Green
+    assert ratatui.prelude.Color.from_str("yellow")? == .Yellow
+    assert ratatui.prelude.Color.from_str("blue")? == .Blue
+    assert ratatui.prelude.Color.from_str("magenta")? == .Magenta
+    assert ratatui.prelude.Color.from_str("cyan")? == .Cyan
+    assert ratatui.prelude.Color.from_str("gray")? == .Gray
+    assert ratatui.prelude.Color.from_str("darkgray")? == .DarkGray
+    assert ratatui.prelude.Color.from_str("lightred")? == .LightRed
+    assert ratatui.prelude.Color.from_str("lightgreen")? == .LightGreen
+    assert ratatui.prelude.Color.from_str("lightyellow")? == .LightYellow
+    assert ratatui.prelude.Color.from_str("lightblue")? == .LightBlue
+    assert ratatui.prelude.Color.from_str("lightmagenta")? == .LightMagenta
+    assert ratatui.prelude.Color.from_str("lightcyan")? == .LightCyan
+    assert ratatui.prelude.Color.from_str("white")? == .White
+    // aliases
+    assert ratatui.prelude.Color.from_str("lightblack")? == .DarkGray
+    assert ratatui.prelude.Color.from_str("lightwhite")? == .White
+    assert ratatui.prelude.Color.from_str("lightgray")? == .White
+    // silver = grey = gray
+    assert ratatui.prelude.Color.from_str("grey")? == .Gray
+    assert ratatui.prelude.Color.from_str("silver")? == .Gray
+    // spaces are ignored
+    assert ratatui.prelude.Color.from_str("light black")? == .DarkGray
+    assert ratatui.prelude.Color.from_str("light white")? == .White
+    assert ratatui.prelude.Color.from_str("light gray")? == .White
+    // dashes are ignored
+    assert ratatui.prelude.Color.from_str("light-black")? == .DarkGray
+    assert ratatui.prelude.Color.from_str("light-white")? == .White
+    assert ratatui.prelude.Color.from_str("light-gray")? == .White
+    // underscores are ignored
+    assert ratatui.prelude.Color.from_str("light_black")? == .DarkGray
+    assert ratatui.prelude.Color.from_str("light_white")? == .White
+    assert ratatui.prelude.Color.from_str("light_gray")? == .White
+    // bright = light
+    assert ratatui.prelude.Color.from_str("bright-black")? == .DarkGray
+    assert ratatui.prelude.Color.from_str("bright-white")? == .White
+    // bright = light
+    assert ratatui.prelude.Color.from_str("brightblack")? == .DarkGray
+    assert ratatui.prelude.Color.from_str("brightwhite")? == .White
+} }
+
+test "ratatui_core::style::color::tests::from_invalid_colors" { provide { ratatui.Rust } {
+    let bad_colors = [
+        "invalid_color", // not a color string
+        "abcdef0", // 7 chars is not a color
+        " bcdefa", // doesn't start with a '#'
+        "#abcdef00", // too many chars
+        "#1🦀2", // len 7 but on char boundaries shouldn't panic
+        "resets", // typo
+        "lightblackk", // typo
+    ]
+    for bad_color in bad_colors { std.test.assert_msg((try ratatui.prelude.Color.from_str(bad_color)) is .Err(_), "bad color: '$bad_color'") }
+} }
+
+test "ratatui_core::style::color::tests::display" { provide { ratatui.Rust } {
+    assert ratatui.prelude.Color.Black.to_string() == "Black"
+    assert ratatui.prelude.Color.Red.to_string() == "Red"
+    assert ratatui.prelude.Color.Green.to_string() == "Green"
+    assert ratatui.prelude.Color.Yellow.to_string() == "Yellow"
+    assert ratatui.prelude.Color.Blue.to_string() == "Blue"
+    assert ratatui.prelude.Color.Magenta.to_string() == "Magenta"
+    assert ratatui.prelude.Color.Cyan.to_string() == "Cyan"
+    assert ratatui.prelude.Color.Gray.to_string() == "Gray"
+    assert ratatui.prelude.Color.DarkGray.to_string() == "DarkGray"
+    assert ratatui.prelude.Color.LightRed.to_string() == "LightRed"
+    assert ratatui.prelude.Color.LightGreen.to_string() == "LightGreen"
+    assert ratatui.prelude.Color.LightYellow.to_string() == "LightYellow"
+    assert ratatui.prelude.Color.LightBlue.to_string() == "LightBlue"
+    assert ratatui.prelude.Color.LightMagenta.to_string() == "LightMagenta"
+    assert ratatui.prelude.Color.LightCyan.to_string() == "LightCyan"
+    assert ratatui.prelude.Color.White.to_string() == "White"
+    assert ratatui.prelude.Color.Indexed(10).to_string() == "10"
+    assert ratatui.prelude.Color.Rgb(255, 0, 0).to_string() == "#FF0000"
+    assert ratatui.prelude.Color.Reset.to_string() == "Reset"
+} }

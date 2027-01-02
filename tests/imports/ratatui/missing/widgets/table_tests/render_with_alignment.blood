@@ -1,0 +1,21 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::table::tests::render::render_with_alignment" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buf.release()
+    let rows: Vec<ratatui.widgets.Row> = [
+        ratatui.widgets.Row.new([ratatui.prelude.Line.from_str("Left").alignment(.Left)]),
+        ratatui.widgets.Row.new([ratatui.prelude.Line.from_str("Center").alignment(.Center)]),
+        ratatui.widgets.Row.new([ratatui.prelude.Line.from_str("Right").alignment(.Right)]),
+    ]
+    let table = ratatui.widgets.Table.new(move rows, [ratatui.layout.Constraint.Percentage(100)])
+    table.render_(ratatui.layout.Rect.new(0, 0, 10, 3), mut buf)
+    let expected = ratatui.buffer.Buffer.with_lines([
+        "Left      ",
+        "  Center  ",
+        "     Right",
+    ])
+    defer expected.release()
+    assert buf.eq(expected)
+} }

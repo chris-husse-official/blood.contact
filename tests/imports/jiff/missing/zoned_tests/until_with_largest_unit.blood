@@ -1,0 +1,32 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "zoned::tests::until_with_largest_unit" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let zdt1 = jiff_tests.ok(jiff.civil.date(1995, 12, 7).at(3, 24, 30, 3500).in_tz("Asia/Kolkata"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(jiff.civil.date(2019, 1, 31).at(15, 30, 0, 0).in_tz("Asia/Kolkata"))?
+    defer zdt2.release()
+    let span = jiff_tests.ok(zdt1.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(zdt2)))?
+    assert span.eq(jiff_tests.span().hours(202956).minutes(5).seconds(29).milliseconds(999).microseconds(996).nanoseconds(500).fieldwise())
+    let span_2 = jiff_tests.ok(zdt1.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(zdt2).largest(.Year)))?
+    assert span_2.eq(jiff_tests.span().years(23).months(1).days(24).hours(12).minutes(5).seconds(29).milliseconds(999).microseconds(996).nanoseconds(500).fieldwise())
+    let span_3 = jiff_tests.ok(zdt2.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(zdt1).largest(.Year)))?
+    assert span_3.eq(jiff_tests.span().years(23).months(1).days(24).hours(12).minutes(5).seconds(29).milliseconds(999).microseconds(996).nanoseconds(500).neg().fieldwise())
+    let span_4 = jiff_tests.ok(zdt1.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(zdt2).largest(.Nanosecond)))?
+    assert span_4.eq(jiff_tests.span().nanoseconds(730641929999996500).fieldwise())
+    let zdt1_2 = jiff_tests.ok(jiff.civil.date(2020, 1, 1).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt1_2.release()
+    let zdt2_2 = jiff_tests.ok(jiff.civil.date(2020, 4, 24).at(21, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt2_2.release()
+    let span_5 = jiff_tests.ok(zdt1_2.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(zdt2_2)))?
+    assert span_5.eq(jiff_tests.span().hours(2756).fieldwise())
+    let span_6 = jiff_tests.ok(zdt1_2.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(zdt2_2).largest(.Year)))?
+    assert span_6.eq(jiff_tests.span().months(3).days(23).hours(21).fieldwise())
+    let zdt1_3 = jiff_tests.ok(jiff.civil.date(2000, 10, 29).at(0, 0, 0, 0).in_tz("America/Vancouver"))?
+    defer zdt1_3.release()
+    let zdt2_3 = jiff_tests.ok(jiff.civil.date(2000, 10, 29).at(23, 0, 0, 5).in_tz("America/Vancouver"))?
+    defer zdt2_3.release()
+    let span_7 = jiff_tests.ok(zdt1_3.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(zdt2_3).largest(.Day)))?
+    assert span_7.eq(jiff_tests.span().hours(24).nanoseconds(5).fieldwise())
+} }

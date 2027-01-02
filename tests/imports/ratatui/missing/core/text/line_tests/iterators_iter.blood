@@ -1,0 +1,21 @@
+// missing: impl_result.iterator.unnamed
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add` of spans stands for the line of a `vec!` of them.
+test "ratatui_core::text::line::tests::iterators::iter" { provide { ratatui.Rust } {
+    let hello = ratatui.prelude.Line.from_str("Hello ")
+    defer hello.release()
+    let world = ratatui.prelude.Line.from_str("world!")
+    defer world.release()
+    let hello_world = hello.to_span().style(ratatui.prelude.Style.from_color(.Blue)).add(world.to_span().style(ratatui.prelude.Style.from_color(.Green)))
+    defer hello_world.release()
+    let blue = hello.to_span().style(ratatui.prelude.Style.from_color(.Blue))
+    defer blue.release()
+    let green = world.to_span().style(ratatui.prelude.Style.from_color(.Green))
+    defer green.release()
+    let iter = hello_world.iter()
+    defer iter.release()
+    assert iter.next() is .Some(first) && first.eq(blue)
+    assert iter.next() is .Some(second) && second.eq(green)
+    assert iter.next() is .None
+} }

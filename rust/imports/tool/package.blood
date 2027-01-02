@@ -1,0 +1,3 @@
+Package { name: "imports_tool", src: "src", ffi: Ffi { rust: Rust { crates: [
+    Crate { name: "back", path: "../crates/back", features: ["counted"] },
+] } } }

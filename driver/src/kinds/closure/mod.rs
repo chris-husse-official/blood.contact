@@ -111,6 +111,13 @@ impl Closure {
         [&self.result].into_iter().chain(&self.error)
     }
 
+    /// The symbols of its helpers, once they have been named.
+    pub fn helpers(&self) -> impl Iterator<Item = &str> {
+        let of_given = self.parameters.iter().flat_map(|p| p.taken.iter().chain(p.changed.as_ref().map(|c| &c.symbol)));
+        let of_answers = self.answers().filter_map(|answer| answer.put.as_ref()).map(|put| &put.symbol);
+        of_given.chain(of_answers).map(String::as_str)
+    }
+
     /// Whether each part of the `Result` comes by itself.
     pub fn is_parted(&self) -> bool {
         self.error.is_some() && self.answers().any(|answer| answer.in_room)

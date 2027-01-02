@@ -1,0 +1,16 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+// Differs: `friendly.SpanPrinter` for `{:#}`, which writes with it.
+test "src/zoned.rs - zoned::ZonedDateTime::until (line 2669)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(1995, 12, 7).at(3, 24, 30, 3500).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(jiff.civil.date(2019, 1, 31).at(15, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt2.release()
+    let span = jiff_tests.ok(zdt1.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(zdt2).smallest(.Second)))?
+    let friendly = jiff.fmt.friendly.SpanPrinter.new()
+    defer friendly.release()
+    assert friendly.span_to_string(span) == "202956h 5m 29s"
+    let span_2 = jiff_tests.ok(zdt1.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(zdt2).smallest(.Second).largest(.Year)))?
+    assert span_2.to_string() == "P23Y1M24DT12H5M29S"
+} }

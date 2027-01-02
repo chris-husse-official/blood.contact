@@ -1,0 +1,25 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "tests/widgets_block.rs - widgets_block_renders" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(10, 10))?
+    defer terminal.release()
+    let block = ratatui.widgets.Block.bordered().title(ratatui.prelude.Span.styled("Title", ratatui.prelude.Style.default().fg(.LightBlue)))
+    terminal.draw({ mut frame => frame.render_widget(block, ratatui.layout.Rect.new(0, 0, 8, 8)) })?.release()
+    let expected = ratatui_tests.widgets.chart_lines([
+        "┌Title─┐  ",
+        "│      │  ",
+        "│      │  ",
+        "│      │  ",
+        "│      │  ",
+        "│      │  ",
+        "│      │  ",
+        "└──────┘  ",
+        "          ",
+        "          ",
+    ])
+    defer expected.release()
+    for x in 1..=5u16 { ratatui_tests.widgets.chart_fg(mut expected, x, 0, .LightBlue) }
+    terminal.backend().assert_buffer(expected)
+} }

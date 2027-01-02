@@ -1,0 +1,11 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.core.buffer
+
+test "ratatui_core::buffer::buffer::tests::with_lines" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.with_lines(["┌────────┐", "│コンピュ│", "│ーa 上で│", "└────────┘"])
+    defer buffer.release()
+    assert buffer.area().x == 0
+    assert buffer.area().y == 0
+    assert buffer.area().width == 10
+    assert buffer.area().height == 4
+} }

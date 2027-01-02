@@ -1,0 +1,28 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+// Differs: Rust's ranges are pairs of their two ends.
+test "ratatui_core::layout::layout::tests::split::constraint_length" { provide { ratatui.Rust } {
+    let cases: Vec<(Vec<ratatui.layout.Constraint>, Vec<(u16, u16)>)> = [
+        ([.Length(25), .Min(100)], [(0, 0), (0, 100)]), // len_min1
+        ([.Length(25), .Min(0)], [(0, 25), (25, 100)]), // len_min2
+        ([.Length(25), .Max(0)], [(0, 100), (100, 100)]), // len_max1
+        ([.Length(25), .Max(100)], [(0, 25), (25, 100)]), // len_max2
+        ([.Length(25), .Percentage(25)], [(0, 25), (25, 100)]), // len_perc
+        ([.Percentage(25), .Length(25)], [(0, 75), (75, 100)]), // perc_len
+        ([.Length(25), .Ratio(1, 4)], [(0, 25), (25, 100)]), // len_ratio
+        ([.Ratio(1, 4), .Length(25)], [(0, 75), (75, 100)]), // ratio_len
+        ([.Length(25), .Length(25)], [(0, 25), (25, 100)]), // len_len
+        ([.Length(25), .Length(25), .Length(25)], [(0, 25), (25, 50), (50, 100)]), // len1
+        ([.Length(15), .Length(35), .Length(25)], [(0, 15), (15, 50), (50, 100)]), // len2
+        ([.Length(25), .Length(25), .Length(25)], [(0, 25), (25, 50), (50, 100)]), // len3
+    ]
+    for (constraints, expected) in cases {
+        let rect = ratatui.layout.Rect.new(0, 0, 100, 1)
+        let layout = ratatui.layout.Layout.horizontal(constraints).flex(.Legacy)
+        defer layout.release()
+        let areas = layout.split(rect)
+        defer areas.release()
+        assert layout_ranges(areas.as_ref()) == expected
+    }
+} }

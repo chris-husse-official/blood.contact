@@ -1,0 +1,8 @@
+// missing: generics.rust_type
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::calendar::tests::calendar_width_reflects_grid_layout" { provide { ratatui.Rust, time.Rust } {
+    let calendar = ratatui.widgets.calendar.Monthly.new(calendar_date(2023, .January, 1), ratatui.widgets.calendar.CalendarEventStore.default())
+    defer calendar.release()
+    assert calendar.width() == 21
+} }

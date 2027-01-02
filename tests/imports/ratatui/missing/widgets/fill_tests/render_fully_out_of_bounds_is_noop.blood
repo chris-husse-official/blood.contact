@@ -1,0 +1,12 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::fill::tests::render_fully_out_of_bounds_is_noop" { provide { ratatui.Rust } {
+    let buffer = drawn_lines(["xxxxx" for _ in 0..3])
+    defer buffer.release()
+    ratatui.widgets.Fill.new(".").render(ratatui.layout.Rect.new(100, 100, 5, 5), mut buffer)
+    let expected = drawn_lines(["xxxxx" for _ in 0..3])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

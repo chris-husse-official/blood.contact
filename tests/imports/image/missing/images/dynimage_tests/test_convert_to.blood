@@ -1,0 +1,23 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+test "images::dynimage::test::test_convert_to" { provide { image.Rust } {
+    let image_luma8 = image.DynamicImage.new_luma8(1, 1)
+    defer image_luma8.release()
+    let image_luma16 = image.DynamicImage.new_luma16(1, 1)
+    defer image_luma16.release()
+    let want = image_luma8.to_luma16()
+    defer want.release()
+    let other = image_luma16.to_luma16()
+    defer other.release()
+    assert want.eq(other)
+
+    // Rust infers the pixel from the type of the variable here, and names it below.
+    let conv = image_luma8.to<image.Luma<u16>>()
+    defer conv.release()
+    assert want.eq(conv)
+
+    let converted = image_luma8.to<image.Luma<u16>>()
+    defer converted.release()
+    assert want.eq(converted)
+} }

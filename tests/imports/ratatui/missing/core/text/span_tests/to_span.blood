@@ -1,0 +1,20 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line stands for `Span::raw`.
+test "ratatui_core::text::span::tests::to_span" { provide { ratatui.Rust } {
+    let number = 42i32.to_span()
+    defer number.release()
+    let number_line = ratatui.prelude.Line.from_str("42")
+    defer number_line.release()
+    let number_span = number_line.to_span()
+    defer number_span.release()
+    assert number.eq(number_span)
+    let text = "test".to_span()
+    defer text.release()
+    let text_line = ratatui.prelude.Line.from_str("test")
+    defer text_line.release()
+    let text_span = text_line.to_span()
+    defer text_span.release()
+    assert text.eq(text_span)
+} }

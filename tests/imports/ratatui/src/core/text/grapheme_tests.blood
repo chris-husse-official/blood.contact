@@ -1,0 +1,23 @@
+namespace ratatui_tests.core.text
+
+test "ratatui_core::text::grapheme::tests::style" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().yellow()
+    let sg = ratatui.text.StyledGrapheme.new("a", style)
+    defer sg.release()
+    assert sg.style().eq(style)
+} }
+
+test "ratatui_core::text::grapheme::tests::set_style" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().yellow().on_red()
+    let style2 = ratatui.prelude.Style.new().green()
+    let sg = ratatui.text.StyledGrapheme.new("a", style).set_style(style2)
+    defer sg.release()
+    assert sg.style().eq(style2)
+} }
+
+test "ratatui_core::text::grapheme::tests::stylize" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().yellow().on_red()
+    let sg = ratatui.text.StyledGrapheme.new("a", style).green()
+    defer sg.release()
+    assert sg.style().eq(ratatui.prelude.Style.new().green().on_red())
+} }

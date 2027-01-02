@@ -1,0 +1,29 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+// Differs: `TimeZone.fixed(offset(0))` for the constant `TimeZone::UTC`.
+test "zoned::tests::since_rounds_across_midnight" { provide { jiff.Rust } {
+    let zone = jiff.tz.TimeZone.fixed(jiff.tz.offset(0))
+    defer zone.release()
+    let a = jiff_tests.ok(jiff.civil.date(2024, 1, 1).at(1, 0, 0, 0).to_zoned_datetime(zone.duplicate()))?
+    defer a.release()
+    let b = jiff_tests.ok(jiff.civil.date(2024, 1, 2).at(0, 30, 0, 0).to_zoned_datetime(zone.duplicate()))?
+    defer b.release()
+    let cases = [
+        (jiff.RoundMode.Ceil, jiff_tests.span().days(1), jiff_tests.span().hours(23).neg()),
+        (jiff.RoundMode.Floor, jiff_tests.span().hours(23), jiff_tests.span().days(1).neg()),
+        (jiff.RoundMode.Expand, jiff_tests.span().days(1), jiff_tests.span().days(1).neg()),
+        (jiff.RoundMode.Trunc, jiff_tests.span().hours(23), jiff_tests.span().hours(23).neg()),
+        (jiff.RoundMode.HalfCeil, jiff_tests.span().days(1), jiff_tests.span().hours(23).neg()),
+        (jiff.RoundMode.HalfFloor, jiff_tests.span().hours(23), jiff_tests.span().days(1).neg()),
+        (jiff.RoundMode.HalfExpand, jiff_tests.span().days(1), jiff_tests.span().days(1).neg()),
+        (jiff.RoundMode.HalfTrunc, jiff_tests.span().hours(23), jiff_tests.span().hours(23).neg()),
+        (jiff.RoundMode.HalfEven, jiff_tests.span().days(1), jiff_tests.span().days(1).neg()),
+    ]
+    for (mode, positive, negative) in cases {
+        let after = jiff.ZonedDateTimeDifference.new(a).largest(.Day).smallest(.Hour).mode(mode)
+        assert jiff_tests.ok(b.since(after))?.eq(positive.fieldwise())
+        let before = jiff.ZonedDateTimeDifference.new(b).largest(.Day).smallest(.Hour).mode(mode)
+        assert jiff_tests.ok(a.since(before))?.eq(negative.fieldwise())
+    }
+} }

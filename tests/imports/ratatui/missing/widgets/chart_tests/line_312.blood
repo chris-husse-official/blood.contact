@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/chart.rs - chart::Dataset (line 312)" { provide { ratatui.Rust } {
+    let dataset = ratatui.widgets.Dataset.default()
+        .name("dataset 1")
+        .data([(1.0, 1.0), (5.0, 5.0)])
+        .marker(.Braille)
+        .graph_type(.Line)
+        .red()
+    dataset.release()
+} }

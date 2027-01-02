@@ -1,0 +1,26 @@
+// missing: type.std.duration.long
+namespace jiff_tests
+
+// Differs: `Timestamp.new` with the greatest and the smallest values for the constants `Timestamp::MAX` and `Timestamp::MIN`.
+// Differs: `SignedDuration.new` with the greatest and the smallest values for its constants `MAX` and `MIN`.
+test "src/zoned.rs - zoned::ZonedDateTime::saturating_add (line 2459)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 31).at(13, 13, 13, 13).in_tz("America/New_York"))?
+    defer zdt.release()
+    let max = jiff_tests.ok(jiff.Timestamp.new(253402207200, 999999999))?
+    let min = jiff_tests.ok(jiff.Timestamp.new(-377705023201, 0))?
+    let got_1 = zdt.saturating_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().years(9000)))
+    defer got_1.release()
+    assert max.eq(got_1.timestamp())
+    let got_2 = zdt.saturating_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().years(19000).neg()))
+    defer got_2.release()
+    assert min.eq(got_2.timestamp())
+    let got_3 = zdt.saturating_add(jiff.ZonedDateTimeArithmetic.from_signed_duration(jiff.SignedDuration.new(std.i64.MAX, 999999999)))
+    defer got_3.release()
+    assert max.eq(got_3.timestamp())
+    let got_4 = zdt.saturating_add(jiff.ZonedDateTimeArithmetic.from_signed_duration(jiff.SignedDuration.new(std.i64.MIN, -999999999)))
+    defer got_4.release()
+    assert min.eq(got_4.timestamp())
+    let got_5 = zdt.saturating_add(jiff.ZonedDateTimeArithmetic.from_duration(std.time.Duration.MAX))
+    defer got_5.release()
+    assert max.eq(got_5.timestamp())
+} }

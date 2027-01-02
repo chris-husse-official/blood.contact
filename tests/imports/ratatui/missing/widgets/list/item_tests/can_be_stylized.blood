@@ -1,0 +1,13 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets.list
+
+// Differs: the method `style_` for the field `style`. `Modifier::BOLD` is `list_modifier("BOLD")`, the others the same.
+test "ratatui_widgets::list::item::tests::can_be_stylized" { provide { ratatui.Rust } {
+    let item = ratatui.widgets.ListItem.new("").black().on_white().bold().not_dim()
+    defer item.release()
+    assert item.style_().eq(ratatui.prelude.Style.default()
+        .fg(.Black)
+        .bg(.White)
+        .add_modifier(ratatui_tests.widgets.list_modifier("BOLD"))
+        .remove_modifier(ratatui_tests.widgets.list_modifier("DIM")))
+} }

@@ -2,7 +2,7 @@
 //! use is there twice.
 
 use crate::blood;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub const FILE: &str = "ratchet.tests";
 
@@ -11,8 +11,14 @@ const HEAD: &str = "# Every test that has passed here. `just port` adds to it, a
 /// Call it when all tests of the package have passed: compares them with the file in `dir`, and adds the new ones.
 pub fn advance(dir: &Path) -> Result<String, Vec<String>> {
     let path = dir.join(FILE);
-    let tests = blood::tests(&dir.join("src")).map_err(|error| vec![error])?;
-    let mut now: Vec<_> = tests.into_iter().filter(|t| !t.skipped).map(|t| t.name).collect();
+    let tests = sources(dir).iter().map(|dir| blood::tests(dir)).collect::<Result<Vec<_>, _>>();
+    let mut now: Vec<_> = tests
+        .map_err(|error| vec![error])?
+        .into_iter()
+        .flatten()
+        .filter(|t| !t.skipped)
+        .map(|t| t.name)
+        .collect();
     now.sort();
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
@@ -44,6 +50,16 @@ pub fn advance(dir: &Path) -> Result<String, Vec<String>> {
     Ok(format!("{}: {} tests, {new} of them new", path.display(), now.len()))
 }
 
+/// Where the tests are: in `src`, or in that of each package, if `dir` is a project of more than one.
+fn sources(dir: &Path) -> Vec<PathBuf> {
+    let src = dir.join("src");
+    if !dir.join("workspace.blood").exists() {
+        return vec![src];
+    }
+    let packages = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path());
+    packages.map(|package| package.join("src")).filter(|src| src.is_dir()).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,6 +88,19 @@ mod tests {
         assert!(advance(&dir).unwrap().ends_with("3 tests, 1 of them new"));
         std::fs::remove_file(dir.join("src/b_tests.blood")).unwrap();
         assert_eq!(advance(&dir).unwrap_err().len(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_project_has_the_tests_of_its_packages() {
+        let test = |name: &str| format!("test \"{name}\" {{ }}\n");
+        let (a, b) = (test("a"), test("b"));
+        let files = [("workspace.blood", ""), ("one/src/a_tests.blood", &*a), ("two/src/b_tests.blood", &*b)];
+        let dir = directory("ratchet-project", &files);
+        assert!(advance(&dir).unwrap().ends_with("2 tests, 2 of them new"));
+        std::fs::remove_dir_all(dir.join("two")).unwrap();
+        let errors = advance(&dir).unwrap_err();
+        assert!(errors.len() == 1 && errors[0].contains("`b` passed before"), "{errors:?}");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

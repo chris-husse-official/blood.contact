@@ -1,0 +1,13 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.core.text
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::regression_1032" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("🦀 RFC8628 OAuth 2.0 Device Authorization GrantでCLIからGithubのaccess tokenを取得する")
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 83, 1))
+    defer buf.release()
+    line.render(buf.area(), mut buf)
+    let expected = line_buffer(["🦀 RFC8628 OAuth 2.0 Device Authorization GrantでCLIからGithubのaccess tokenを取得 "])
+    defer expected.release()
+    assert buf.eq(expected)
+} }

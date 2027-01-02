@@ -1,0 +1,18 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+// Differs: Rust's ranges are pairs of their two ends.
+test "ratatui_core::layout::layout::tests::split::fixed_with_50_width" { provide { ratatui.Rust } {
+    let cases: Vec<(Vec<ratatui.layout.Constraint>, Vec<(u16, u16)>)> = [
+        ([.Fill(1), .Length(10), .Fill(2)], [(0, 13), (13, 23), (23, 50)]), // fill_len_fill
+        ([.Length(10), .Fill(2), .Fill(1)], [(0, 10), (10, 37), (37, 50)]), // len_fill_fill, might be unstable?
+    ]
+    for (constraints, expected) in cases {
+        let rect = ratatui.layout.Rect.new(0, 0, 50, 1)
+        let layout = ratatui.layout.Layout.horizontal(constraints).flex(.Legacy)
+        defer layout.release()
+        let areas = layout.split(rect)
+        defer areas.release()
+        assert layout_ranges(areas.as_ref()) == expected
+    }
+} }

@@ -1,0 +1,14 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `paragraph_lines` stands for `Buffer::with_lines`, which takes any iterator: the same `empty` and `set_line`.
+test "ratatui_widgets::paragraph::tests::render_in_minimal_buffer" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 1, 1))
+    defer buffer.release()
+    let paragraph = ratatui.widgets.Paragraph.new("Lorem ipsum")
+    // This should not panic, even if the buffer is too small to render the paragraph.
+    paragraph.render(buffer.area(), mut buffer)
+    let expected = paragraph_lines(["L"])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

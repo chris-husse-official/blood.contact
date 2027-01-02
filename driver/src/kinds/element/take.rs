@@ -1,6 +1,7 @@
 //! A value of a type parameter and a list of them. Both may be parameters and results, alone, in an `Option` and in a tuple. A
 //! parameter can also be a `&` of a value and a `&mut` of a list; a result a `&` of both, and a `&mut` of a value.
 
+use crate::reasons;
 use crate::subset::{Collector, Refusal, Shape};
 use rustc_middle::ty::Ty;
 
@@ -23,7 +24,7 @@ pub fn lent_list_parameter<'tcx>(ty: Ty<'tcx>, mutable: bool, shape: &Shape) -> 
     if mutable {
         Ok(shape.clone())
     } else {
-        Err(Refusal::of(ty, "is a list that Rust only reads: take a `&[T]`"))
+        Err(Refusal::of(ty, reasons::advised("is a list that Rust only reads: take a `&[T]`")))
     }
 }
 

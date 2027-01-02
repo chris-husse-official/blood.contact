@@ -1,0 +1,10 @@
+// missing: impl_arg.iterator.into
+namespace ratatui_tests.core.layout
+
+test "ratatui-core/src/layout/rect.rs - layout::rect::Rect::layout_vec (line 605)" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 10, 10)
+    let layout = ratatui.layout.Layout.vertical([.Length(1), .Min(0)])
+    defer layout.release()
+    let areas = area.layout_vec(layout)
+    assert areas == [ratatui.layout.Rect.new(0, 0, 10, 1), ratatui.layout.Rect.new(0, 1, 10, 9)]
+} }

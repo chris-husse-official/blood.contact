@@ -1,0 +1,6 @@
+// missing: type.int.i128
+namespace jiff_tests
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::try_from_millis_i128 (line 1797)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.try_from_millis_i128(std.i128.MAX) is .None
+} }

@@ -1,0 +1,19 @@
+namespace scraper_tests
+
+// Differs: `select_one` of the test takes any `S: Selectable`. Here the trait's method, `select_`, is called on both types.
+test "selectable::tests::html_and_element_ref_are_selectable" { provide { scraper.Rust } {
+    let fragment = scraper.Html.parse_fragment(r#"<select class="foo"><option value="bar">foobar</option></select>"#)
+    defer fragment.release()
+
+    let selector = scraper.Selector.parse("select.foo")?
+    defer selector.release()
+    let found = fragment.select_(selector)
+    defer found.release()
+    let assert .Some(element) = found.next()
+
+    let selector = scraper.Selector.parse("select.foo option[value='bar']")?
+    defer selector.release()
+    let found = element.select_(selector)
+    defer found.release()
+    let assert .Some(_) = found.next()
+} }

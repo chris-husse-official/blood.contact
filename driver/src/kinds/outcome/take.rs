@@ -4,7 +4,8 @@
 use crate::erased;
 use crate::generic;
 use crate::kinds::data::{Added, Data, NotData};
-use crate::subset::{Collector, Function, Plain, PlainKind, Shape};
+use crate::reasons;
+use crate::subset::{Collector, Function, Plain, PlainKind, Shape, with_module};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, AdtDef, GenericArgsRef, Ty, TypingEnv};
 use rustc_span::sym;
@@ -45,7 +46,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             (Some(_), Some(part)) => {
                 let part_path = tcx.def_path_str(part);
                 let how = self.how_to_expose(*part);
-                return Err(format!("the error `{ty}` is plain data, but `{part_path}` {how}"));
+                return Err(reasons::error_part(ty, part_path, &how));
             }
         }
 
@@ -54,12 +55,10 @@ impl<'tcx> Collector<'_, 'tcx> {
         let is_named =
             |item| !tcx.generics_of(item).requires_monomorphization(tcx) || self.result(ty).is_ok();
         if named.is_some_and(|item| self.exposed(item).is_some() && is_named(item)) {
-            return Err(format!(
-                "the error `{ty}` borrows, and an error can only be a value of its own: remove its mark, and Blood \
-                 gets its text"
-            ));
+            return Err(reasons::error_borrows(ty));
         }
         let simple = named.map_or("Message".into(), |item| tcx.item_name(item).to_string());
+        let simple = self.within.clone() + &simple;
         let instead = "return another error, such as a `String`";
         let clash = |name: &str| match self.messages.get(name) {
             Some((other, function)) if *other != named => {
@@ -75,12 +74,11 @@ impl<'tcx> Collector<'_, 'tcx> {
             self.messages.get(name).is_some_and(|(other, _)| *other != named)
                 || self.types.iter().any(|t| t.name.as_str() == name)
         };
-        let longer = named.filter(|_| is_taken(&simple)).and_then(|item| self.with_module(item));
+        let longer = named.filter(|_| is_taken(&simple)).and_then(|item| with_module(tcx, item));
+        let longer = longer.map(|name| self.within.clone() + &name);
         let name = longer.filter(|name| !is_taken(name)).unwrap_or(simple);
         if let Some((other, how)) = clash(&name) {
-            return Err(format!(
-                "the error `{ty}` crosses as its text under the name `{name}`, which {other} has already: {how}"
-            ));
+            return Err(reasons::error_name_taken(ty, &name, &other, &how));
         }
 
         let implements = |name| {
@@ -91,33 +89,20 @@ impl<'tcx> Collector<'_, 'tcx> {
         // An error comes from a function that need not have asked for the text of its values.
         let text = implements(sym::Display).or(implements(sym::Debug));
         if text.is_some_and(|of| erased::shows_values(tcx, of, ty)) {
-            return Err(format!(
+            let why = format!(
                 "the text of the error `{ty}` has that of a value of Blood in it, which this value need not have: \
                  return an error without the value"
-            ));
+            );
+            return Err(reasons::advised(&why).into());
         }
         if text.is_none() {
-            return Err(format!(
+            let why = format!(
                 "the error `{ty}` is not plain data, and it has no text either: implement `Display` or `Debug`, \
                  for every lifetime"
-            ));
+            );
+            return Err(reasons::advised(&why).into());
         }
         Ok(Shape::Message { name, has_display })
-    }
-
-    /// The name of `item` after the one of its module, if that says something: many a module is called `error`.
-    pub fn with_module(&self, item: DefId) -> Option<String> {
-        let tcx = self.tcx;
-        let modules = std::iter::successors(tcx.opt_parent(item), |of| tcx.opt_parent(*of));
-        let module = modules
-            .filter_map(|of| tcx.opt_item_name(of))
-            .find(|name| !matches!(name.as_str(), "error" | "errors" | "err"))?;
-        let words = module.as_str().split('_').filter(|word| !word.is_empty());
-        let capital = |word: &str| {
-            let mut rest = word.chars();
-            rest.next().into_iter().flat_map(char::to_uppercase).chain(rest).collect::<String>()
-        };
-        Some(words.map(capital).collect::<String>() + tcx.item_name(item).as_str())
     }
 
     /// The type that gives an error its name, if it has one that says something about the error.

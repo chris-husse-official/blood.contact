@@ -1,0 +1,271 @@
+namespace jiff_tests.tests.tc39_262.civil.time
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/until/argument-cast.js
+test "tests/lib.rs - tc39_262::civil::time::until::argument_cast" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(15, 23, 30, 123456789)
+    let t2 = jiff.civil.time(16, 34, 0, 0)
+    let span = jiff_tests.span().hours(1).minutes(10).seconds(29).milliseconds(876).microseconds(543).nanoseconds(211)
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2)))?.eq(span.fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/until/balance-negative-time-units.js
+test "tests/lib.rs - tc39_262::civil::time::until::balance_negative_time_units" { provide { jiff.Rust } {
+    let t2 = jiff.civil.time(1, 1, 1, 1001001)
+    let t1 = jiff.civil.time(0, 0, 0, 2)
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2)))?.to_string() == "PT1H1M1.001000999S"
+    let t1 = jiff.civil.time(0, 0, 0, 2000)
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2)))?.to_string() == "PT1H1M1.000999001S"
+    let t1 = jiff.civil.time(0, 0, 0, 2000000)
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2)))?.to_string() == "PT1H1M0.999001001S"
+    let t1 = jiff.civil.time(0, 0, 2, 0)
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2)))?.to_string() == "PT1H59.001001001S"
+    let t1 = jiff.civil.time(0, 2, 0, 0)
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2)))?.to_string() == "PT59M1.001001001S"
+    let t1 = jiff.civil.time(2, 0, 0, 0)
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2)))?.to_string() == "-PT58M58.998998999S"
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/until/basic.js
+test "tests/lib.rs - tc39_262::civil::time::until::basic" { provide { jiff.Rust } {
+    let one = jiff.civil.time(15, 23, 30, 123456789)
+    let two = jiff.civil.time(16, 23, 30, 123456789)
+    let three = jiff.civil.time(17, 0, 30, 123456789)
+    assert jiff_tests.ok(one.until(jiff.civil.TimeDifference.from_time(two)))?.to_string() == "PT1H"
+    assert jiff_tests.ok(two.until(jiff.civil.TimeDifference.from_time(one)))?.to_string() == "-PT1H"
+    assert jiff_tests.ok(one.until(jiff.civil.TimeDifference.from_time(three)))?.to_string() == "PT1H37M"
+    assert jiff_tests.ok(three.until(jiff.civil.TimeDifference.from_time(one)))?.to_string() == "-PT1H37M"
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/until/largestunit-invalid-string.js
+// Differs: `TimeDifference.from_time(x).largest(unit)` for `(unit, x)`.
+test "tests/lib.rs - tc39_262::civil::time::until::largestunit_invalid_string" { provide { jiff.Rust } {
+    let earlier = jiff.civil.time(12, 34, 56, 0)
+    let later = jiff.civil.time(13, 35, 57, 987654321)
+    let bad_values = [jiff.Unit.Year, jiff.Unit.Month, jiff.Unit.Week, jiff.Unit.Day]
+    for unit in bad_values {
+        assert jiff_tests.err(earlier.until(jiff.civil.TimeDifference.from_time(later).largest(unit)))?.len() > 0
+    }
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/until/largestunit-smallestunit-mismatch.js
+test "tests/lib.rs - tc39_262::civil::time::until::largestunit_smallestunit_mismatch" { provide { jiff.Rust } {
+    let earlier = jiff.civil.time(12, 34, 56, 0)
+    let later = jiff.civil.time(13, 35, 57, 987654321)
+    let units = [jiff.Unit.Hour, jiff.Unit.Minute, jiff.Unit.Second, jiff.Unit.Millisecond, jiff.Unit.Microsecond, jiff.Unit.Nanosecond]
+    for i in 1..units.len() {
+        for j in 0..i {
+            let (largest, smallest) = (units[i], units[j])
+            let args = jiff.civil.TimeDifference.new(later).largest(largest).smallest(smallest)
+            assert jiff_tests.err(earlier.until(args))?.len() > 0
+        }
+    }
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/until/largestunit.js
+// Differs: `TimeDifference.from_time(x).largest(unit)` for `(unit, x)`.
+test "tests/lib.rs - tc39_262::civil::time::until::largestunit" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(4, 48, 55, 0)
+    let t2 = jiff.civil.time(11, 59, 58, 0)
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2)))?.to_string() == "PT7H11M3S"
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2).largest(.Hour)))?.to_string() == "PT7H11M3S"
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2).largest(.Minute)))?.to_string() == "PT431M3S"
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2).largest(.Second)))?.to_string() == "PT25863S"
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/until/result-sub-second.js
+// Differs: `TimeDifference.from_time(x).largest(unit)` for `(unit, x)`.
+test "tests/lib.rs - tc39_262::civil::time::until::result_sub_second" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(10, 23, 15, 0)
+    let t2 = jiff.civil.time(17, 15, 57, 250250250)
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2).largest(.Millisecond)))?.eq(jiff_tests.span().milliseconds(24762250).microseconds(250).nanoseconds(250).fieldwise())
+    // Same as above, but tests that a span converted to a string is done
+    // correctly. (Since ISO 8601 durations only support units below seconds
+    // via fractional seconds.)
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2).largest(.Millisecond)))?.to_string() == "PT24762.25025025S"
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2).largest(.Microsecond)))?.eq(jiff_tests.span().microseconds(24762250250).nanoseconds(250).fieldwise())
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2).largest(.Microsecond)))?.to_string() == "PT24762.25025025S"
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2).largest(.Nanosecond)))?.eq(jiff_tests.span().nanoseconds(24762250250250).fieldwise())
+    assert jiff_tests.ok(t1.until(jiff.civil.TimeDifference.from_time(t2).largest(.Nanosecond)))?.to_string() == "PT24762.25025025S"
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/until/roundingincrement-hours.js
+test "tests/lib.rs - tc39_262::civil::time::until::roundingincrement_hours" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(3, 12, 34, 123456789)
+    let t2 = jiff.civil.time(13, 47, 57, 988655322)
+    let args = jiff.civil.TimeDifference.new(t2).smallest(.Hour)
+    assert jiff_tests.ok(t1.until(args.increment(1)))?.eq(jiff_tests.span().hours(10).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(2)))?.eq(jiff_tests.span().hours(10).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(3)))?.eq(jiff_tests.span().hours(9).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(4)))?.eq(jiff_tests.span().hours(8).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(6)))?.eq(jiff_tests.span().hours(6).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(8)))?.eq(jiff_tests.span().hours(8).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(12)))?.eq(jiff_tests.span().hours(0).fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/until/roundingincrement-invalid.js
+test "tests/lib.rs - tc39_262::civil::time::until::roundingincrement_invalid" { provide { jiff.Rust } {
+    let t1 = jiff_tests.ok(jiff.civil.Time.from_str("08:22:36.123456789"))?
+    let t2 = jiff_tests.ok(jiff.civil.Time.from_str("12:39:40.987654321"))?
+    let args = jiff.civil.TimeDifference.new(t2)
+    assert jiff_tests.err(t1.until(args.smallest(.Hour).increment(11)))?.len() > 0
+    assert jiff_tests.err(t1.until(args.smallest(.Minute).increment(29)))?.len() > 0
+    assert jiff_tests.err(t1.until(args.smallest(.Second).increment(29)))?.len() > 0
+    assert jiff_tests.err(t1.until(args.smallest(.Millisecond).increment(29)))?.len() > 0
+    assert jiff_tests.err(t1.until(args.smallest(.Microsecond).increment(29)))?.len() > 0
+    assert jiff_tests.err(t1.until(args.smallest(.Nanosecond).increment(29)))?.len() > 0
+    assert jiff_tests.err(t1.until(args.smallest(.Hour).increment(24)))?.len() > 0
+    assert jiff_tests.err(t1.until(args.smallest(.Minute).increment(60)))?.len() > 0
+    assert jiff_tests.err(t1.until(args.smallest(.Second).increment(60)))?.len() > 0
+    assert jiff_tests.err(t1.until(args.smallest(.Millisecond).increment(1000)))?.len() > 0
+    assert jiff_tests.err(t1.until(args.smallest(.Microsecond).increment(1000)))?.len() > 0
+    assert jiff_tests.err(t1.until(args.smallest(.Nanosecond).increment(1000)))?.len() > 0
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/until/roundingincrement-microseconds.js
+test "tests/lib.rs - tc39_262::civil::time::until::roundingincrement_microseconds" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(3, 12, 34, 123456789)
+    let t2 = jiff.civil.time(13, 47, 57, 988655322)
+    let args = jiff.civil.TimeDifference.new(t2).smallest(.Microsecond)
+    let span = jiff_tests.span().hours(10).minutes(35).seconds(23).milliseconds(865)
+    assert jiff_tests.ok(t1.until(args.increment(1)))?.eq(span.microseconds(198).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(2)))?.eq(span.microseconds(198).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(4)))?.eq(span.microseconds(196).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(5)))?.eq(span.microseconds(195).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(8)))?.eq(span.microseconds(192).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(10)))?.eq(span.microseconds(190).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(20)))?.eq(span.microseconds(180).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(25)))?.eq(span.microseconds(175).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(40)))?.eq(span.microseconds(160).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(50)))?.eq(span.microseconds(150).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(100)))?.eq(span.microseconds(100).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(125)))?.eq(span.microseconds(125).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(200)))?.eq(span.microseconds(0).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(250)))?.eq(span.microseconds(0).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(500)))?.eq(span.microseconds(0).fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/until/roundingincrement-milliseconds.js
+test "tests/lib.rs - tc39_262::civil::time::until::roundingincrement_milliseconds" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(3, 12, 34, 123456789)
+    let t2 = jiff.civil.time(13, 47, 57, 988655322)
+    let args = jiff.civil.TimeDifference.new(t2).smallest(.Millisecond)
+    let span = jiff_tests.span().hours(10).minutes(35).seconds(23)
+    assert jiff_tests.ok(t1.until(args.increment(1)))?.eq(span.milliseconds(865).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(2)))?.eq(span.milliseconds(864).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(4)))?.eq(span.milliseconds(864).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(5)))?.eq(span.milliseconds(865).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(8)))?.eq(span.milliseconds(864).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(10)))?.eq(span.milliseconds(860).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(20)))?.eq(span.milliseconds(860).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(25)))?.eq(span.milliseconds(850).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(40)))?.eq(span.milliseconds(840).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(50)))?.eq(span.milliseconds(850).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(100)))?.eq(span.milliseconds(800).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(125)))?.eq(span.milliseconds(750).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(200)))?.eq(span.milliseconds(800).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(250)))?.eq(span.milliseconds(750).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(500)))?.eq(span.milliseconds(500).fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/until/roundingincrement-minutes.js
+test "tests/lib.rs - tc39_262::civil::time::until::roundingincrement_minutes" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(3, 12, 34, 123456789)
+    let t2 = jiff.civil.time(13, 47, 57, 988655322)
+    let args = jiff.civil.TimeDifference.new(t2).smallest(.Minute)
+    let span = jiff_tests.span().hours(10)
+    assert jiff_tests.ok(t1.until(args.increment(1)))?.eq(span.minutes(35).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(2)))?.eq(span.minutes(34).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(3)))?.eq(span.minutes(33).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(4)))?.eq(span.minutes(32).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(5)))?.eq(span.minutes(35).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(6)))?.eq(span.minutes(30).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(10)))?.eq(span.minutes(30).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(12)))?.eq(span.minutes(24).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(15)))?.eq(span.minutes(30).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(20)))?.eq(span.minutes(20).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(30)))?.eq(span.minutes(30).fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/until/roundingincrement-nanoseconds.js
+test "tests/lib.rs - tc39_262::civil::time::until::roundingincrement_nanoseconds" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(3, 12, 34, 123456789)
+    let t2 = jiff.civil.time(13, 47, 57, 988655322)
+    let args = jiff.civil.TimeDifference.new(t2).smallest(.Nanosecond)
+    let span = jiff_tests.span().hours(10).minutes(35).seconds(23).milliseconds(865).microseconds(198)
+    assert jiff_tests.ok(t1.until(args.increment(1)))?.eq(span.nanoseconds(533).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(2)))?.eq(span.nanoseconds(532).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(4)))?.eq(span.nanoseconds(532).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(5)))?.eq(span.nanoseconds(530).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(8)))?.eq(span.nanoseconds(528).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(10)))?.eq(span.nanoseconds(530).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(20)))?.eq(span.nanoseconds(520).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(25)))?.eq(span.nanoseconds(525).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(40)))?.eq(span.nanoseconds(520).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(50)))?.eq(span.nanoseconds(500).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(100)))?.eq(span.nanoseconds(500).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(125)))?.eq(span.nanoseconds(500).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(200)))?.eq(span.nanoseconds(400).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(250)))?.eq(span.nanoseconds(500).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(500)))?.eq(span.nanoseconds(500).fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/until/roundingincrement-seconds.js
+test "tests/lib.rs - tc39_262::civil::time::until::roundingincrement_seconds" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(3, 12, 34, 123456789)
+    let t2 = jiff.civil.time(13, 47, 57, 988655322)
+    let args = jiff.civil.TimeDifference.new(t2).smallest(.Second)
+    let span = jiff_tests.span().hours(10).minutes(35)
+    assert jiff_tests.ok(t1.until(args.increment(1)))?.eq(span.seconds(23).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(2)))?.eq(span.seconds(22).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(3)))?.eq(span.seconds(21).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(4)))?.eq(span.seconds(20).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(5)))?.eq(span.seconds(20).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(6)))?.eq(span.seconds(18).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(10)))?.eq(span.seconds(20).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(12)))?.eq(span.seconds(12).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(15)))?.eq(span.seconds(15).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(20)))?.eq(span.seconds(20).fieldwise())
+    assert jiff_tests.ok(t1.until(args.increment(30)))?.eq(span.seconds(0).fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/until/round-cross-unit-boundary.js
+test "tests/lib.rs - tc39_262::civil::time::until::round_cross_unit_boundary" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(0, 0, 0, 0)
+    let t2 = jiff.civil.time(1, 59, 59, 0)
+    let span = jiff_tests.ok(t1.until(jiff.civil.TimeDifference.new(t2).smallest(.Minute).largest(.Hour).mode(.Expand)))?
+    assert span.eq(jiff_tests.span().hours(2).fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/until/roundingmode-ceil.js
+//
+// NOTE: I got tired of writing tests, so I just wrote tests for one rounding
+// mode. We can rely on more coverage of rounding mode for spans for the span
+// tests.
+test "tests/lib.rs - tc39_262::civil::time::until::roundingmode_ceil" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(8, 22, 36, 123456789)
+    let t2 = jiff.civil.time(12, 39, 40, 987654289)
+    let args = jiff.civil.TimeDifference.new(t2).mode(.Ceil)
+    assert jiff_tests.ok(t1.until(args.smallest(.Hour)))?.eq(jiff_tests.span().hours(5).fieldwise())
+    let span = jiff_tests.span().hours(4)
+    assert jiff_tests.ok(t1.until(args.smallest(.Minute)))?.eq(span.minutes(18).fieldwise())
+    let span = span.minutes(17)
+    assert jiff_tests.ok(t1.until(args.smallest(.Second)))?.eq(span.seconds(5).fieldwise())
+    let span = span.seconds(4)
+    assert jiff_tests.ok(t1.until(args.smallest(.Millisecond)))?.eq(span.milliseconds(865).fieldwise())
+    let span = span.milliseconds(864)
+    assert jiff_tests.ok(t1.until(args.smallest(.Microsecond)))?.eq(span.microseconds(198).fieldwise())
+    let span = span.microseconds(197)
+    assert jiff_tests.ok(t1.until(args.smallest(.Nanosecond)))?.eq(span.nanoseconds(500).fieldwise())
+    let args = jiff.civil.TimeDifference.new(t1).mode(.Ceil)
+    assert jiff_tests.ok(t2.until(args.smallest(.Hour)))?.eq(jiff_tests.span().hours(4).neg().fieldwise())
+    let span = jiff_tests.span().hours(4).neg()
+    assert jiff_tests.ok(t2.until(args.smallest(.Minute)))?.eq(span.minutes(17).fieldwise())
+    let span = span.minutes(17)
+    assert jiff_tests.ok(t2.until(args.smallest(.Second)))?.eq(span.seconds(4).fieldwise())
+    let span = span.seconds(4)
+    assert jiff_tests.ok(t2.until(args.smallest(.Millisecond)))?.eq(span.milliseconds(864).fieldwise())
+    let span = span.milliseconds(864)
+    assert jiff_tests.ok(t2.until(args.smallest(.Microsecond)))?.eq(span.microseconds(197).fieldwise())
+    let span = span.microseconds(197)
+    assert jiff_tests.ok(t2.until(args.smallest(.Nanosecond)))?.eq(span.nanoseconds(500).fieldwise())
+} }

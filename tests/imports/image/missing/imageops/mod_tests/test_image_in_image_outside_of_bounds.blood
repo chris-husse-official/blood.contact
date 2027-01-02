@@ -1,0 +1,13 @@
+// missing: generics.rust_type
+namespace image_tests.imageops
+
+test "imageops::tests::test_image_in_image_outside_of_bounds" { provide { image.Rust } {
+    let target = image.RgbImage.new(32, 32)
+    defer target.release()
+    let source = image.RgbImage.from_pixel(32, 32, image.Rgb { f0: [255u8, 0, 0] })
+    defer source.release()
+    image.imageops.overlay(mut target, source, 1, 1)
+    assert target.get_pixel(0, 0) == image.Rgb { f0: [0u8, 0, 0] }
+    assert target.get_pixel(1, 1) == image.Rgb { f0: [255u8, 0, 0] }
+    assert target.get_pixel(31, 31) == image.Rgb { f0: [255u8, 0, 0] }
+} }

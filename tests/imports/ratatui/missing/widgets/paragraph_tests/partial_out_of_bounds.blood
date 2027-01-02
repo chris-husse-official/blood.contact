@@ -1,0 +1,16 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `paragraph_lines` stands for `Buffer::with_lines`, which takes any iterator: the same `empty` and `set_line`.
+test "ratatui_widgets::paragraph::tests::partial_out_of_bounds" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 3))
+    defer buffer.release()
+    ratatui.widgets.Paragraph.new("Hello World").render(ratatui.layout.Rect.new(10, 0, 10, 3), mut buffer)
+    let expected = paragraph_lines([
+        "          Hello",
+        "               ",
+        "               ",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

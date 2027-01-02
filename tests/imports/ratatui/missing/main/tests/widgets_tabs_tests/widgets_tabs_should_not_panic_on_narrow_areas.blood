@@ -1,0 +1,12 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/widgets_tabs.rs - widgets_tabs_should_not_panic_on_narrow_areas" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(1, 1))?
+    defer terminal.release()
+    terminal.draw({ mut f =>
+        let tabs = ratatui.widgets.Tabs.new(["Tab1", "Tab2"])
+        f.render_widget(tabs, ratatui.layout.Rect { x: 0, y: 0, width: 1, height: 1 })
+    })?.release()
+    terminal.backend().assert_buffer_lines([" "])
+} }

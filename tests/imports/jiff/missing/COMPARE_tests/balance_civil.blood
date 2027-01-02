@@ -1,0 +1,9 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/../COMPARE.md - _documentation::comparison (line 611)" { provide { jiff.Rust } {
+    let relative = jiff.civil.date(2024, 4, 1)
+    let span1 = jiff_tests.span().days(1)
+    let span2 = jiff_tests.ok(span1.round(jiff.SpanRound.new().largest(.Hour).relative(jiff.SpanRelativeTo.from_date(relative))))?
+    assert span2.eq(jiff_tests.span().hours(24).fieldwise())
+} }

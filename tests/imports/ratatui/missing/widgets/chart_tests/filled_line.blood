@@ -1,0 +1,28 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "ratatui_widgets::chart::tests::filled_line" { provide { ratatui.Rust } {
+    let data: Vec<(f64, f64)> = [(0.0, 0.0), (5.0, 5.0), (10.0, 5.0)]
+    let chart = ratatui.widgets.Chart.new([ratatui.widgets.Dataset.default().data(data).marker(.Dot).fill_to_y(0.0).graph_type(.Area)])
+        .x_axis(ratatui.widgets.Axis.default().bounds([0.0, 10.0]))
+        .y_axis(ratatui.widgets.Axis.default().bounds([0.0, 10.0]))
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 11, 11))
+    defer buffer.release()
+    chart.render(buffer.area(), mut buffer)
+    let expected = chart_lines([
+        "           ",
+        "           ",
+        "           ",
+        "           ",
+        "           ",
+        "     ••••••",
+        "    •••••••",
+        "   ••••••••",
+        "  •••••••••",
+        " ••••••••••",
+        "•••••••••••",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

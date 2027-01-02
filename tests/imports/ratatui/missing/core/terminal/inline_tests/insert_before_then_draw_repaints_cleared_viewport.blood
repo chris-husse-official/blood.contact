@@ -1,0 +1,44 @@
+// missing: generics.rust_type
+namespace ratatui_tests.core.terminal
+
+// Differs: `assert_buffer` with the lines as a buffer, which is all that `assert_buffer_lines` does.
+test "ratatui_core::terminal::inline::tests::no_scrolling_regions::insert_before_then_draw_repaints_cleared_viewport" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 10)
+    backend.set_cursor_position(ratatui.layout.Position { x: 0, y: 6 })?
+    let terminal = ratatui.Terminal.with_options(move backend, ratatui.TerminalOptions { viewport: .Inline(4) })?
+    defer terminal.release()
+
+    terminal.draw({ mut frame =>
+        let area = frame.area()
+        let buffer = frame.buffer_mut()
+        for y in area.top()..area.bottom() { buffer.set_string(area.x, y, "AAAAAAAAAA", ratatui.prelude.Style.default()) }
+        buffer.release()
+    })?.release()
+
+    terminal.insert_before(2) { mut buf =>
+        buf.set_string(0, 0, "INSERTED00", ratatui.prelude.Style.default())
+        buf.set_string(0, 1, "INSERTED01", ratatui.prelude.Style.default())
+    }?
+
+    terminal.draw({ mut frame =>
+        let area = frame.area()
+        let buffer = frame.buffer_mut()
+        for y in area.top()..area.bottom() { buffer.set_string(area.x, y, "BBBBBBBBBB", ratatui.prelude.Style.default()) }
+        buffer.release()
+    })?.release()
+
+    let expected = ratatui_tests.term_lines([
+        "          ",
+        "          ",
+        "          ",
+        "          ",
+        "INSERTED00",
+        "INSERTED01",
+        "BBBBBBBBBB",
+        "BBBBBBBBBB",
+        "BBBBBBBBBB",
+        "BBBBBBBBBB",
+    ])
+    defer expected.release()
+    terminal.backend().assert_buffer(expected)
+} }

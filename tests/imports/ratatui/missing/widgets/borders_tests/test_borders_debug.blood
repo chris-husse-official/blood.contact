@@ -1,0 +1,15 @@
+// missing: trait.debug
+namespace ratatui_tests.widgets
+
+// Differs: functions stand for the constants of `Borders`; `empty` and `all` stand for `Borders::NONE` and `Borders::ALL` too.
+test "ratatui_widgets::borders::tests::test_borders_debug" { provide { ratatui.Rust } {
+    assert ratatui.widgets.Borders.empty().to_debug() == "NONE"
+    assert ratatui.widgets.Borders.empty().to_debug() == "NONE"
+    assert borders_top().to_debug() == "TOP"
+    assert borders_bottom().to_debug() == "BOTTOM"
+    assert borders_left().to_debug() == "LEFT"
+    assert borders_right().to_debug() == "RIGHT"
+    assert ratatui.widgets.Borders.all().to_debug() == "ALL"
+    assert ratatui.widgets.Borders.all().to_debug() == "ALL"
+    assert borders_top().bitor(borders_bottom()).to_debug() == "TOP | BOTTOM"
+} }

@@ -1,0 +1,19 @@
+// missing: impl_result.iterator.unnamed
+namespace ratatui_tests.core.text
+
+// Differs: `from_str` and `style` stand for `Line::styled`.
+test "ratatui-core/src/text/line.rs - text::line::Line<'a>::styled_graphemes (line 455)" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("Text").style(ratatui.prelude.Style.default().fg(.Yellow))
+    defer line.release()
+    let style = ratatui.prelude.Style.default().fg(.Green).bg(.Black)
+    let graphemes = line.styled_graphemes(style)
+    defer graphemes.release()
+    for symbol in ["T", "e", "x", "t"] {
+        let assert .Some(found) = graphemes.next()
+        defer found.release()
+        let expected = ratatui.text.StyledGrapheme.new(symbol, ratatui.prelude.Style.default().fg(.Yellow).bg(.Black))
+        defer expected.release()
+        assert found.eq(expected)
+    }
+    assert graphemes.next() is .None
+} }

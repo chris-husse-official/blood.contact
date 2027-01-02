@@ -1,0 +1,17 @@
+namespace jiff_tests.tests.init
+
+// The first call finds the time zones of the system, the second has them in the cache.
+// Differs: the limit is an hour for 500 ms, as no result may depend on the speed of the machine. No logger of Rust's `log` is set.
+test "tests/lib.rs - init::zoned_now" { provide { std.sys.Clock.Live, jiff.Rust } {
+    let limit: u64 = 3600000
+    let start = std.time.Timer.start()
+    let zdt = jiff.ZonedDateTime.now()
+    defer zdt.release()
+    assert zdt.to_string().len() > 0
+    assert start.elapsed_ms() < limit
+    let start = std.time.Timer.start()
+    let zdt = jiff.ZonedDateTime.now()
+    defer zdt.release()
+    assert zdt.to_string().len() > 0
+    assert start.elapsed_ms() < limit
+} }

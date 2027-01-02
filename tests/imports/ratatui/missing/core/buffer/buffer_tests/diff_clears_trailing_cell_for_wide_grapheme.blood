@@ -1,0 +1,20 @@
+// missing: type.object.vec.unnamed
+namespace ratatui_tests.core.buffer
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line.
+test "ratatui_core::buffer::buffer::tests::diff_clears_trailing_cell_for_wide_grapheme" { provide { ratatui.Rust } {
+    // Reproduce: write "ab", then overwrite with a wide emoji like a keyboard
+    let prev = ratatui_tests.rstyle_lines(["ab"])
+    defer prev.release()
+    assert prev.area().width == 2
+    let next = ratatui_tests.rstyle_lines(["  "])
+    defer next.release()
+    next.set_string(0, 0, "⌨️", ratatui.prelude.Style.new())
+    // The next buffer contains a wide grapheme occupying cell 0 and implicitly cell 1.
+    assert ratatui_tests.rstyle_is(next, ["⌨️"])
+    // At minimum, ensure the first cell is updated and nothing incorrect is emitted.
+    let diff = prev.diff(next)
+    assert diff.any({ one => one.0 == 0 && one.1 == 0 && one.2.symbol() == "⌨️" })
+    // And it should explicitly clear the trailing cell (1,0) to avoid leftovers on terminals that don't do that themselves.
+    assert diff.any({ one => one.0 == 1 && one.1 == 0 && one.2.symbol() == " " })
+} }

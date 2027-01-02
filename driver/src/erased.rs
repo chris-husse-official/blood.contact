@@ -24,7 +24,7 @@ mod names;
 mod needs;
 mod stand;
 
-pub use self::bounds::{BROUGHT, MADE, MOST_MADE, implied, is_of_serde, known, spelled};
+pub use self::bounds::{BROUGHT, MADE, MOST_MADE, has_texts, implied, is_of_bare_serde, is_of_serde, known, spelled};
 pub use self::matched::{differs_in_copy, matched};
 pub use self::names::{named, named_in_call, new_in, new_parameters, readable, simple, taken};
 pub use self::needs::{Needs, holds, needs_of, shows_values, written};

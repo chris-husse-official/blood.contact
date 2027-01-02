@@ -1,0 +1,12 @@
+// missing: type.std.duration.long
+namespace jiff_tests.civil
+
+// Differs: the constants of jiff are written out.
+test "src/civil/datetime.rs - civil::datetime::DateTime::saturating_sub (line 1831)" { provide { jiff.Rust } {
+    let dt = jiff.civil.date(2024, 3, 31).at(13, 13, 13, 13)
+    assert jiff.civil.datetime(-9999, 1, 1, 0, 0, 0, 0).eq(dt.saturating_sub(jiff.civil.DateTimeArithmetic.from_span(jiff_tests.span().years(19000))))
+    assert jiff.civil.datetime(9999, 12, 31, 23, 59, 59, 999_999_999).eq(dt.saturating_sub(jiff.civil.DateTimeArithmetic.from_span(jiff_tests.span().years(9000).neg())))
+    assert jiff.civil.datetime(-9999, 1, 1, 0, 0, 0, 0).eq(dt.saturating_sub(jiff.civil.DateTimeArithmetic.from_signed_duration(jiff.SignedDuration.new(std.i64.MAX, 999_999_999))))
+    assert jiff.civil.datetime(9999, 12, 31, 23, 59, 59, 999_999_999).eq(dt.saturating_sub(jiff.civil.DateTimeArithmetic.from_signed_duration(jiff.SignedDuration.new(std.i64.MIN, -999_999_999))))
+    assert jiff.civil.datetime(-9999, 1, 1, 0, 0, 0, 0).eq(dt.saturating_sub(jiff.civil.DateTimeArithmetic.from_duration(std.time.Duration.MAX)))
+} }

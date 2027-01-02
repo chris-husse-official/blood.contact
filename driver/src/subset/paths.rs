@@ -51,17 +51,23 @@ pub fn object_path(path: &str, lifetimes: usize, of: &[usize]) -> String {
     if arguments.is_empty() { path.into() } else { format!("{path}<{}>", arguments.join(", ")) }
 }
 
-/// How the wrappers write a type without a path: a number, a text, a value of Blood, or several of them.
-pub fn spelled<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<String> {
-    if let Some(number) = erased::parameter(tcx, ty) {
-        return Some(erased::path(number));
-    }
-    match *ty.kind() {
-        ty::Slice(of) => Some(format!("[{}]", spelled(tcx, of)?)),
-        ty::Str => Some("str".into()),
-        _ if ty.is_primitive() => Some(ty.to_string()),
-        _ => None,
-    }
+/// The name of `item` after the one of its module, if that says something: many a module is called `error`.
+pub fn with_module(tcx: TyCtxt<'_>, item: DefId) -> Option<String> {
+    let modules = std::iter::successors(tcx.opt_parent(item), |of| tcx.opt_parent(*of));
+    let module = modules
+        .filter_map(|of| tcx.opt_item_name(of))
+        .find(|name| !matches!(name.as_str(), "error" | "errors" | "err"))?;
+    let words = module.as_str().split('_').filter(|word| !word.is_empty());
+    let capital = |word: &str| {
+        let mut rest = word.chars();
+        rest.next().into_iter().flat_map(char::to_uppercase).chain(rest).collect::<String>()
+    };
+    Some(words.map(capital).collect::<String>() + tcx.item_name(item).as_str())
+}
+
+/// The name without the crate and the modules that an import puts in front of it.
+pub fn last(name: &str) -> &str {
+    name.rsplit('.').next().unwrap_or(name)
 }
 
 /// The path of a type of another crate.

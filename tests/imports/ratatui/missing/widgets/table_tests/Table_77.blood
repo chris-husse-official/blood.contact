@@ -1,0 +1,35 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/table.rs - table::Table (line 77)" { provide { ratatui.Rust } {
+    let rows: Vec<ratatui.widgets.Row> = [ratatui.widgets.Row.new(["Cell1", "Cell2", "Cell3"])]
+    // Columns widths are constrained in the same way as Layout...
+    let widths: Vec<ratatui.layout.Constraint> = [
+        .Length(5),
+        .Length(5),
+        .Length(10),
+    ]
+    let table = ratatui.widgets.Table.new(move rows, widths)
+        // ...and they can be separated by a fixed spacing.
+        .column_spacing(1)
+        // You can set the style of the entire Table.
+        .style(ratatui.prelude.Style.new().blue())
+        // It has an optional header, which is simply a Row always visible at the top.
+        .header(
+            ratatui.widgets.Row.new(["Col1", "Col2", "Col3"])
+                .style(ratatui.prelude.Style.new().bold())
+                // To add space between the header and the rest of the rows, specify the margin
+                .bottom_margin(1),
+        )
+        // It has an optional footer, which is simply a Row always visible at the bottom.
+        .footer(ratatui.widgets.Row.new(["Updated on Dec 28"]))
+        // As any other widget, a Table can be wrapped in a Block.
+        .block(ratatui.widgets.Block.new().title("Table"))
+        // The selected row, column, cell and its content can also be styled.
+        .row_highlight_style(ratatui.prelude.Style.new().reversed())
+        .column_highlight_style(ratatui.prelude.Style.new().red())
+        .cell_highlight_style(ratatui.prelude.Style.new().blue())
+        // ...and potentially show a symbol in front of the selection.
+        .highlight_symbol(">>")
+    table.release()
+} }

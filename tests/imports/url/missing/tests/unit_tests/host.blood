@@ -1,0 +1,43 @@
+// missing: type.enum.generic
+namespace url_tests.tests
+
+/// The test's `assert_host`.
+priv fn host_is(input: str, host: url.Host.Variant) -> bool needs { url.Rust } fails { url.ParseError } {
+    let u = url.Url.parse(input)?
+    defer u.release()
+    match u.host() {
+        .None => false
+        .Some(found) => match (found.variant(), host) {
+            (.Domain(a), .Domain(b)) => a == b
+            (.Ipv4(a), .Ipv4(b)) => a.eq(b)
+            (.Ipv6(a), .Ipv6(b)) => a.eq(b)
+            _ => false
+        }
+    }
+}
+
+// `url.Host.domain(x)` stands for `Host::Domain(x)`, which Blood can't make either.
+test "tests/unit.rs - host" { provide { url.Rust } {
+    assert host_is("http://www.mozilla.org", .Domain("www.mozilla.org"))?
+    assert host_is("http://1.35.33.49", .Ipv4(url.Ipv4Addr.new(1, 35, 33, 49)))?
+    assert host_is(
+        "http://[2001:0db8:85a3:08d3:1319:8a2e:0370:7344]",
+        .Ipv6(url.Ipv6Addr.new(0x2001, 0x0db8, 0x85a3, 0x08d3, 0x1319, 0x8a2e, 0x0370, 0x7344)),
+    )?
+    assert host_is("http://[::]", .Ipv6(url.Ipv6Addr.new(0, 0, 0, 0, 0, 0, 0, 0)))?
+    assert host_is("http://[::1]", .Ipv6(url.Ipv6Addr.new(0, 0, 0, 0, 0, 0, 0, 1)))?
+    assert host_is("http://0x1.0X23.0x21.061", .Ipv4(url.Ipv4Addr.new(1, 35, 33, 49)))?
+    assert host_is("http://0x1232131", .Ipv4(url.Ipv4Addr.new(1, 35, 33, 49)))?
+    assert host_is("http://111", .Ipv4(url.Ipv4Addr.new(0, 0, 0, 111)))?
+    assert url_tests.lib_is_err(try url.Url.parse("http://1.35.+33.49"))
+    assert url_tests.lib_is_err(try url.Url.parse("http://2..2.3"))
+    assert url_tests.lib_is_err(try url.Url.parse("http://42.0x1232131"))
+    assert url_tests.lib_is_err(try url.Url.parse("http://192.168.0.257"))
+
+    let foo = url.Host.domain("foo").to_owned()
+    defer foo.release()
+    let bar = url.Host.domain("bar").to_owned()
+    defer bar.release()
+    assert url.Host.domain("foo").eq(foo)
+    assert !url.Host.domain("foo").eq(bar)
+} }

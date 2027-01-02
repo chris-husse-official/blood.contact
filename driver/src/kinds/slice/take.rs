@@ -2,6 +2,7 @@
 //! `Option` as well, where a parameter is no `&mut`. A `Vec` of numbers may be both, and a parameter also behind a `&mut`.
 
 use crate::kinds::data::{Data, Nested, Passed};
+use crate::reasons;
 use crate::subset::{Collector, Plain, PlainKind, Refusal, Shape};
 use rustc_middle::ty::{self, AdtDef, Ty, TypingEnv};
 use rustc_span::sym;
@@ -21,10 +22,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             // A list of these is another one in Rust: the wrapper moves the values.
             Some(shape @ Shape::Element { .. }) => return Ok(shape),
             Some(shape) if self.c_layout(ty).is_some_and(|(size, _)| size > 0) => return Ok(shape),
-            Some(Shape::Plain(Plain { kind: PlainKind::Struct(_), .. })) => {
-                "is not laid out as in C, so Blood cannot read a slice of it: add `#[repr(C)]` and use only \
-                 fixed-size scalars and such structs as fields"
-            }
+            Some(Shape::Plain(Plain { kind: PlainKind::Struct(_), .. })) => reasons::no_c_layout(),
             _ => "cannot be the element of a slice",
         };
         Err(Refusal::of(ty, why))

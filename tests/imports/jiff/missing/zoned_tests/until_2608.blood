@@ -1,0 +1,11 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/zoned.rs - zoned::ZonedDateTime::until (line 2608)" { provide { jiff.Rust } {
+    let earlier = jiff_tests.ok(jiff.civil.date(2006, 8, 24).at(22, 30, 0, 0).in_tz("America/New_York"))?
+    defer earlier.release()
+    let later = jiff_tests.ok(jiff.civil.date(2019, 1, 31).at(21, 0, 0, 0).in_tz("America/New_York"))?
+    defer later.release()
+    assert jiff_tests.ok(earlier.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(later)))?.eq(jiff_tests.span().hours(109_031).minutes(30).fieldwise())
+    assert jiff_tests.ok(later.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(earlier)))?.eq(jiff_tests.span().hours(109_031).minutes(30).fieldwise().neg())
+} }

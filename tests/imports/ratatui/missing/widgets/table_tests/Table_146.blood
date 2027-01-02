@@ -1,0 +1,12 @@
+// missing: lifetime.impl_for_some
+namespace ratatui_tests.widgets
+
+// Differs: `add_span` for each element stands for `Line::from(vec![..])`, and `Span.raw(..).red()` for `"..".red()`.
+test "ratatui-widgets/src/table.rs - table::Table (line 146)" { provide { ratatui.Rust } {
+    ratatui.widgets.Cell.from("simple string").release()
+    ratatui.widgets.Cell.from(ratatui.prelude.Span.raw("simple styled span").red()).release()
+    ratatui.widgets.Cell.from(ratatui.prelude.Span.raw("raw span")).release()
+    ratatui.widgets.Cell.from(ratatui.prelude.Span.styled("styled span", ratatui.prelude.Style.new().red())).release()
+    ratatui.widgets.Cell.from(ratatui.prelude.Line.default().add_span(ratatui.prelude.Span.raw("a vec of ")).add_span(ratatui.prelude.Span.from("spans").bold())).release()
+    ratatui.widgets.Cell.from(ratatui.prelude.Text.from_str("text")).release()
+} }

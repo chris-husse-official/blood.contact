@@ -1,0 +1,12 @@
+// missing: type.object.vec.unnamed
+namespace ratatui_tests.core.buffer
+
+test "ratatui_core::buffer::buffer::tests::diff_empty_empty" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 40, 40)
+    let prev = ratatui.buffer.Buffer.empty(area)
+    defer prev.release()
+    let next = ratatui.buffer.Buffer.empty(area)
+    defer next.release()
+    let diff = prev.diff(next)
+    assert diff.len() == 0
+} }

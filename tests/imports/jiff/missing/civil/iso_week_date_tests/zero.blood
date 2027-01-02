@@ -1,0 +1,9 @@
+// missing: const.associated
+namespace jiff_tests.civil
+
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::ZERO (line 182)" { provide { jiff.Rust } {
+    assert jiff.civil.ISOWeekDate.ZERO.eq(jiff.civil.ISOWeekDate.default())
+    // The first day of the 0th year in the ISO week calendar is actually
+    // the third day of the 0th year in the proleptic Gregorian calendar!
+    assert jiff.civil.ISOWeekDate.default().date().eq(jiff.civil.date(0, 1, 3))
+} }

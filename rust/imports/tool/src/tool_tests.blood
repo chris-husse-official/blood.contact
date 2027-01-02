@@ -1,0 +1,17 @@
+/// The second package that names `back`: it gets the same import, with the feature that it asks for.
+namespace imports_tool
+
+test "a feature that only this package asks for" {
+    provide { back.Rust } {
+        assert back.count_words(" one two  three ") == 3 && back.count_words("") == 0
+    }
+}
+
+test "a crate that another package names as well" {
+    provide { back.Rust } {
+        let watch = back.Watch.new()
+        defer { watch.release() }
+        watch.thing(1).release()
+        assert watch.ended() == 1
+    }
+}

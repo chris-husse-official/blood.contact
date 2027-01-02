@@ -1,0 +1,20 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add` of spans stands for the line of a `vec!` of them; `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render" { provide { ratatui.Rust } {
+    let hello = ratatui.prelude.Line.from_str("Hello ")
+    defer hello.release()
+    let world = ratatui.prelude.Line.from_str("world!")
+    defer world.release()
+    let line = hello.to_span().style(ratatui.prelude.Style.new().blue()).add(world.to_span().style(ratatui.prelude.Style.new().green())).style(ratatui.prelude.Style.new().italic())
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 1))
+    defer buf.release()
+    line.render(ratatui.layout.Rect.new(0, 0, 15, 1), mut buf)
+    let expected = line_buffer(["Hello world!   "])
+    defer expected.release()
+    expected.set_style(ratatui.layout.Rect.new(0, 0, 15, 1), ratatui.prelude.Style.new().italic())
+    expected.set_style(ratatui.layout.Rect.new(0, 0, 6, 1), ratatui.prelude.Style.new().blue())
+    expected.set_style(ratatui.layout.Rect.new(6, 0, 6, 1), ratatui.prelude.Style.new().green())
+    assert buf.eq(expected)
+} }

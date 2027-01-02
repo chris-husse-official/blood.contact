@@ -1,0 +1,11 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt.temporal
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::print_timestamp_with_offset (line 1736)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+    let timestamp = jiff_tests.ok(jiff.Timestamp.new(0, 1))?
+    let buf = ""
+    jiff_tests.ok(printer.print_timestamp_with_offset(timestamp, jiff.tz.offset(-5), mut buf))?
+    assert buf == "1969-12-31T19:00:00.000000001-05:00"
+} }

@@ -1,0 +1,30 @@
+namespace image_tests.metadata
+
+/// The constant `Cicp::SRGB`.
+pub fn cicp_srgb() -> image.metadata.Cicp {
+    image.metadata.Cicp { primaries: .SRgb, transfer: .SRgb, matrix: .Identity, full_range: .FullRange }
+}
+
+/// The constant `Cicp::DISPLAY_P3`.
+pub fn cicp_display_p3() -> image.metadata.Cicp {
+    image.metadata.Cicp { primaries: .SmpteRp432, transfer: .SRgb, matrix: .Identity, full_range: .FullRange }
+}
+
+/// `CicpTransform::new(from, into).is_some()`.
+priv fn cicp_transforms(r#from: image.metadata.Cicp, into: image.metadata.Cicp) -> bool needs { image.Rust } {
+    match image.metadata.CicpTransform.new(r#from, into) {
+        .Some(transform) => {
+            transform.release()
+            true
+        }
+        .None => false
+    }
+}
+
+// Differs: `cicp_srgb()` and `cicp_display_p3()` have the fields of the constants `Cicp::SRGB` and `Cicp::DISPLAY_P3`.
+test "metadata::cicp::tests::can_create_transforms" { provide { image.Rust } {
+    assert cicp_transforms(cicp_srgb(), cicp_srgb())
+    assert cicp_transforms(cicp_srgb(), cicp_display_p3())
+    assert cicp_transforms(cicp_display_p3(), cicp_srgb())
+    assert cicp_transforms(cicp_display_p3(), cicp_display_p3())
+} }

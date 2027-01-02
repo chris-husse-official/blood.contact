@@ -1,0 +1,13 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::SpanRelativeTo (line 5747)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2012-01-01[Antarctica/Troll]"))?
+    defer zdt.release()
+    let round = jiff.SpanRound.new().largest(.Day).relative(jiff.SpanRelativeTo.from(zdt))
+    assert jiff_tests.ok(jiff_tests.span().years(1).round(round))?.eq(jiff_tests.span().days(366).fieldwise())
+
+    // If you tried this without a relative datetime, it would fail:
+    let without = jiff.SpanRound.new().largest(.Day)
+    assert jiff_tests.err(jiff_tests.span().years(1).round(without))?.len() > 0
+} }

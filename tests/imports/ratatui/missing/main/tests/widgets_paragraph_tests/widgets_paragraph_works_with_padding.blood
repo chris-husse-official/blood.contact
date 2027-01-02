@@ -1,0 +1,80 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+/// Tests the `Paragraph` widget against the expected `Buffer` by rendering it onto an equal area and comparing the rendered and
+/// expected content.
+priv fn paragraph_padded(move paragraph: ratatui.widgets.Paragraph, expected: ratatui.buffer.Buffer) needs { ratatui.Rust } fails { ratatui.Infallible } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(expected.area().width, expected.area().height))?
+    defer terminal.release()
+    terminal.draw({ mut f => f.render_widget(move paragraph, f.area()) })?.release()
+    terminal.backend().assert_buffer(expected)
+}
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "tests/widgets_paragraph.rs - widgets_paragraph_works_with_padding" { provide { ratatui.Rust } {
+    let sample = "The library is based on the principle of immediate rendering with intermediate buffers. This means that at each new frame you should build all widgets that are supposed to be part of the UI. While providing a great flexibility for rich and interactive UI, this may introduce overhead for highly dynamic content."
+    let block = ratatui.widgets.Block.bordered().padding(ratatui.widgets.Padding { left: 2, right: 2, top: 1, bottom: 1 })
+    let paragraph = ratatui.widgets.Paragraph.new([ratatui.prelude.Line.from_str(sample)])
+        .block(block.duplicate())
+        .wrap(ratatui.widgets.Wrap { trim: true })
+
+    let expected = ratatui_tests.widgets.chart_lines([
+        "┌────────────────────┐",
+        "│                    │",
+        "│  The library is    │",
+        "│  based on the      │",
+        "│  principle of      │",
+        "│  immediate         │",
+        "│  rendering with    │",
+        "│  intermediate      │",
+        "│  buffers. This     │",
+        "│  means that at     │",
+        "│                    │",
+        "└────────────────────┘",
+    ])
+    paragraph_padded(paragraph.duplicate().alignment(.Left), expected)?
+    expected.release()
+    let expected = ratatui_tests.widgets.chart_lines([
+        "┌────────────────────┐",
+        "│                    │",
+        "│    The library is  │",
+        "│      based on the  │",
+        "│      principle of  │",
+        "│         immediate  │",
+        "│    rendering with  │",
+        "│      intermediate  │",
+        "│     buffers. This  │",
+        "│     means that at  │",
+        "│                    │",
+        "└────────────────────┘",
+    ])
+    paragraph_padded(paragraph.duplicate().alignment(.Right), expected)?
+    expected.release()
+    paragraph.release()
+
+    let paragraph = ratatui.widgets.Paragraph.new([
+        ratatui.prelude.Line.from_str("This is always centered.").alignment(.Center),
+        ratatui.prelude.Line.from_str(sample),
+    ])
+        .block(block)
+        .wrap(ratatui.widgets.Wrap { trim: true })
+
+    let expected = ratatui_tests.widgets.chart_lines([
+        "┌────────────────────┐",
+        "│                    │",
+        "│   This is always   │",
+        "│      centered.     │",
+        "│    The library is  │",
+        "│      based on the  │",
+        "│      principle of  │",
+        "│         immediate  │",
+        "│    rendering with  │",
+        "│      intermediate  │",
+        "│     buffers. This  │",
+        "│     means that at  │",
+        "│                    │",
+        "└────────────────────┘",
+    ])
+    paragraph_padded(paragraph.alignment(.Right), expected)?
+    expected.release()
+} }

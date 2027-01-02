@@ -1,0 +1,209 @@
+namespace ratatui_tests.core.text
+
+/// What `Buffer::with_lines` makes of texts: as many rows as there are texts, and as wide as the widest.
+fn line_buffer(lines: [str]) -> ratatui.buffer.Buffer needs { ratatui.Rust } {
+    let width: u64 = 0
+    for text in lines {
+        let line = ratatui.prelude.Line.from_str(text)
+        width = std.num.max(width, line.width())
+        line.release()
+    }
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, width.to_u16(), lines.len().to_u16()))
+    let y: u16 = 0
+    for text in lines {
+        buffer.set_string(0, y, text, ratatui.prelude.Style.new())
+        y += 1
+    }
+    buffer
+}
+
+/// The modifier of a constant such as `Modifier::ITALIC`, by its name. One that isn't there is empty.
+fn line_modifier(name: str) -> ratatui.prelude.Modifier needs { ratatui.Rust } {
+    ratatui.prelude.Modifier.from_name(name) ?? ratatui.prelude.Modifier.empty()
+}
+
+test "ratatui_core::text::line::tests::style" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.default().style(ratatui.prelude.Style.new().red())
+    defer line.release()
+    assert line.style_().eq(ratatui.prelude.Style.new().red())
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add` of spans stands for the line of a `vec!` of them.
+test "ratatui_core::text::line::tests::width" { provide { ratatui.Rust } {
+    let my = ratatui.prelude.Line.from_str("My")
+    defer my.release()
+    let text = ratatui.prelude.Line.from_str(" text")
+    defer text.release()
+    let line = my.to_span().style(ratatui.prelude.Style.default().fg(.Yellow)).add(text.to_span())
+    defer line.release()
+    assert line.width() == 7
+
+    let empty_line = ratatui.prelude.Line.default()
+    defer empty_line.release()
+    assert empty_line.width() == 0
+} }
+
+// Differs: `from_str` and `style` stand for `Line::styled`; a style stands for the `Into` of a colour, a modifier or a tuple; `line_modifier` stands for the constant of a modifier.
+test "ratatui_core::text::line::tests::patch_style" { provide { ratatui.Rust } {
+    let raw_line = ratatui.prelude.Line.from_str("foobar").style(ratatui.prelude.Style.from_color(.Yellow))
+    let styled_line = ratatui.prelude.Line.from_str("foobar").style(ratatui.prelude.Style.from_color(.Yellow).add_modifier(line_modifier("ITALIC")))
+    defer styled_line.release()
+
+    assert raw_line.ne(styled_line)
+
+    let patched = raw_line.patch_style(ratatui.prelude.Style.from_modifier(line_modifier("ITALIC")))
+    defer patched.release()
+    assert patched.eq(styled_line)
+} }
+
+// Differs: `from_str` and `style` stand for `Line::styled`.
+test "ratatui_core::text::line::tests::reset_style" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("foobar").style(ratatui.prelude.Style.default().yellow().on_red().italic()).reset_style()
+    defer line.release()
+
+    assert line.style_().eq(ratatui.prelude.Style.reset())
+} }
+
+// Differs: `line_modifier` stands for the constant of a modifier.
+test "ratatui_core::text::line::tests::stylize" { provide { ratatui.Rust } {
+    let green = ratatui.prelude.Line.default().green()
+    defer green.release()
+    assert green.style_().eq(ratatui.prelude.Style.from_color(.Green))
+    let on_green = ratatui.prelude.Line.default().on_green()
+    defer on_green.release()
+    assert on_green.style_().eq(ratatui.prelude.Style.new().bg(.Green))
+    let italic = ratatui.prelude.Line.default().italic()
+    defer italic.release()
+    assert italic.style_().eq(ratatui.prelude.Style.from_modifier(line_modifier("ITALIC")))
+} }
+
+// Differs: `from_str` stands for `Line::raw`; `to_span` of a line stands for `Span::raw`; the expected line is made with `add` of two spans, not written out.
+test "ratatui_core::text::line::tests::add_span" { provide { ratatui.Rust } {
+    let red = ratatui.prelude.Line.from_str("Red")
+    defer red.release()
+    let blue = ratatui.prelude.Line.from_str("blue")
+    defer blue.release()
+    let line = ratatui.prelude.Line.from_str("Red").red().add_span(blue.to_span().blue())
+    defer line.release()
+    let expected = red.to_span().add(blue.to_span().blue()).style(ratatui.prelude.Style.new().red())
+    defer expected.release()
+    assert line.eq(expected)
+} }
+
+// Differs: `from_str` stands for `Line::raw`; the expected text is made with `Text.from_line` and `Text.add_line`, not written out.
+test "ratatui_core::text::line::tests::add_line" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Line.from_str("Red").red().add_line(ratatui.prelude.Line.from_str("Blue").blue())
+    defer text.release()
+    let expected = ratatui.prelude.Text.from_line(ratatui.prelude.Line.from_str("Red").red()).add_line(ratatui.prelude.Line.from_str("Blue").blue())
+    defer expected.release()
+    assert text.eq(expected)
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add` of spans stands for the line of a `vec!` of them.
+test "ratatui_core::text::line::tests::display_line_from_vec" { provide { ratatui.Rust } {
+    let hello = ratatui.prelude.Line.from_str("Hello,")
+    defer hello.release()
+    let world = ratatui.prelude.Line.from_str(" world!")
+    defer world.release()
+    let line_from_vec = hello.to_span().add(world.to_span())
+    defer line_from_vec.release()
+
+    assert line_from_vec.to_string() == "Hello, world!"
+} }
+
+// Differs: `from_str` and `style` stand for `Line::styled`.
+test "ratatui_core::text::line::tests::display_styled_line" { provide { ratatui.Rust } {
+    let styled_line = ratatui.prelude.Line.from_str("Hello, world!").style(ratatui.prelude.Style.new().green().italic())
+    defer styled_line.release()
+
+    assert styled_line.to_string() == "Hello, world!"
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`.
+test "ratatui_core::text::line::tests::display_line_from_styled_span" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("Hello, world!")
+    defer source.release()
+    let styled_span = source.to_span().style(ratatui.prelude.Style.new().green().italic())
+    let line_from_styled_span = ratatui.prelude.Line.from_span(move styled_span)
+    defer line_from_styled_span.release()
+
+    assert line_from_styled_span.to_string() == "Hello, world!"
+} }
+
+// Differs: a style stands for the `Into` of a colour, a modifier or a tuple; `line_modifier` stands for the constant of a modifier.
+test "ratatui-core/src/text/line.rs - text::line::Line (line 106)" { provide { ratatui.Rust } {
+    let yellow_italic = ratatui.prelude.Line.from_str("Hello world!").style(ratatui.prelude.Style.new().yellow().italic())
+    defer yellow_italic.release()
+    let yellow = ratatui.prelude.Line.from_str("Hello world!").style(ratatui.prelude.Style.from_color(.Yellow))
+    defer yellow.release()
+    let on_black = ratatui.prelude.Line.from_str("Hello world!").style(ratatui.prelude.Style.from_color_color((.Yellow, .Black)))
+    defer on_black.release()
+    let modified = ratatui.prelude.Line.from_str("Hello world!").style(ratatui.prelude.Style.from_color(.Yellow).add_modifier(line_modifier("ITALIC")))
+    defer modified.release()
+    let stylized = ratatui.prelude.Line.from_str("Hello world!").yellow().italic()
+    defer stylized.release()
+} }
+
+test "ratatui-core/src/text/line.rs - text::line::Line (line 123)" { provide { ratatui.Rust } {
+    let right = ratatui.prelude.Line.from_str("Hello world!").alignment(.Right)
+    defer right.release()
+    let centered = ratatui.prelude.Line.from_str("Hello world!").centered()
+    defer centered.release()
+    let left_aligned = ratatui.prelude.Line.from_str("Hello world!").left_aligned()
+    defer left_aligned.release()
+    let right_aligned = ratatui.prelude.Line.from_str("Hello world!").right_aligned()
+    defer right_aligned.release()
+} }
+
+test "ratatui-core/src/text/line.rs - text::line::Line<'a>::centered (line 401)" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("Hi, what's up?").centered()
+    defer line.release()
+} }
+
+test "ratatui-core/src/text/line.rs - text::line::Line<'a>::left_aligned (line 383)" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("Hi, what's up?").left_aligned()
+    defer line.release()
+} }
+
+// Differs: `from_str` and `style` stand for `Line::styled`; a style stands for the `Into` of a colour, a modifier or a tuple; `line_modifier` stands for the constant of a modifier.
+test "ratatui-core/src/text/line.rs - text::line::Line<'a>::patch_style (line 499)" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("My text").style(ratatui.prelude.Style.from_modifier(line_modifier("ITALIC")))
+
+    let styled_line = ratatui.prelude.Line.from_str("My text").style(ratatui.prelude.Style.from_color(.Yellow).add_modifier(line_modifier("ITALIC")))
+    defer styled_line.release()
+
+    let patched = line.patch_style(ratatui.prelude.Style.from_color(.Yellow))
+    defer patched.release()
+    assert styled_line.eq(patched)
+} }
+
+// Differs: `from_str` and `style` stand for `Line::styled`.
+test "ratatui-core/src/text/line.rs - text::line::Line<'a>::reset_style (line 525)" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.default().yellow()
+    let line = ratatui.prelude.Line.from_str("My text").style(style)
+
+    let plain = line.reset_style()
+    defer plain.release()
+    assert ratatui.prelude.Style.reset().eq(plain.style_())
+} }
+
+test "ratatui-core/src/text/line.rs - text::line::Line<'a>::right_aligned (line 419)" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("Hi, what's up?").right_aligned()
+    defer line.release()
+} }
+
+test "ratatui-core/src/text/line.rs - text::line::Line<'a>::style (line 334)" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("foo").style(ratatui.prelude.Style.new().red())
+    defer line.release()
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add` of spans stands for the line of a `vec!` of them.
+test "ratatui-core/src/text/line.rs - text::line::Line<'a>::width (line 433)" { provide { ratatui.Rust } {
+    let hello = ratatui.prelude.Line.from_str("Hello")
+    defer hello.release()
+    let world = ratatui.prelude.Line.from_str(" world!")
+    defer world.release()
+    let line = hello.to_span().blue().add(world.to_span().green())
+    defer line.release()
+    assert line.width() == 12
+} }

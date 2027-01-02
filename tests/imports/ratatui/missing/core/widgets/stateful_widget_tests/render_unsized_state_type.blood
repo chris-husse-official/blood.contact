@@ -1,0 +1,23 @@
+// missing: generics.bound.own_trait.implemented
+namespace ratatui_tests.core.widgets
+
+// A widget with an unsized state type: `type State = [u8]`.
+struct StatefulWidgetBytes {}
+
+impl ratatui.prelude.StatefulWidget for StatefulWidgetBytes {
+    fn render(move me: Self, area: ratatui.layout.Rect, mut buf: ratatui.buffer.Buffer, mut state: [u8]) {
+        let slice = std.bytes.to_str(state) ?? "not UTF-8"
+        ratatui.prelude.Line.from_str("Bytes: $slice").render(area, mut buf)
+    }
+}
+
+test "ratatui_core::widgets::stateful_widget::tests::render_unsized_state_type" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 20, 1))
+    defer buf.release()
+    let state: Vec<u8> = b"hello".to_vec()
+    let widget = StatefulWidgetBytes {}
+    widget.render(buf.area(), mut buf, mut state)
+    let expected = ratatui_tests.term_lines(["Bytes: hello        "])
+    defer expected.release()
+    assert buf.eq(expected)
+} }

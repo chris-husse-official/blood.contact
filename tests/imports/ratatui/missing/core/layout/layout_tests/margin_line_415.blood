@@ -1,0 +1,10 @@
+// missing: impl_arg.iterator.into
+namespace ratatui_tests.core.layout
+
+test "ratatui-core/src/layout/layout.rs - layout::layout::Layout::margin (line 415)" { provide { ratatui.Rust } {
+    let layout = ratatui.layout.Layout.default().constraints([.Fill(1)]).margin(2)
+    defer layout.release()
+    let areas = layout.split(ratatui.layout.Rect.new(0, 0, 10, 10))
+    defer areas.release()
+    assert areas.as_ref() == [ratatui.layout.Rect.new(2, 2, 6, 6)]
+} }

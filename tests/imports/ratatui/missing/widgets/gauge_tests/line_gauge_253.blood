@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+// Differs: the text of `symbols::line::THICK_HORIZONTAL`.
+test "ratatui-widgets/src/gauge.rs - gauge::LineGauge (line 253)" { provide { ratatui.Rust } {
+    ratatui.widgets.LineGauge.default()
+        .block(ratatui.widgets.Block.bordered().title("Progress"))
+        .filled_style(ratatui.prelude.Style.new().white().on_black().bold())
+        .filled_symbol("━")
+        .ratio(0.4)
+        .release()
+} }

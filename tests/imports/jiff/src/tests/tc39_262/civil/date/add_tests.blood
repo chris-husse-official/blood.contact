@@ -1,0 +1,67 @@
+namespace jiff_tests.tests.tc39_262.civil.date
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDate/prototype/add/balance-smaller-units-basic.js
+test "tests/lib.rs - tc39_262::civil::date::add::balance_smaller_units_basic" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(1976, 11, 18)
+    assert jiff_tests.ok(d1.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().hours(1))))?.eq(d1)
+    assert jiff_tests.ok(d1.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().minutes(1))))?.eq(d1)
+    assert jiff_tests.ok(d1.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().seconds(1))))?.eq(d1)
+    assert jiff_tests.ok(d1.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().milliseconds(1))))?.eq(d1)
+    assert jiff_tests.ok(d1.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().microseconds(1))))?.eq(d1)
+    assert jiff_tests.ok(d1.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().nanoseconds(1))))?.eq(d1)
+    let d2 = jiff.civil.date(1976, 11, 19)
+    assert jiff_tests.ok(d1.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().hours(24))))?.eq(d2)
+    assert jiff_tests.ok(d1.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().hours(36))))?.eq(d2)
+    assert jiff_tests.ok(d1.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().hours(48))))?.eq(jiff.civil.date(1976, 11, 20))
+    assert jiff_tests.ok(d1.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().minutes(1440))))?.eq(d2)
+    assert jiff_tests.ok(d1.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().seconds(86400))))?.eq(d2)
+    assert jiff_tests.ok(d1.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().milliseconds(86400000))))?.eq(d2)
+    assert jiff_tests.ok(d1.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().microseconds(86400000000))))?.eq(d2)
+    assert jiff_tests.ok(d1.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().nanoseconds(86400000000000))))?.eq(d2)
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDate/prototype/add/balance-smaller-units.js
+test "tests/lib.rs - tc39_262::civil::date::add::balance_smaller_units" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2000, 5, 2)
+    let span = jiff_tests.ok(jiff.Span.from_str("P1dT24h1440m86400s"))?
+    assert d.add_span(span).eq(jiff.civil.date(2000, 5, 6))
+    let span = jiff_tests.span().days(1).hours(24).minutes(1440).seconds(86400).milliseconds(86400000).microseconds(86400000000).nanoseconds(86400000000000)
+    assert d.add_span(span).eq(jiff.civil.date(2000, 5, 9))
+    assert d.add_span(span.neg()).eq(jiff.civil.date(2000, 4, 25))
+    assert d.sub_span(span).eq(jiff.civil.date(2000, 4, 25))
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDate/prototype/add/basic.js
+test "tests/lib.rs - tc39_262::civil::date::add::basic" { provide { jiff.Rust } {
+    let d = jiff_tests.ok(jiff.civil.Date.from_str("1976-11-18"))?
+    assert d.add_span(jiff_tests.span().years(43)).eq(jiff.civil.date(2019, 11, 18))
+    assert d.add_span(jiff_tests.span().months(3)).eq(jiff.civil.date(1977, 2, 18))
+    assert d.add_span(jiff_tests.span().days(20)).eq(jiff.civil.date(1976, 12, 8))
+    let d = jiff_tests.ok(jiff.civil.Date.from_str("2019-01-31"))?
+    assert d.add_span(jiff_tests.span().months(1)).eq(jiff.civil.date(2019, 2, 28))
+    let d = jiff_tests.ok(jiff.civil.Date.from_str("2019-11-18"))?
+    assert d.add_span(jiff_tests.span().years(43).neg()).eq(jiff.civil.date(1976, 11, 18))
+    assert d.sub_span(jiff_tests.span().years(43)).eq(jiff.civil.date(1976, 11, 18))
+    let d = jiff_tests.ok(jiff.civil.Date.from_str("1977-02-18"))?
+    assert d.add_span(jiff_tests.span().months(3).neg()).eq(jiff.civil.date(1976, 11, 18))
+    assert d.sub_span(jiff_tests.span().months(3)).eq(jiff.civil.date(1976, 11, 18))
+    let d = jiff_tests.ok(jiff.civil.Date.from_str("1976-12-08"))?
+    assert d.add_span(jiff_tests.span().days(20).neg()).eq(jiff.civil.date(1976, 11, 18))
+    assert d.sub_span(jiff_tests.span().days(20)).eq(jiff.civil.date(1976, 11, 18))
+    let d = jiff_tests.ok(jiff.civil.Date.from_str("2019-02-28"))?
+    assert d.add_span(jiff_tests.span().months(1).neg()).eq(jiff.civil.date(2019, 1, 28))
+    assert d.sub_span(jiff_tests.span().months(1)).eq(jiff.civil.date(2019, 1, 28))
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDate/prototype/add/overflow-constrain.js
+test "tests/lib.rs - tc39_262::civil::date::add::overflow_constrain" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2020, 1, 31)
+    assert d.add_span(jiff_tests.span().months(1)).eq(jiff.civil.date(2020, 2, 29))
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDate/prototype/add/overflow-reject.js
+test "tests/lib.rs - tc39_262::civil::date::add::overflow_reject" { provide { jiff.Rust } {
+    // DIFFERENCE: We don't support 'reject' semantics.
+    let d = jiff.civil.date(2020, 1, 31)
+    assert d.add_span(jiff_tests.span().months(1)).eq(jiff.civil.date(2020, 2, 29))
+} }

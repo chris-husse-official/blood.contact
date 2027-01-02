@@ -1,0 +1,12 @@
+// missing: trait.for_std_type
+namespace jiff_tests
+
+test "span::tests::test_mul_zero_min" { provide { jiff.Rust } {
+    for zero in [jiff.Span.new(), jiff_tests.span().seconds(0)] {
+        assert jiff_tests.ok(zero.checked_mul(std.i64.MIN))?.is_zero()
+        assert zero.mul(std.i64.MIN).is_zero()
+        assert std.i64.MIN.mul(zero).is_zero()
+    }
+    assert jiff_tests.err(jiff_tests.span().nanoseconds(1).checked_mul(std.i64.MIN))?.len() > 0
+    assert jiff_tests.err(jiff_tests.span().years(10_000).checked_mul(3))?.len() > 0
+} }

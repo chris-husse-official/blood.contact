@@ -1,0 +1,7 @@
+// missing: impl_arg.iterator.into
+namespace ratatui_tests.core.layout
+
+test "ratatui-core/src/layout/layout.rs - layout::layout::Layout::flex (line 490)" { provide { ratatui.Rust } {
+    let layout = ratatui.layout.Layout.horizontal([.Length(20), .Length(20), .Length(20)]).flex(.Start)
+    layout.release()
+} }

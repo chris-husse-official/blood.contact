@@ -4,10 +4,9 @@
 //! does not compile stands in nobody's way, and it runs like the others as soon as it does.
 
 use crate::blood;
+use crate::outcome::{self, Counts, reasons};
 use crate::port::Port;
-use std::collections::BTreeMap;
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 /// What is wrong with the pending tests.
 pub fn run(port: &Port, compiler: &Path, work: &Path) -> Result<Vec<String>, String> {
@@ -16,18 +15,12 @@ pub fn run(port: &Port, compiler: &Path, work: &Path) -> Result<Vec<String>, Str
     }
     let package = work.join("pending");
     make_package(port, &package).map_err(|error| format!("{}: {error}", package.display()))?;
-    let out = Command::new(compiler)
-        .current_dir(&package)
-        .args(["test", "--dev", "--all-errors", "--db"])
-        .arg(work.join("pending-db"))
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| format!("{}: {error}", compiler.display()))?;
-    let said = [out.stdout, out.stderr].map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).concat();
+    let said =
+        outcome::blood(compiler, &package, &work.join("pending-db"), &["test", "--dev", "--all-errors"])?;
     judge(port, &said)
 }
 
-/// The files of the package. What is there already and equal stays as it is, so that Blood need not look at it again.
+/// The files of the package.
 fn make_package(port: &Port, package: &Path) -> std::io::Result<()> {
     let mut files = vec![("package.blood".into(), port.dir.join("package.blood"))];
     for from in blood::files(&port.dir.join("rust-out"), "a")
@@ -45,21 +38,8 @@ fn make_package(port: &Port, package: &Path) -> std::io::Result<()> {
     for from in blood::files(&source, "blood").into_iter().flatten() {
         files.push((Path::new("src").join(from.strip_prefix(&source).unwrap()), from));
     }
-    // A test that has moved to `src/` since the last run.
-    for old in blood::files(&package.join("src"), "blood").into_iter().flatten() {
-        if !files.iter().any(|(to, _)| package.join(to) == old) {
-            std::fs::remove_file(old)?;
-        }
-    }
-    for (to, from) in files {
-        let to = package.join(to);
-        std::fs::create_dir_all(to.parent().unwrap())?;
-        let text = std::fs::read(&from)?;
-        if std::fs::read(&to).is_ok_and(|old| old == text) {
-            continue;
-        }
-        std::fs::write(to, text)?;
-    }
+    // A test that has moved to `src/` since the last run goes away.
+    blood::mirror(package, &files)?;
     // The view names the Rust files it was made from, by their place beside the library.
     let bridge = package.join("bridge");
     if !bridge.exists() {
@@ -71,15 +51,8 @@ fn make_package(port: &Port, package: &Path) -> std::io::Result<()> {
 fn judge(port: &Port, said: &str) -> Result<Vec<String>, String> {
     let names: Vec<_> = port.pending.iter().map(|t| t.name.as_str()).collect();
     let reasons = reasons(said, &names);
-    let total = said
-        .lines()
-        .rev()
-        .find_map(|l| l.trim_start_matches("ok ").strip_prefix("listed="))
-        .ok_or(format!("Blood did not run the tests in `pending/`:\n{said}"))?;
-    let number = |key: &str| {
-        total.split_whitespace().find_map(|p| p.strip_prefix(key)?.strip_prefix('=')?.parse::<usize>().ok())
-    };
-    if number("picked") != Some(names.len()) {
+    let counts = Counts::read(said).ok_or(format!("Blood did not run the tests in `pending/`:\n{said}"))?;
+    if counts.picked != names.len() {
         return Err(format!(
             "Blood refused `pending/` as a whole. A name that is not there at all does that, as in `crate.missing()`: write `value.missing()`, or say `untranslated` in exclusions.toml.\n{said}"
         ));
@@ -109,7 +82,7 @@ fn judge(port: &Port, said: &str) -> Result<Vec<String>, String> {
             ));
         }
     }
-    let stopped = number("failed").unwrap_or(0) + number("refused").unwrap_or(0);
+    let stopped = counts.stopped();
     if stopped != reasons.len() {
         return Err(format!(
             "{stopped} pending tests did not pass, but only {} of them are named in what Blood said:\n{said}",
@@ -117,59 +90,6 @@ fn judge(port: &Port, said: &str) -> Result<Vec<String>, String> {
         ));
     }
     Ok(errors)
-}
-
-/// Why each test did not pass: every line that says `rejected` or `unsupported`, or how the run failed.
-fn reasons<'a>(said: &str, names: &[&'a str]) -> BTreeMap<&'a str, Vec<String>> {
-    // `refused map.name: [check] rejected ..`, and `map.name (depth 0, Direct) native` followed by `  fail ..`
-    let named = |text: &str| {
-        names
-            .iter()
-            .find(|n| {
-                text == **n || text.strip_suffix(**n).is_some_and(|before| before.ends_with(['.', ':']))
-            })
-            .copied()
-    };
-    let mut found: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    let mut current = None;
-    let mut failing = false;
-    let mut refused = None;
-    for line in said.lines() {
-        if let Some(name) = line.strip_prefix("refused ").and_then(|l| l.strip_suffix(": same as above")) {
-            let above = refused.and_then(|above| found.get(above)).cloned();
-            (current, failing) = (None, false);
-            if let (Some(name), Some(above)) = (named(name), above) {
-                found.insert(name, above);
-            }
-            continue;
-        }
-        if let Some((name, reason)) = line.strip_prefix("refused ").and_then(|l| l.split_once(": [")) {
-            current = named(name);
-            refused = current;
-            failing = false;
-            if let Some(name) = current {
-                found.entry(name).or_default().push(format!("[{reason}"));
-            }
-        } else if let Some((name, _)) = line.split_once(" (depth ") {
-            current = named(name);
-            failing = false;
-        } else if let Some(name) = current {
-            if let Some(reason) = line.strip_prefix("  fail ") {
-                failing = true;
-                found.entry(name).or_default().push(reason.to_string());
-            } else if failing {
-                // What the failure says goes on until the next test.
-                let last = found.get_mut(name).unwrap().last_mut().unwrap();
-                last.push('\n');
-                last.push_str(line);
-            } else if line.starts_with('[')
-                && (line.contains("] rejected ") || line.contains("] unsupported "))
-            {
-                found.entry(name).or_default().push(line.to_string());
-            }
-        }
-    }
-    found
 }
 
 #[cfg(test)]

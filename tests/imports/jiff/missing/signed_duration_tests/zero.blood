@@ -1,0 +1,9 @@
+// missing: const.associated
+namespace jiff_tests
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::ZERO (line 338)" { provide { jiff.Rust } {
+    let duration = jiff.SignedDuration.ZERO
+    assert duration.is_zero()
+    assert duration.as_secs() == 0
+    assert duration.subsec_nanos() == 0
+} }

@@ -1,0 +1,12 @@
+// missing: trait.display.options
+namespace jiff_tests
+
+test "src/timestamp.rs - timestamp::Timestamp (line 2327)" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.new(1_123_456_789, 123_000_000))?
+    assert ts.to_string_as("{:.6}") == "2005-08-07T23:19:49.123000Z"
+    // Precision values greater than 9 are clamped to 9.
+    assert ts.to_string_as("{:.300}") == "2005-08-07T23:19:49.123000000Z"
+    // A precision of 0 implies the entire fractional
+    // component is always truncated.
+    assert ts.to_string_as("{:.0}") == "2005-08-07T23:19:49Z"
+} }

@@ -1,0 +1,16 @@
+// missing: closure.in_type.generic
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/canvas.rs - canvas::Canvas (line 688)" { provide { ratatui.Rust } {
+    ratatui.widgets.canvas.Canvas.default()
+        .block(ratatui.widgets.Block.bordered().title("Canvas"))
+        .x_bounds([-180.0, 180.0])
+        .y_bounds([-90.0, 90.0])
+        .paint({ mut ctx =>
+            ctx.draw(ratatui.widgets.canvas.Map { resolution: .High, color: .White })
+            ctx.layer()
+            ctx.draw(ratatui.widgets.canvas.Line { x1: 0.0, y1: 10.0, x2: 10.0, y2: 10.0, color: .White })
+            ctx.draw(ratatui.widgets.canvas.Rectangle { x: 10.0, y: 20.0, width: 10.0, height: 10.0, color: .Red })
+        })
+        .release()
+} }

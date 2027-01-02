@@ -1,0 +1,24 @@
+// missing: generics.bound.equivalent.other
+namespace moka_tests.sync
+
+test "sync::cache::tests::borrowed_forms_of_key" { provide { moka.Rust } {
+    let cache = moka.sync.Cache.new<Vec<u8>, ()>(1)
+    defer cache.release()
+
+    let key: Vec<u8> = [1]
+    cache.insert(key.clone(), ())
+
+    // key as &Vec<u8>
+    assert cache.contains_key(key)
+    assert cache.get(key) == .Some(())
+    cache.invalidate(key)
+
+    cache.insert(move key, ())
+
+    // key as &[u8]
+    let one: [u8; 1] = [1]
+    let key_s = one[0..1]
+    assert cache.contains_key(key_s)
+    assert cache.get(key_s) == .Some(())
+    cache.invalidate(key_s)
+} }

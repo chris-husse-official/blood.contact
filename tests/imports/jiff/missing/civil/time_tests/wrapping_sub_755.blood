@@ -1,0 +1,15 @@
+// missing: type.std.duration.long
+namespace jiff_tests.civil
+
+// Differs: `SignedDuration.new` with the smallest numbers for `SignedDuration::MIN`
+// Differs: `SignedDuration.new` with the greatest numbers for `SignedDuration::MAX`
+test "src/civil/time.rs - civil::time::Time::wrapping_sub (line 755)" { provide { jiff.Rust } {
+    let t = jiff.civil.time(0, 0, 0, 0)
+    assert t.wrapping_sub(jiff.civil.TimeArithmetic.from_span(jiff_tests.span().nanoseconds(1))).eq(jiff.civil.time(23, 59, 59, 999_999_999))
+    assert t.wrapping_sub(jiff.civil.TimeArithmetic.from_signed_duration(jiff.SignedDuration.from_nanos(1))).eq(jiff.civil.time(23, 59, 59, 999_999_999))
+    assert t.wrapping_sub(jiff.civil.TimeArithmetic.from_duration(std.time.nanos(1))).eq(jiff.civil.time(23, 59, 59, 999_999_999))
+
+    assert t.wrapping_sub(jiff.civil.TimeArithmetic.from_signed_duration(jiff.SignedDuration.new(std.i64.MIN, -999_999_999))).eq(jiff.civil.time(15, 30, 8, 999_999_999))
+    assert t.wrapping_sub(jiff.civil.TimeArithmetic.from_signed_duration(jiff.SignedDuration.new(std.i64.MAX, 999_999_999))).eq(jiff.civil.time(8, 29, 52, 1))
+    assert t.wrapping_sub(jiff.civil.TimeArithmetic.from_duration(std.time.Duration.MAX)).eq(jiff.civil.time(16, 59, 44, 1))
+} }

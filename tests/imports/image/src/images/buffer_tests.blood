@@ -1,0 +1,121 @@
+namespace image_tests.images
+
+/// `count` pixels that are the same, as the bytes of an image.
+fn buffer_filled(pixel: [u8], count: u64) -> Vec<u8> {
+    let all: Vec<u8> = []
+    for _ in 0..count {
+        for sample in pixel { all.push(sample) }
+    }
+    all
+}
+
+/// `ImageBuffer::from_fn(128, 128, |_, _| Rgb([r, g, b]))`.
+fn buffer_rgb(pixel: [u8; 3]) -> image.RgbImage needs { image.Rust, std.test.Asserts } {
+    let assert .Some(img) = image.RgbImage.from_raw(128, 128, buffer_filled(pixel, 128 * 128))
+    img
+}
+
+/// `iter().copied().map(usize::from).sum::<usize>()`.
+fn buffer_sum(samples: [u8]) -> u64 {
+    let sum = 0u64
+    for sample in samples { sum += sample.to_u64() }
+    sum
+}
+
+test "images::buffer::test::luma_u8_zero_test" { provide { image.Rust } {
+    let buffer = image.GrayImage.new(2, 2)
+    defer buffer.release()
+    assert buffer.as_raw().all({ p => p == 0 })
+} }
+
+test "images::buffer::test::luma_a_u8_zero_test" { provide { image.Rust } {
+    let buffer = image.GrayAlphaImage.new(2, 2)
+    defer buffer.release()
+    assert buffer.as_raw().all({ p => p == 0 })
+} }
+
+test "images::buffer::test::rgb_u8_zero_test" { provide { image.Rust } {
+    let buffer = image.RgbImage.new(2, 2)
+    defer buffer.release()
+    assert buffer.as_raw().all({ p => p == 0 })
+} }
+
+test "images::buffer::test::rgb_f32_zero_test" { provide { image.Rust } {
+    let buffer = image.Rgb32FImage.new(2, 2)
+    defer buffer.release()
+    assert buffer.as_raw().all({ p => p == 0.0 })
+} }
+
+test "images::buffer::test::rgb_a_u8_zero_test" { provide { image.Rust } {
+    let buffer = image.RgbaImage.new(2, 2)
+    defer buffer.release()
+    assert buffer.as_raw().all({ p => p == 0 })
+} }
+
+test "images::buffer::test::rgb_a_f32_zero_test" { provide { image.Rust } {
+    let buffer = image.Rgba32FImage.new(2, 2)
+    defer buffer.release()
+    assert buffer.as_raw().all({ p => p == 0.0 })
+} }
+
+test "images::buffer::test::default" { provide { image.Rust } {
+    let img = image.RgbImage.default()
+    defer img.release()
+    assert img.dimensions() == (0u32, 0u32)
+} }
+
+test "images::buffer::test::test_image_buffer_copy_within_oob" { provide { image.Rust } {
+    let assert .Some(img) = image.GrayImage.from_raw(4, 4, Vec.filled(16, 0u8))
+    defer img.release()
+    assert !img.copy_within(image.math.Rect { x: 0, y: 0, width: 5, height: 4 }, 0, 0)
+    assert !img.copy_within(image.math.Rect { x: 0, y: 0, width: 4, height: 5 }, 0, 0)
+    assert !img.copy_within(image.math.Rect { x: 1, y: 0, width: 4, height: 4 }, 0, 0)
+    assert !img.copy_within(image.math.Rect { x: 0, y: 0, width: 4, height: 4 }, 1, 0)
+    assert !img.copy_within(image.math.Rect { x: 0, y: 1, width: 4, height: 4 }, 0, 0)
+    assert !img.copy_within(image.math.Rect { x: 0, y: 0, width: 4, height: 4 }, 0, 1)
+    assert !img.copy_within(image.math.Rect { x: 1, y: 1, width: 4, height: 4 }, 0, 0)
+} }
+
+test "images::buffer::test::test_image_buffer_copy_within_tl" { provide { image.Rust } {
+    let expected: Vec<u8> = [0, 1, 2, 3, 4, 0, 1, 2, 8, 4, 5, 6, 12, 8, 9, 10]
+    let assert .Some(img) = image.GrayImage.from_raw(4, 4, [0u8, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+    assert img.copy_within(image.math.Rect { x: 0, y: 0, width: 3, height: 3 }, 1, 1)
+    assert img.into_raw() == expected
+} }
+
+test "images::buffer::test::test_image_buffer_copy_within_tr" { provide { image.Rust } {
+    let expected: Vec<u8> = [0, 1, 2, 3, 1, 2, 3, 7, 5, 6, 7, 11, 9, 10, 11, 15]
+    let assert .Some(img) = image.GrayImage.from_raw(4, 4, [0u8, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+    assert img.copy_within(image.math.Rect { x: 1, y: 0, width: 3, height: 3 }, 0, 1)
+    assert img.into_raw() == expected
+} }
+
+test "images::buffer::test::test_image_buffer_copy_within_bl" { provide { image.Rust } {
+    let expected: Vec<u8> = [0, 4, 5, 6, 4, 8, 9, 10, 8, 12, 13, 14, 12, 13, 14, 15]
+    let assert .Some(img) = image.GrayImage.from_raw(4, 4, [0u8, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+    assert img.copy_within(image.math.Rect { x: 0, y: 1, width: 3, height: 3 }, 1, 0)
+    assert img.into_raw() == expected
+} }
+
+test "images::buffer::test::test_image_buffer_copy_within_br" { provide { image.Rust } {
+    let expected: Vec<u8> = [5, 6, 7, 3, 9, 10, 11, 7, 13, 14, 15, 11, 12, 13, 14, 15]
+    let assert .Some(img) = image.GrayImage.from_raw(4, 4, [0u8, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+    assert img.copy_within(image.math.Rect { x: 1, y: 1, width: 3, height: 3 }, 0, 0)
+    assert img.into_raw() == expected
+} }
+
+// Differs: `from_raw` with the bytes of all pixels for `from_fn`, and the samples of `as_raw`, three at a time, for `pixels`.
+test "images::buffer::test::apply_color" { provide { image.Rust } {
+    let buffer = buffer_rgb([255, 0, 0])
+    defer buffer.release()
+
+    buffer.set_rgb_primaries(image_tests.metadata.cicp_srgb().primaries)
+    buffer.set_transfer_function(image_tests.metadata.cicp_srgb().transfer)
+
+    image_tests.ok(buffer.apply_color_space(image_tests.metadata.cicp_display_p3(), image.ConvertColorOptions.default()))?
+
+    let samples = buffer.as_raw()
+    for i in 0..samples.len() / 3 {
+        assert samples[i * 3..i * 3 + 3] == [234u8, 51, 35]
+    }
+} }

@@ -1,11 +1,13 @@
 //! The description of the crate: its types, its functions, and what was left out.
 
-use super::shape::Shape;
+use super::shape::{Object, Plain, PlainKind, Shape};
 use super::{Definition, Foreign, Nested};
 use crate::borrows::Source;
 use crate::erased::Parameter;
 use crate::kinds::serde::take::{Serde, Value};
 use crate::parcel;
+use rustc_hir::def_id::DefId;
+use rustc_span::Symbol;
 use std::collections::HashSet;
 
 pub struct Crate {
@@ -26,6 +28,8 @@ pub struct Crate {
     /// The types of other crates that the streams need an implementation for.
     pub foreign: Vec<Foreign>,
     pub skipped: Vec<Skipped>,
+    /// Only for an import: what a method in an `impl` of a trait is called, as in [`Skipped::item`], whether it is there or not.
+    pub offered: Vec<(DefId, String)>,
     /// For functions that take or give any value of Blood's.
     pub serde: Serde,
     /// The numbers that the generic types are compiled for: see [`crate::kinds::exact`].
@@ -38,6 +42,45 @@ impl Crate {
     /// Whether any value crosses as a stream.
     pub fn uses_streams(&self) -> bool {
         self.shapes().any(|shape| matches!(shape, Shape::Nested(_)))
+    }
+
+    /// What one crate of an import has of it, `by` its name there. The symbols that all share stay those of the library.
+    pub fn only(&self, by: &str) -> Crate {
+        let is_own = |name: &str| name.split_once('.').is_some_and(|(krate, _)| krate == by);
+        let is_own_type = |shape: &&Shape| match shape {
+            Shape::Object(Object { name, .. }) | Shape::Message { name, .. } | Shape::Definition(Definition { name, .. }) => {
+                is_own(name)
+            }
+            Shape::Plain(Plain { kind: PlainKind::Struct(name) | PlainKind::Enum(name), .. }) => is_own(name),
+            _ => false,
+        };
+        let functions = self.functions.iter().filter(|f| is_own(f.owner.as_ref().unwrap_or(&f.name)));
+        let functions: Vec<Function> = functions.cloned().collect();
+        let used: HashSet<&str> = functions.iter().flat_map(Function::helpers).collect();
+        let helpers = self.helpers.iter().filter(|helper| used.contains(&*helper.symbol)).cloned().collect();
+        let asks_serde = functions.iter().any(|f| !f.generics.is_empty());
+        let mut only = Crate {
+            name: self.name.clone(),
+            target: self.target.clone(),
+            types: self.types.iter().filter(is_own_type).cloned().collect(),
+            functions,
+            helpers,
+            data: self.data.clone(),
+            foreign: self.foreign.clone(),
+            skipped: self.skipped.iter().filter(|one| is_own(&one.item)).cloned().collect(),
+            offered: Vec::new(),
+            serde: None,
+            exact: self.exact.clone(),
+            enter: self.enter.clone(),
+            ..*self
+        };
+        if asks_serde || only.keeps_serde_values() {
+            only.serde = self.serde.clone();
+        }
+        if !only.elements().any(|element| element.is_exact) {
+            only.exact.clear();
+        }
+        only
     }
 
     /// Every shape that crosses in a call, in either direction.
@@ -106,12 +149,24 @@ impl Crate {
 }
 
 /// A public method of an exposed type that Blood does not get, or a type whose public fields it does not get.
+#[derive(Clone)]
 pub struct Skipped {
     /// `Type::method` or `Type`, by the type's name in Blood
     pub item: String,
     pub reason: String,
+    /// The path in Blood at which the same item is there. Only for an import.
+    pub instead: Option<String>,
+    /// The methods that a trait as the `item` speaks for: `Type::Iterator` for `map` and `filter`. Only for an import.
+    pub methods: Vec<Symbol>,
 }
 
+impl Skipped {
+    pub fn new(item: String, reason: String) -> Self {
+        Skipped { item, reason, instead: None, methods: Vec::new() }
+    }
+}
+
+#[derive(Clone)]
 pub struct Function {
     pub owner: Option<String>,
     pub name: String,
@@ -161,6 +216,15 @@ impl Function {
         closures.flatten().map(|given| &given.shape).chain([&self.result])
     }
 
+    /// The symbols of the helpers that its closures have: see [`crate::kinds::closure::helpers`].
+    pub fn helpers(&self) -> Vec<&str> {
+        let closures = self.parameters.iter().filter_map(|(_, shape)| match shape {
+            Shape::Closure(closure) => Some(closure),
+            _ => None,
+        });
+        closures.flat_map(|closure| closure.helpers()).collect()
+    }
+
     pub fn takes_a_closure(&self) -> bool {
         self.parameters.iter().any(|(_, shape)| matches!(shape, Shape::Closure(_)))
     }
@@ -171,6 +235,7 @@ impl Function {
     }
 }
 
+#[derive(Clone)]
 pub struct Awaited {
     /// The path of the function that runs the future to its end.
     pub block_on: String,
@@ -178,6 +243,7 @@ pub struct Awaited {
 }
 
 /// The other way to call such a function: the future goes on by itself while Blood does something else.
+#[derive(Clone)]
 pub struct Start {
     /// The path of the function that hands a future to the runtime.
     pub spawn: String,

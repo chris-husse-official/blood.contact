@@ -1,0 +1,9 @@
+// missing: type.int.i128
+namespace jiff_tests
+
+test "src/timestamp.rs - timestamp::Timestamp::as_nanosecond (line 1008)" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 123_456_789))?.as_nanosecond() == 5_123_456_789
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 999_999_999))?.as_nanosecond() == 5_999_999_999
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -123_456_789))?.as_nanosecond() == -5_123_456_789
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -999_999_999))?.as_nanosecond() == -5_999_999_999
+} }

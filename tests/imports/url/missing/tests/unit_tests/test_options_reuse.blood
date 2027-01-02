@@ -1,0 +1,17 @@
+// missing: type.closure.param.option
+namespace url_tests.tests
+
+test "tests/unit.rs - test_options_reuse" { provide { url.Rust } {
+    let violations: Vec<url.SyntaxViolation> = []
+
+    let options = url.Url.options().syntax_violation_callback(.Some({ v => violations.push(v) }))
+    let first = options.parse("http:////mozilla.org")?
+    defer first.release()
+
+    let options = options.base_url(.Some(first))
+    let u = options.parse("/sub\\path")?
+    defer u.release()
+    assert u.as_str() == "http://mozilla.org/sub/path"
+    let expected: Vec<url.SyntaxViolation> = [.ExpectedDoubleSlash, .Backslash]
+    assert violations == expected
+} }

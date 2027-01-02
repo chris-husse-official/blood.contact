@@ -1,0 +1,15 @@
+// missing: type.std.range.param
+namespace url_tests
+
+priv fn slices_of(some_url: url.Url) needs { url.Rust } {
+    let serialization = some_url.index_range_full(url.RangeFull {})
+    let serialization_without_fragment = some_url.index_range_to(url.Position.AfterQuery)
+    let authority = some_url.index_range(url.Position.BeforeUsername, url.Position.AfterPort)
+    let data_url_payload = some_url.index_range(url.Position.BeforePath, url.Position.AfterQuery)
+    let scheme_relative = some_url.index_range_from(url.Position.BeforeUsername)
+}
+
+// Rust's example doesn't call its function either.
+test "src/slicing.rs - slicing::Position (line 68)" { provide { url.Rust } {
+    let _ = 0u64
+} }

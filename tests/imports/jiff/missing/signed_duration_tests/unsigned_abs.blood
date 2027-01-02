@@ -1,0 +1,7 @@
+// missing: type.std.duration.long
+namespace jiff_tests
+
+// Differs: `SignedDuration::MIN` is made with `new`.
+test "src/signed_duration.rs - signed_duration::SignedDuration::unsigned_abs (line 1959)" { provide { jiff.Rust } {
+    assert signed_duration_min().unsigned_abs() == std.time.Duration.new(std.i64.MIN.unsigned_abs(), 999_999_999)
+} }

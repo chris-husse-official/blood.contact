@@ -1,0 +1,19 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262
+
+// Differs: `tz.TimeZone.fixed(tz.offset(0))` for `TimeZone::UTC`.
+test "tests/lib.rs - tc39_262::unit::zoned_datetime_smallest_bigger_than_largest" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2000, 1, 1)
+    let d2 = jiff.civil.date(2000, 2, 1)
+    let t1 = jiff.civil.time(21, 15, 0, 0)
+    let t2 = jiff.civil.time(23, 30, 0, 0)
+    let dt1 = jiff.civil.DateTime.from_parts(d1, t1)
+    let dt2 = jiff.civil.DateTime.from_parts(d2, t2)
+    let zdt1 = jiff_tests.ok(dt1.to_zoned_datetime(jiff.tz.TimeZone.fixed(jiff.tz.offset(0))))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(dt2.to_zoned_datetime(jiff.tz.TimeZone.fixed(jiff.tz.offset(0))))?
+    defer zdt2.release()
+    assert jiff_tests.err(zdt1.until(jiff.ZonedDateTimeDifference.new(zdt2).smallest(.Year).largest(.Day)))? == "largest unit ('day') cannot be smaller than smallest unit ('year')"
+    // We get an error even in the trivial case.
+    assert jiff_tests.err(zdt1.until(jiff.ZonedDateTimeDifference.new(zdt2).smallest(.Year).largest(.Day)))? == "largest unit ('day') cannot be smaller than smallest unit ('year')"
+} }

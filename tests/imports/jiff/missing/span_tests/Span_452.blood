@@ -1,0 +1,8 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span (line 452)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().years(10).months(11)
+    let options = jiff.SpanRound.new().smallest(.Year).relative(jiff.SpanRelativeTo.from_date(jiff.civil.date(2024, 1, 1)))
+    assert jiff_tests.ok(span.round(options))?.eq(jiff_tests.span().years(11).fieldwise())
+} }

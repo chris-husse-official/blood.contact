@@ -121,6 +121,29 @@ pub const METHODS: [TraitMethod; 9] = [
     },
 ];
 
+/// The methods of [`METHODS`] as their traits have them, each with its name in Blood.
+pub fn known(tcx: TyCtxt<'_>) -> Vec<(DefId, &'static str)> {
+    let methods = METHODS.iter().filter(|m| m.name != VARIANT).filter_map(|m| {
+        let mut all = tcx.associated_items((m.find)(tcx)?).in_definition_order();
+        Some((all.find(|item| item.name().as_str() == m.implemented)?.def_id, m.name))
+    });
+    methods.collect()
+}
+
+/// The traits of [`METHODS`] that `t` has with other parameters only, or only a borrow of it, each with the name of its method
+/// in Blood and whether it is the borrow. Not those that an import offers like any other trait, for which [`crate::import`]
+/// finds that out.
+pub fn only_in_table<'tcx>(tcx: TyCtxt<'tcx>, t: &ExposedType) -> impl Iterator<Item = (DefId, &'static str, bool)> {
+    METHODS.iter().filter(|m| ![VARIANT, "next", "eq"].contains(&m.name)).filter_map(move |m| {
+        let of = (m.find)(tcx)?;
+        let is_it = |ty: ty::Ty<'_>| ty.ty_adt_def().is_some_and(|adt| adt.did() == t.item);
+        let all = tcx.all_impls(of).filter(|one| tcx.impl_polarity(*one) == ImplPolarity::Positive);
+        let all = all.map(|one| tcx.impl_trait_ref(one).instantiate_identity().self_ty());
+        let all: Vec<_> = all.filter(|ty| is_it(ty.peel_refs())).collect();
+        (!all.is_empty() && m.find(tcx, t).is_none()).then(|| (of, m.name, !all.into_iter().any(is_it)))
+    })
+}
+
 impl TraitMethod {
     /// The method in the `impl` for the type `t`, or why Blood cannot have it, if there is an `impl` at all.
     pub fn find<'tcx>(&self, tcx: TyCtxt<'tcx>, t: &ExposedType) -> Option<Result<Method<'tcx>, String>> {

@@ -1,0 +1,12 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.widgets
+
+test "ratatui_core::widgets::widget::tests::render_str" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 20, 1))
+    defer buf.release()
+    let widget = "hello world"
+    widget.render(buf.area(), mut buf)
+    let expected = ratatui_tests.term_lines(["hello world         "])
+    defer expected.release()
+    assert buf.eq(expected)
+} }

@@ -1,0 +1,10 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/round/out-of-range-when-converting-from-normalized-duration.js
+test "tests/lib.rs - tc39_262::span::round::out_of_range_when_converting_from_normalized_duration" { provide { jiff.Rust } {
+    let max_span_seconds: i64 = 631107417600
+    let sp = jiff_tests.span().seconds(max_span_seconds).nanoseconds(999999999)
+    let options = jiff.SpanRound.new().largest(.Nanosecond).increment(1)
+    assert jiff_tests.err(sp.round(options))? == "failed to convert rounded nanoseconds to span for largest unit set to 'nanoseconds': parameter 'nanoseconds' is not in the required range of -9223372036854775807..=9223372036854775807"
+} }

@@ -44,10 +44,10 @@ impl Plain {
     /// What a `match` on a value has after the variants.
     fn rest(&self) -> &'static str {
         match self.kind {
-            PlainKind::Parts(_) => parts::REST,
+            // The crate may say that there are more to come, and then rustc wants to hear about them.
+            PlainKind::Parts(_) | PlainKind::Enum(_) => parts::REST,
             PlainKind::Unit
             | PlainKind::Struct(_)
-            | PlainKind::Enum(_)
             | PlainKind::Option
             | PlainKind::Ordering
             | PlainKind::Bound

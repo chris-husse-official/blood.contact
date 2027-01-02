@@ -5,7 +5,8 @@ use crate::borrows;
 use crate::erased;
 use crate::generic;
 use crate::kinds::closure::bounds::Bounds;
-use crate::subset::{Collector, NAMELESS, object_path};
+use crate::reasons;
+use crate::subset::{Collector, object_path};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, FnSig, Ty, TyCtxt, TypingEnv};
 
@@ -77,10 +78,11 @@ impl<'tcx> Collector<'_, 'tcx> {
         // Whoever has the box does not see what is in it.
         for held in of.args.types().flat_map(|ty| ty.walk()).filter_map(|part| part.as_type()) {
             if closures.is_lent(held) {
-                return Err(format!(
+                let why = format!(
                     "the result `{ty}` holds the closure `{held}`, which Blood lends for the call only: add `+ 'static` to \
                      its bounds, and Blood gives one away"
-                ));
+                );
+                return Err(reasons::advised(&why).into());
             }
             let of_value = match *held.kind() {
                 // One that is written with serde.
@@ -88,10 +90,11 @@ impl<'tcx> Collector<'_, 'tcx> {
                 _ => erased::parameter(tcx, held).map(|p| self.scope[p]),
             };
             if let Some(name) = of_value {
-                return Err(format!(
+                let why = format!(
                     "the result `{ty}` holds values of `{name}`, and its type does not say so: return the `Box<dyn ..>` \
                      itself, with the bounds that this needs"
-                ));
+                );
+                return Err(reasons::advised(&why).into());
             }
         }
         let mut lifetimes = borrows::lifetimes(tcx, ty);
@@ -126,10 +129,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                     found.push((held.auto_traits().count(), boxed, path));
                 }
                 (1, _) => {
-                    why.get_or_insert(format!(
-                        "borrows, and `{}` holds nothing borrowed: `pub type Name<'a> = Box<dyn .. + 'a>;` does",
-                        t.name
-                    ));
+                    why.get_or_insert(reasons::box_holds_nothing_borrowed(t.name));
                 }
                 _ => {
                     why.get_or_insert(
@@ -147,13 +147,8 @@ impl<'tcx> Collector<'_, 'tcx> {
         let shown = ty.to_string();
         let name = if lifetimes.is_empty() { ("", "") } else { ("<'a>", " + 'a") };
         let why = why.map_or(String::new(), |why| format!(". It {why}"));
-        Err(format!(
-            "the result `{shown}` {NAMELESS} `#[blood::expose] pub type Name{} = Box<{}{}>;`, and Rust's value goes into \
-             such a box{why}",
-            name.0,
-            shown.replacen("impl ", "dyn ", 1),
-            name.1,
-        ))
+        let alias = format!("pub type Name{} = Box<{}{}>;", name.0, shown.replacen("impl ", "dyn ", 1), name.1);
+        Err(reasons::result_without_a_box(&shown, &alias, &why))
     }
 }
 

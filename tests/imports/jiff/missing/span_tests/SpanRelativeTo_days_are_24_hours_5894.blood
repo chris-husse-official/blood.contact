@@ -1,0 +1,13 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::SpanRelativeTo<'a>::days_are_24_hours (line 5894)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2025, 1, 18)
+    let d2 = jiff.civil.date(2025, 1, 26)
+    let d3 = jiff.civil.date(2025, 2, 14)
+
+    let span1 = d2.sub_date(d1)
+    let span2 = d3.sub_date(d2)
+    let total = jiff_tests.ok(span1.checked_add(jiff.SpanArithmetic.from_span_date((span2, d1))))?
+    assert total.eq(jiff_tests.span().days(27).fieldwise())
+} }

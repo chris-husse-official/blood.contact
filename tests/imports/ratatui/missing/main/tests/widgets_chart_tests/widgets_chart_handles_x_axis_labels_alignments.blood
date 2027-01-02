@@ -1,0 +1,41 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/widgets_chart.rs - widgets_chart_handles_x_axis_labels_alignments" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.layout.HorizontalAlignment, Vec<str>)> = [
+        (.Left, [
+            "          ",
+            "          ",
+            "          ",
+            "   ───────",
+            "AAA   B  C",
+        ]),
+        (.Center, [
+            "          ",
+            "          ",
+            "          ",
+            "  ────────",
+            "AAAA B   C",
+        ]),
+        (.Right, [
+            "          ",
+            "          ",
+            "          ",
+            "──────────",
+            "AAA B    C",
+        ]),
+    ]
+    for (alignment, lines) in cases {
+        let x_axis = ratatui.widgets.Axis.default()
+            .labels(["AAAA", "B", "C"])
+            .labels_alignment(alignment)
+        let y_axis = ratatui.widgets.Axis.default()
+        let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(10, 5))?
+        defer terminal.release()
+        terminal.draw({ mut f =>
+            let chart = ratatui.widgets.Chart.new([]).x_axis(x_axis).y_axis(y_axis)
+            f.render_widget(chart, f.area())
+        })?.release()
+        terminal.backend().assert_buffer_lines(lines)
+    }
+} }

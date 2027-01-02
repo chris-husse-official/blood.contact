@@ -1,0 +1,30 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`; `bar::Set::default` stands for `NINE_LEVELS`.
+test "ratatui_widgets::barchart::tests::two_lines" { provide { ratatui.Rust } {
+    let group = ratatui.widgets.BarGroup.from_array([
+        ("a", 0),
+        ("b", 1),
+        ("c", 2),
+        ("d", 3),
+        ("e", 4),
+        ("f", 5),
+        ("g", 6),
+        ("h", 7),
+        ("i", 8),
+    ])
+    let chart = ratatui.widgets.BarChart.default()
+        .data(group.label(ratatui.prelude.Line.from_str("Group")))
+        .bar_set(ratatui.symbols.bar.Set.default())
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 17, 3))
+    defer buffer.release()
+    chart.render(ratatui.layout.Rect.new(0, 1, buffer.area().width, 2), mut buffer)
+    let expected = drawn_lines([
+        "                 ",
+        "  ▁ ▂ ▃ ▄ ▅ ▆ ▇ 8",
+        "a b c d e f g h i",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

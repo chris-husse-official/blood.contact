@@ -1,0 +1,11 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/add/balance-negative-result.js
+// Differs: `SpanArithmetic.from_span(x).days_are_24_hours()` for `(x, SpanRelativeTo::days_are_24_hours())`.
+test "tests/lib.rs - tc39_262::span::add::balance_negative_result" { provide { jiff.Rust } {
+    let sp1 = jiff_tests.span().hours(60).neg()
+    let sp2 = jiff_tests.span().days(1).neg()
+    let result = jiff_tests.ok(sp1.checked_add(jiff.SpanArithmetic.from_span(sp2).days_are_24_hours()))?
+    assert result.eq(jiff_tests.span().days(3).hours(12).neg().fieldwise())
+} }

@@ -8,6 +8,7 @@ use crate::erased;
 use crate::kinds::array::take::{OneByOne, one_by_one};
 use crate::kinds::operation::names::start_name;
 use crate::marks::{ExposedFunction, ExposedType};
+use crate::reasons;
 use crate::traits::{Method, TraitMethod, VARIANT};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::GenericArgsRef;
@@ -84,7 +85,20 @@ impl<'tcx> Collector<'_, 'tcx> {
     fn described(&mut self, asked: Asked<'_, 'tcx>) -> Result<Function, String> {
         let tcx = self.tcx;
         let Asked { item, args, owner, called } = asked;
+        if let Some(owner) = owner {
+            self.begin(owner, Some(item));
+        }
         callable::check_stable(tcx, item)?;
+        if reasons::is_import() {
+            if let Called::Free(free) = called
+                && let Some(why) = self.ruled_out(free.name.as_str())
+            {
+                return Err(why);
+            }
+            if tcx.asyncness(item).is_async() {
+                return Err(reasons::ASYNC.into());
+            }
+        }
         // For all other functions with type parameters, `args` has a type for each that stands for no closure.
         let closures = self.closure_bounds(item, args)?;
         self.values = if asked.of_trait().is_none() && self.asks_serde(item) {
@@ -137,7 +151,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             let start = match self.start(item, owner, signature, gives.output, &function) {
                 Ok(start) => Some(start),
                 Err(reason) => {
-                    self.skipped.push(Skipped { item: start_name(&function), reason });
+                    self.skipped.push(Skipped::new(start_name(&function), reason));
                     None
                 }
             };

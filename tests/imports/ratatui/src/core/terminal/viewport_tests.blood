@@ -1,0 +1,7 @@
+namespace ratatui_tests.core.terminal
+
+test "ratatui_core::terminal::viewport::tests::viewport_to_string" { provide { ratatui.Rust } {
+    assert ratatui.Viewport.Fullscreen.to_string() == "Fullscreen"
+    assert ratatui.Viewport.Inline(5).to_string() == "Inline(5)"
+    assert ratatui.Viewport.Fixed(ratatui.layout.Rect.new(0, 0, 5, 5)).to_string() == "Fixed(5x5+0+0)"
+} }

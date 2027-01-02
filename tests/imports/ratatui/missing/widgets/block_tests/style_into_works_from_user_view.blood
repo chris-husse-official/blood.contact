@@ -1,0 +1,43 @@
+// missing: type.tuple.object.param
+namespace ratatui_tests.widgets
+
+// Differs: functions stand for the constants of `Modifier`; the getter of `Styled` stands for the field `style`.
+test "ratatui_widgets::block::tests::style_into_works_from_user_view" { provide { ratatui.Rust } {
+    // nominal style
+    let block = ratatui.widgets.Block.new().style(ratatui.prelude.Style.new().red())
+    defer block.release()
+    assert block.style_().eq(ratatui.prelude.Style.new().red())
+    // auto-convert from Color
+    let block_2 = ratatui.widgets.Block.new().style(ratatui.prelude.Style.from_color(.Red))
+    defer block_2.release()
+    assert block_2.style_().eq(ratatui.prelude.Style.new().red())
+    // auto-convert from (Color, Color)
+    let block_3 = ratatui.widgets.Block.new().style(ratatui.prelude.Style.from_color_color((.Red, .Blue)))
+    defer block_3.release()
+    assert block_3.style_().eq(ratatui.prelude.Style.new().red().on_blue())
+    // auto-convert from Modifier
+    let block_4 = ratatui.widgets.Block.new().style(ratatui.prelude.Style.from_modifier(drawn_bold().bitor(drawn_italic())))
+    defer block_4.release()
+    assert block_4.style_().eq(ratatui.prelude.Style.new().bold().italic())
+    // auto-convert from (Modifier, Modifier)
+    let block_5 = ratatui.widgets.Block.new().style(ratatui.prelude.Style.from_modifier_modifier((drawn_bold().bitor(drawn_italic()), drawn_dim())))
+    defer block_5.release()
+    assert block_5.style_().eq(ratatui.prelude.Style.new().bold().italic().not_dim())
+    // auto-convert from (Color, Modifier)
+    let block_6 = ratatui.widgets.Block.new().style(ratatui.prelude.Style.from_color_modifier((.Red, drawn_bold())))
+    defer block_6.release()
+    assert block_6.style_().eq(ratatui.prelude.Style.new().red().bold())
+    // auto-convert from (Color, Color, Modifier)
+    let block_7 = ratatui.widgets.Block.new().style(ratatui.prelude.Style.from_color_color_modifier((.Red, .Blue, drawn_bold())))
+    defer block_7.release()
+    assert block_7.style_().eq(ratatui.prelude.Style.new().red().on_blue().bold())
+    // auto-convert from (Color, Color, Modifier, Modifier)
+    let block_8 = ratatui.widgets.Block.new().style(ratatui.prelude.Style.from_color_color_modifier_modifier((
+        .Red,
+        .Blue,
+        drawn_bold().bitor(drawn_italic()),
+        drawn_dim(),
+    )))
+    defer block_8.release()
+    assert block_8.style_().eq(ratatui.prelude.Style.new().red().on_blue().bold().italic().not_dim())
+} }

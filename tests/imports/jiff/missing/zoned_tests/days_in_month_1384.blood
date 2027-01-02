@@ -1,0 +1,14 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/zoned.rs - zoned::ZonedDateTime::days_in_month (line 1384)" { provide { jiff.Rust } {
+    let first_of_month = jiff_tests.ok(jiff.civil.date(2011, 12, 1).in_tz("Pacific/Apia"))?
+    defer first_of_month.release()
+    assert first_of_month.days_in_month() == 31
+    let one_month_later = jiff_tests.ok(first_of_month.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().months(1))))?
+    defer one_month_later.release()
+    let options = jiff.ZonedDateTimeDifference.new(one_month_later).largest(.Hour).smallest(.Hour).mode(jiff.RoundMode.HalfExpand)
+    let span = jiff_tests.ok(first_of_month.until(options))?
+    let days = (span.get_hours().to_f64() / 24.0).round().to_i64()
+    assert days == 30
+} }

@@ -1,0 +1,16 @@
+// missing: generics.rust_type
+namespace ratatui_tests.widgets.block
+
+// Differs: `drawn_fg_is` and `drawn_bg_is` read the fields of a cell by its `style`; `has_modifier` of the style stands for the field `modifier` of a cell; functions stand for the constants of `Modifier`.
+test "ratatui_widgets::block::shadow::tests::dimmed_filter_dims_background" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 4, 4))
+    defer buffer.release()
+    buffer.set_style(buffer.area(), ratatui.prelude.Style.new().bg(.Rgb(100, 120, 140)))
+    let shadow = ratatui.widgets.Shadow.new(ratatui.widgets.dimmed())
+    defer shadow.release()
+    shadow.render(ratatui.layout.Rect.new(0, 0, 2, 2), mut buffer)
+    assert buffer.get(2, 1).style().has_modifier(ratatui_tests.widgets.drawn_dim())
+    assert ratatui_tests.widgets.drawn_bg_is(buffer, 2, 1, .Rgb(50, 60, 70))
+    assert ratatui_tests.widgets.drawn_bg_is(buffer, 1, 1, .Rgb(100, 120, 140))
+    assert !buffer.get(1, 1).style().has_modifier(ratatui_tests.widgets.drawn_dim())
+} }

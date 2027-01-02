@@ -1,0 +1,15 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::render_right_aligned_empty_title" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 3))
+    defer buffer.release()
+    ratatui.widgets.Block.new()
+        .title_alignment(.Right)
+        .title(ratatui.prelude.Line.from_str(""))
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines(["               " for _ in 0..3])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

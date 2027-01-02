@@ -1,0 +1,45 @@
+/// Tests of `README.md` of moka, which `src/lib.rs` includes.
+namespace moka_tests
+
+fn lib_value(n: u64) -> str { "value $n" }
+
+test "src/lib.rs - doctests::ReadMeDoctests (line 520)" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // needs threads
+    let num_threads: u64 = 16
+    let num_keys_per_thread: u64 = 64
+
+    // Create a cache that can store up to 10,000 entries.
+    let cache = moka.sync.Cache.new<u64, str>(10_000)
+    defer cache.release()
+
+    // Spawn threads and read and update the cache simultaneously.
+    scope {
+        let threads = [fork {
+            // To share the same cache across the threads, clone it.
+            let my_cache = cache.duplicate()
+            defer my_cache.release()
+            let start = i * num_keys_per_thread
+            let end = (i + 1) * num_keys_per_thread
+
+            // Insert 64 entries.
+            for key in start..end {
+                my_cache.insert(key, lib_value(key))
+                // get() returns a clone of the stored value.
+                assert my_cache.get(key) == .Some(lib_value(key))
+            }
+
+            // Invalidate every 4 element of the inserted entries.
+            for step in 0..num_keys_per_thread / 4 { my_cache.invalidate(start + step * 4) }
+        } for i in 0..num_threads]
+        for t in move threads { t.join_ok() }
+    }
+
+    // Verify the result.
+    for key in 0..num_threads * num_keys_per_thread {
+        if key % 4 == 0 {
+            assert cache.get(key) is .None
+        } else {
+            assert cache.get(key) == .Some(lib_value(key))
+        }
+    }
+} }

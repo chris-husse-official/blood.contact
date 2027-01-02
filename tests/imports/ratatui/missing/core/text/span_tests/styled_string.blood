@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+// Differs: `to_string` reads the field `content`, which has no line break here.
+test "ratatui_core::text::span::tests::styled_string" { provide { ratatui.Rust } {
+    let content = "test content".clone()
+    let style = ratatui.prelude.Style.new().green()
+    let span = ratatui.prelude.Span.styled(content.clone(), style)
+    defer span.release()
+    assert span.to_string() == content
+    assert span.style_().eq(style)
+} }

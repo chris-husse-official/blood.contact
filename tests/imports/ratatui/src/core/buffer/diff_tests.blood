@@ -1,0 +1,224 @@
+/// From `ratatui-core/src/buffer/diff.rs`.
+namespace ratatui_tests.core.buffer
+
+/// What `BufferDiff` gives for one cell.
+priv struct DiffCell { x: u16, y: u16, symbol: str }
+
+/// `BufferDiff::new(prev, next).collect::<Vec<_>>()`
+priv fn diff_all(prev: ratatui.buffer.Buffer, next: ratatui.buffer.Buffer) -> Vec<DiffCell> needs { ratatui.Rust } {
+    let diff = prev.diff_iter(next)
+    defer diff.release()
+    let found: Vec<DiffCell> = []
+    while diff.next() is .Some((x, y, cell)) { found.push(DiffCell { x, y, symbol: cell.symbol().to_owned() }) }
+    found
+}
+
+/// Whether the cell at this place is among them.
+priv fn diff_has(found: [DiffCell], x: u16, y: u16) -> bool { found.any({ one => one.x == x && one.y == y }) }
+
+// Differs: `BufferDiff::new(a, b)` is `a.diff_iter(b)`, and `collect` is a loop.
+test "ratatui_core::buffer::diff::tests::empty_buffers_yield_no_diffs" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 5, 1)
+    let buf = ratatui.buffer.Buffer.empty(rect)
+    defer buf.release()
+    let diff = diff_all(buf, buf)
+    assert diff.len() == 0
+} }
+
+// Differs: `BufferDiff::new(a, b)` is `a.diff_iter(b)`, and `collect` is a loop; `Buffer::with_lines` is `empty` and a `set_line` for each line.
+test "ratatui_core::buffer::diff::tests::identical_buffers_yield_no_diffs" { provide { ratatui.Rust } {
+    let buf = ratatui_tests.rstyle_lines(["hello"])
+    defer buf.release()
+    let diff = diff_all(buf, buf)
+    assert diff.len() == 0
+} }
+
+// Differs: `BufferDiff::new(a, b)` is `a.diff_iter(b)`, and `collect` is a loop; `Buffer::with_lines` is `empty` and a `set_line` for each line.
+test "ratatui_core::buffer::diff::tests::single_cell_change" { provide { ratatui.Rust } {
+    let prev = ratatui_tests.rstyle_lines(["hello"])
+    defer prev.release()
+    let next = ratatui_tests.rstyle_lines(["hallo"])
+    defer next.release()
+    let diff = diff_all(prev, next)
+    assert diff.len() == 1
+    assert diff[0].x == 1
+    assert diff[0].y == 0
+    assert diff[0].symbol == "a"
+} }
+
+// Differs: `BufferDiff::new(a, b)` is `a.diff_iter(b)`, and `collect` is a loop; `Buffer::with_lines` is `empty` and a `set_line` for each line.
+test "ratatui_core::buffer::diff::tests::all_cells_changed" { provide { ratatui.Rust } {
+    let prev = ratatui_tests.rstyle_lines(["aaa"])
+    defer prev.release()
+    let next = ratatui_tests.rstyle_lines(["bbb"])
+    defer next.release()
+    let diff = diff_all(prev, next)
+    assert diff.len() == 3
+} }
+
+// Differs: `BufferDiff::new(a, b)` is `a.diff_iter(b)`, and `collect` is a loop.
+test "ratatui_core::buffer::diff::tests::vs16_trailing_cell_unchanged" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 4, 1)
+    let prev = ratatui.buffer.Buffer.empty(rect)
+    defer prev.release()
+    prev.set_string(0, 0, "⌨️", ratatui.prelude.Style.new())
+    prev.set_string(2, 0, "ab", ratatui.prelude.Style.new())
+    let next = ratatui.buffer.Buffer.empty(rect)
+    defer next.release()
+    next.set_string(0, 0, "⌨️", ratatui.prelude.Style.new().fg(.Red))
+    next.set_string(2, 0, "ab", ratatui.prelude.Style.new())
+    // Only the main emoji cell (0,0) differs (different style); the trailing cell (1,0) is identical in both buffers.
+    let diff = diff_all(prev, next)
+    assert diff.len() == 1
+    assert diff[0].x == 0
+    assert diff[0].y == 0
+} }
+
+// Differs: `BufferDiff::new(a, b)` is `a.diff_iter(b)`, and `collect` is a loop; `Buffer::with_lines` is `empty` and a `set_line` for each line; `content[i]` is `get(i, 0)` or `get_mut(i, 0)`; `cell.skip = true` is `set_skip(true)`.
+test "ratatui_core::buffer::diff::tests::deprecated_skip_field_is_respected" { provide { ratatui.Rust } {
+    let prev = ratatui_tests.rstyle_lines(["abc"])
+    defer prev.release()
+    let next = ratatui_tests.rstyle_lines(["xyz"])
+    defer next.release()
+    let next1 = next.get_mut(1, 0)
+    next1.set_skip(true).release()
+    next1.release()
+    let diff = diff_all(prev, next)
+    let said = ""
+    for one in diff { said.push(one.symbol) }
+    assert said == "xz"
+} }
+
+// Differs: `BufferDiff::new(a, b)` is `a.diff_iter(b)`, and `collect` is a loop.
+test "ratatui_core::buffer::diff::tests::uncovered_trailing_cells_emitted_when_wide_char_style_changes" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 12, 1)
+    let prev = ratatui.buffer.Buffer.empty(rect)
+    defer prev.release()
+    prev.set_string(0, 0, "你好，世界！", ratatui.prelude.Style.new().bg(.Blue))
+    let next = ratatui.buffer.Buffer.empty(rect)
+    defer next.release()
+    next.set_string(0, 0, "Hello", ratatui.prelude.Style.default())
+    let diff = diff_all(prev, next)
+    // Columns 5, 7, 9, 11 are the trailing cells of wide characters. They are EMPTY in both buffers, but the terminal painted them blue.
+    for x in [5u16, 7, 9, 11] { assert diff_has(diff, x, 0) }
+} }
+
+// Differs: `BufferDiff::new(a, b)` is `a.diff_iter(b)`, and `collect` is a loop.
+test "ratatui_core::buffer::diff::tests::uncovered_trailing_cells_emitted_when_wide_chars_partially_replaced" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 12, 1)
+    let prev = ratatui.buffer.Buffer.empty(rect)
+    defer prev.release()
+    prev.set_string(0, 0, "你好，世界！", ratatui.prelude.Style.new().bg(.Blue))
+    let next = ratatui.buffer.Buffer.empty(rect)
+    defer next.release()
+    next.set_string(0, 0, "喵呜www", ratatui.prelude.Style.new().bg(.Blue))
+    let diff = diff_all(prev, next)
+    // Col 7 is the trailing cell of "世" (6-7), which the terminal painted blue and which must be cleared.
+    assert diff_has(diff, 7, 0)
+} }
+
+// Differs: `BufferDiff::new(a, b)` is `a.diff_iter(b)`, and `collect` is a loop.
+test "ratatui_core::buffer::diff::tests::no_force_update_when_wide_char_has_default_style" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 12, 1)
+    let prev = ratatui.buffer.Buffer.empty(rect)
+    defer prev.release()
+    prev.set_string(0, 0, "你好，世界！", ratatui.prelude.Style.default())
+    let next = ratatui.buffer.Buffer.empty(rect)
+    defer next.release()
+    next.set_string(0, 0, "Hello", ratatui.prelude.Style.default())
+    let diff = diff_all(prev, next)
+    // The previous wide characters had the default style, so the trailing cells are not emitted.
+    for x in [5u16, 7, 9, 11] { assert !diff_has(diff, x, 0) }
+} }
+
+// Differs: `BufferDiff::new(a, b)` is `a.diff_iter(b)`, and `collect` is a loop; `content[i]` is `get(i, 0)` or `get_mut(i, 0)`; the tuple for a `Position` is converted with `From`.
+test "ratatui_core::buffer::diff::tests::shrinking_wide_glyph_clears_trailing_cell" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 2, 1)
+    let prev = ratatui.buffer.Buffer.empty(rect)
+    defer prev.release()
+    prev.set_string(0, 0, "＋", ratatui.prelude.Style.new())
+    // Force some style that would leave artifacts (anything except foreground color).
+    let assert .Some(cell) = prev.cell_mut(ratatui.layout.Position.from_u16_u16((0, 0)))
+    cell.set_bg(.Red).release()
+    cell.release()
+    assert prev.get(0, 0).symbol() == "＋"
+    // The trailing cell is reset to a blank space when the wide glyph is written.
+    assert prev.get(1, 0).symbol() == " "
+    // Next frame clears the glyph: both cells are blank.
+    let next = ratatui.buffer.Buffer.empty(rect)
+    defer next.release()
+    assert next.get(1, 0).eq(prev.get(1, 0)) // trailing cell is unchanged
+    let diff = diff_all(prev, next)
+    assert diff.len() == 2
+    assert (diff[0].x, diff[0].y) == (0u16, 0u16)
+    assert diff[0].symbol == " "
+    // The trailing cell (1,0) must be emitted even though it is identical in both buffers.
+    assert (diff[1].x, diff[1].y) == (1u16, 0u16)
+    assert diff[1].symbol == " "
+} }
+
+// Differs: `BufferDiff::new(a, b)` is `a.diff_iter(b)`, and `collect` is a loop.
+test "ratatui_core::buffer::diff::tests::shrinking_wide_glyph_clears_trailing_background" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 2, 1)
+    let prev = ratatui.buffer.Buffer.empty(rect)
+    defer prev.release()
+    prev.set_string(0, 0, "＋", ratatui.prelude.Style.new().bg(.Blue))
+    // blank, default background
+    let next = ratatui.buffer.Buffer.empty(rect)
+    defer next.release()
+    let diff = diff_all(prev, next)
+    assert diff_has(diff, 1, 0)
+} }
+
+// Differs: `BufferDiff::new(a, b)` is `a.diff_iter(b)`, and `collect` is a loop; `content[i]` is `get(i, 0)` or `get_mut(i, 0)`.
+test "ratatui_core::buffer::diff::tests::trailing_range_cell_style_change_is_emitted" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 3, 1)
+    let prev = ratatui.buffer.Buffer.empty(rect)
+    defer prev.release()
+    prev.set_string(0, 0, "你", ratatui.prelude.Style.new().bg(.Blue))
+    // Widget B overrides the trailing reset at col 1.
+    let prev1 = prev.get_mut(1, 0)
+    prev1.set_symbol("X").release()
+    prev1.set_fg(.Red).release()
+    prev1.set_bg(.Reset).release()
+    prev1.release()
+    let next = ratatui.buffer.Buffer.empty(rect)
+    defer next.release()
+    next.set_string(0, 0, "a", ratatui.prelude.Style.default())
+    // Same symbol, different fg: style-only change.
+    let next1 = next.get_mut(1, 0)
+    next1.set_symbol("X").release()
+    next1.set_fg(.Green).release()
+    next1.set_bg(.Reset).release()
+    next1.release()
+    let diff = diff_all(prev, next)
+    assert diff_has(diff, 1, 0)
+} }
+
+// Differs: `BufferDiff::new(a, b)` is `a.diff_iter(b)`, and `collect` is a loop.
+test "ratatui_core::buffer::diff::tests::trailing_range_wide_char_trailing_not_corrupted" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 4, 1)
+    let prev = ratatui.buffer.Buffer.empty(rect)
+    defer prev.release()
+    prev.set_string(0, 0, "你好", ratatui.prelude.Style.new().bg(.Blue))
+    let next = ratatui.buffer.Buffer.empty(rect)
+    defer next.release()
+    next.set_string(0, 0, "a", ratatui.prelude.Style.new().bg(.Blue))
+    next.set_string(1, 0, "好", ratatui.prelude.Style.new().bg(.Blue))
+    let diff = diff_all(prev, next)
+    // col 2 is the trailing cell of '好' in next; writing EMPTY there would overwrite its right half.
+    assert !diff_has(diff, 2, 0)
+    // '好' itself must be emitted at col 1.
+    assert diff.any({ one => one.x == 1 && one.y == 0 && one.symbol == "好" })
+} }
+
+// Differs: `BufferDiff::new(a, b)` is `a.diff_iter(b)`.
+test "ratatui_core::buffer::diff::tests::mismatched_widths_panics" { provide { std.test.TrapChild, std.os.Libc, ratatui.Rust } {
+    assert ratatui_tests.panicked({ =>
+        let prev = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 5, 1))
+        defer prev.release()
+        let next = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 1))
+        defer next.release()
+        prev.diff_iter(next).release()
+    })?.contains("buffer areas must have the same x, y, and width")
+} }

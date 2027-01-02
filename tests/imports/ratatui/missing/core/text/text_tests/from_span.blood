@@ -1,0 +1,14 @@
+// missing: type.struct.borrowed.public
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a text, which keeps the line break, stands for `Span::raw`; `to_span` of a line and `style` stand for `Span::styled`.
+test "ratatui_core::text::text::tests::from_span" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().yellow().italic()
+    let source = ratatui.prelude.Text.from_str("The first line\nThe second line")
+    defer source.release()
+    let text = ratatui.prelude.Text.from_span(source.to_span().style(style))
+    defer text.release()
+    let line = ratatui.prelude.Line.from_span(source.to_span().style(style))
+    defer line.release()
+    assert text.lines.len() == 1 && text.lines[0].eq(line)
+} }

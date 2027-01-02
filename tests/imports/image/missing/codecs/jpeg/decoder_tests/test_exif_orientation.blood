@@ -1,0 +1,9 @@
+// missing: impl_arg.read_write
+namespace image_tests.codecs.jpeg
+
+test "codecs::jpeg::decoder::tests::test_exif_orientation" { provide { std.sys.SystemFs, image.Rust } {
+    let data = std.sys.Fs.read("data/images/jpg/portrait_2.jpg")?
+    let decoder = image_tests.ok(image.codecs.jpeg.JpegDecoder.new(data))?
+    defer decoder.release()
+    assert image_tests.ok(decoder.orientation())? == .FlipHorizontal
+} }

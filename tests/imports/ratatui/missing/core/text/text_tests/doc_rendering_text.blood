@@ -1,0 +1,11 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.core.text
+
+// Differs: Rust only compiles the function around it, and here it runs with a buffer.
+test "ratatui-core/src/text/text.rs - text::text::Text (line 151)" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 15, 2)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    let text = ratatui.prelude.Text.from_str("The first line\nThe second line")
+    text.render(area, mut buf)
+} }

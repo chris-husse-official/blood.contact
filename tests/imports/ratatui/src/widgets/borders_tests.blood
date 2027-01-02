@@ -1,0 +1,19 @@
+namespace ratatui_tests.widgets
+
+/// `Borders::TOP`
+pub fn borders_top() -> ratatui.widgets.Borders needs { ratatui.Rust } { ratatui.widgets.Borders.from_bits_truncate(1) }
+
+/// `Borders::RIGHT`
+pub fn borders_right() -> ratatui.widgets.Borders needs { ratatui.Rust } { ratatui.widgets.Borders.from_bits_truncate(2) }
+
+/// `Borders::BOTTOM`
+pub fn borders_bottom() -> ratatui.widgets.Borders needs { ratatui.Rust } { ratatui.widgets.Borders.from_bits_truncate(4) }
+
+/// `Borders::LEFT`
+pub fn borders_left() -> ratatui.widgets.Borders needs { ratatui.Rust } { ratatui.widgets.Borders.from_bits_truncate(8) }
+
+// Differs: functions stand for the constants of `Borders`; `union` stands for `border!(RIGHT, LEFT)`, as the macro does it.
+test "ratatui_widgets::borders::tests::border_left_right" { provide { ratatui.Rust } {
+    let assert .Some(left_right) = ratatui.widgets.Borders.from_bits(borders_left().bits() | borders_right().bits())
+    assert left_right.eq(borders_right().union(borders_left()))
+} }

@@ -1,0 +1,34 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::barchart::tests::test_horizontal_bars_no_space_for_group_label" { provide { ratatui.Rust } {
+    let chart = ratatui.widgets.BarChart.default()
+        .data(ratatui.widgets.BarGroup.default().label(ratatui.prelude.Line.from_str("G1")).bars([
+            ratatui.widgets.Bar.default().value(2),
+            ratatui.widgets.Bar.default().value(3),
+            ratatui.widgets.Bar.default().value(4),
+        ]))
+        .data(ratatui.widgets.BarGroup.default().label(ratatui.prelude.Line.from_str("G2")).bars([
+            ratatui.widgets.Bar.default().value(3),
+            ratatui.widgets.Bar.default().value(4),
+            ratatui.widgets.Bar.default().value(5),
+        ]))
+        .group_gap(1)
+        .direction(.Horizontal)
+        .bar_gap(0)
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 5, 7))
+    defer buffer.release()
+    chart.render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "2█   ",
+        "3██  ",
+        "4███ ",
+        "G1   ",
+        "3██  ",
+        "4███ ",
+        "5████",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

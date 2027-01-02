@@ -1,0 +1,12 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `Span.raw(x).bold()` for `x.bold()` of a text.
+test "ratatui-widgets/src/chart.rs - chart::Axis (line 29)" { provide { ratatui.Rust } {
+    let axis = ratatui.widgets.Axis.default()
+        .title("X Axis")
+        .style(ratatui.prelude.Style.default().gray())
+        .bounds([0.0, 50.0])
+        .labels([ratatui.prelude.Span.raw("0").bold(), ratatui.prelude.Span.raw("25"), ratatui.prelude.Span.raw("50").bold()])
+    axis.release()
+} }

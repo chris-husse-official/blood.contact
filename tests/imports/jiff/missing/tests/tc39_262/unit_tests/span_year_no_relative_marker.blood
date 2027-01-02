@@ -1,0 +1,11 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262
+
+test "tests/lib.rs - tc39_262::unit::span_year_no_relative_marker" { provide { jiff.Rust } {
+    assert jiff_tests.err(jiff_tests.span().hours(15).round(jiff.SpanRound.new().mode(.Expand).smallest(.Year)))? == "error with `smallest` rounding option: using unit 'year' in a span or configuration requires that a relative reference time be given, but none was provided"
+    assert jiff_tests.err(jiff_tests.span().hours(15).round(jiff.SpanRound.new().mode(.Expand).smallest(.Year).days_are_24_hours()))? == "using unit 'year' in span or configuration requires that a relative reference time be given (`jiff::SpanRelativeTo::days_are_24_hours()` was given but this only permits using days and weeks without a relative reference time)"
+    let sp = jiff_tests.ok(jiff_tests.span().hours(15).round(jiff.SpanRound.new().mode(.Expand).smallest(.Year).relative(jiff.SpanRelativeTo.from_date(jiff.civil.date(2000, 1, 1)))))?
+    assert sp.eq(jiff_tests.span().years(1).fieldwise())
+    let sp = jiff_tests.ok(jiff_tests.span().hours(15).round(jiff.SpanRound.new().mode(.Expand).smallest(.Year).relative(jiff.SpanRelativeTo.from_date(jiff.civil.date(2000, 1, 1)))))?.neg()
+    assert sp.eq(jiff_tests.span().years(1).neg().fieldwise())
+} }

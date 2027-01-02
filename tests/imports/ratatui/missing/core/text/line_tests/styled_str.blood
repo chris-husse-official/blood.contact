@@ -1,0 +1,13 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+test "ratatui_core::text::line::tests::styled_str" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().yellow()
+    let content = "Hello, world!"
+    let line = ratatui.prelude.Line.styled(content, style)
+    defer line.release()
+    let span = ratatui.prelude.Span.raw(content)
+    defer span.release()
+    assert line.spans.len() == 1 && line.spans[0].eq(span)
+    assert line.style_().eq(style)
+} }

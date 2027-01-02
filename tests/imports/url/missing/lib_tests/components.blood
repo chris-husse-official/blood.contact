@@ -1,0 +1,22 @@
+// missing: type.std.range.param
+namespace url_tests
+
+test "src/lib.rs - (line 26)" { provide { url.Rust } {
+    let issue_list_url = url.Url.parse("https://github.com/rust-lang/rust/issues?labels=E-easy&state=open")?
+    defer issue_list_url.release()
+
+    assert issue_list_url.scheme() == "https"
+    assert issue_list_url.username() == ""
+    assert issue_list_url.password() is .None
+    assert issue_list_url.host_str() is .Some("github.com")
+    assert issue_list_url.host() is .Some(host) && host.variant() is .Domain("github.com")
+    assert issue_list_url.port() is .None
+    assert issue_list_url.path() == "/rust-lang/rust/issues"
+    let assert .Some(segments) = issue_list_url.path_segments()
+    defer segments.release()
+    assert [segment.to_owned() for segment in segments] == ["rust-lang", "rust", "issues"]
+    assert issue_list_url.query() is .Some("labels=E-easy&state=open")
+    assert issue_list_url.index_range_from(url.Position.BeforePath) == "/rust-lang/rust/issues?labels=E-easy&state=open"
+    assert issue_list_url.fragment() is .None
+    assert !issue_list_url.cannot_be_a_base()
+} }

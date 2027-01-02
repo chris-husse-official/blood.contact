@@ -1,0 +1,21 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::title_alignment_overrides_block_title_alignment" { provide { ratatui.Rust } {
+    for (block_title_alignment, alignment, text) in [
+        (ratatui.layout.HorizontalAlignment.Right, ratatui.layout.HorizontalAlignment.Left, "test    "),
+        (.Left, .Center, "  test  "),
+        (.Center, .Right, "    test"),
+    ] {
+        let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 8, 1))
+        defer buffer.release()
+        ratatui.widgets.Block.new()
+            .title_alignment(block_title_alignment)
+            .title(ratatui.prelude.Line.from_str("test").alignment(alignment))
+            .render(buffer.area(), mut buffer)
+        let expected = drawn_lines([text])
+        defer expected.release()
+        assert buffer.eq(expected)
+    }
+} }

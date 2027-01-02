@@ -1,0 +1,15 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `width_cjk` of a `Line` with the text stands for the one of `str`, which is a type of Rust itself.
+test "ratatui-widgets/src/tabs.rs - tabs::Tabs<'_>::width_cjk (line 486)" { provide { ratatui.Rust } {
+    let tabs = ratatui.widgets.Tabs.new(["你", "好", "世界"])
+    defer tabs.release()
+    // "│" is 2 wide: this is correct for cjk
+    for (text, width) in [("你", 2u64), ("好", 2u64), ("世界", 4u64), ("│", 2u64)] {
+        let line = ratatui.prelude.Line.from_str(text)
+        defer line.release()
+        assert line.width_cjk() == width
+    }
+    assert tabs.width_cjk() == 18 // " 你 │ 好 │ 世界 "
+} }

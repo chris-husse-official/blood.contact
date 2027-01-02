@@ -1,0 +1,32 @@
+// missing: type.object.vec.unnamed
+namespace ratatui_tests.core.buffer
+
+// Differs: `Cell::new("x")` is `Cell::from('x')`; the tuple for a `Position` is converted with `From`.
+test "ratatui_core::buffer::buffer::tests::merge_diff_image_sequences" { provide { ratatui.Rust } {
+    let prev = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 20, 1))
+    defer prev.release()
+    let assert .Some(one) = ratatui.NonZeroU16.new(1)
+    // The first control sequence stores the cursor's state, including the foreground color, and the second one sets the
+    // foreground color to an imaginary "kitty protocol image id". Then come special (reserved) unicode placeholder symbols.
+    // The width of the symbol is greater than one and would cause the next cell to be skipped without a forced width.
+    let assert .Some(start) = prev.cell_mut(ratatui.layout.Position.from_u16_u16((0, 0)))
+    start.set_symbol("\x1b[s\x1b[38;2;0;0;0m\u{10eeee}\u{305}\u{305}\u{305}").release()
+    start.set_diff_option(ratatui.buffer.CellDiffOption.ForcedWidth(one)).release()
+    start.release()
+    // Add two follow up placeholder symbols that have a natural width of 1.
+    for x in 1..3u16 {
+        let assert .Some(cell) = prev.cell_mut(ratatui.layout.Position.from_u16_u16((x, 0)))
+        cell.set_char(std.text.Char('\u{10eeee}')).release()
+        cell.release()
+    }
+    // The last symbol also has a control sequence which restores the style, so the width is forced again to 1.
+    let assert .Some(end) = prev.cell_mut(ratatui.layout.Position.from_u16_u16((3, 0)))
+    end.set_symbol("\u{10eeee}\x1b[u").release()
+    end.set_diff_option(ratatui.buffer.CellDiffOption.ForcedWidth(one)).release()
+    end.release()
+    let buffer = ratatui.buffer.Buffer.filled(ratatui.layout.Rect.new(0, 0, 20, 1), ratatui.buffer.Cell.from(std.text.Char('x')))
+    defer buffer.release()
+    buffer.merge(prev)
+    let diff = buffer.diff(prev)
+    assert diff.len() == 0
+} }

@@ -1,0 +1,10 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::SpanTotal<'a>::relative (line 4994)" { provide { jiff.Rust } {
+    let total = jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from_date(jiff.civil.date(2024, 2, 1)))
+    assert jiff_tests.ok(jiff_tests.span().months(1).total(total))? == 29.0
+    // One can use `From` impls to make this more convenient:
+    assert jiff_tests.ok(jiff_tests.span().months(1).total(jiff.SpanTotal.from_unit_date((.Day, jiff.civil.date(2024, 1, 1)))))? == 31.0
+    assert jiff_tests.ok(jiff_tests.span().months(1).total(jiff.SpanTotal.from_unit_date((.Day, jiff.civil.date(2024, 11, 1)))))? == 30.0
+} }

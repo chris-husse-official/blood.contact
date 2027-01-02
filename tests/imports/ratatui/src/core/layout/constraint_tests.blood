@@ -1,0 +1,109 @@
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::constraint::tests::default" { provide { ratatui.Rust } {
+    assert ratatui.layout.Constraint.default() == .Percentage(100)
+} }
+
+test "ratatui_core::layout::constraint::tests::to_string" { provide { ratatui.Rust } {
+    assert ratatui.layout.Constraint.Percentage(50).to_string() == "Percentage(50)"
+    assert ratatui.layout.Constraint.Ratio(1, 2).to_string() == "Ratio(1, 2)"
+    assert ratatui.layout.Constraint.Length(10).to_string() == "Length(10)"
+    assert ratatui.layout.Constraint.Max(10).to_string() == "Max(10)"
+    assert ratatui.layout.Constraint.Min(10).to_string() == "Min(10)"
+} }
+
+// Differs: an array and a `Vec` are both a list.
+test "ratatui_core::layout::constraint::tests::from_lengths" { provide { ratatui.Rust } {
+    let expected: Vec<ratatui.layout.Constraint> = [.Length(1), .Length(2), .Length(3)]
+    assert ratatui.layout.Constraint.from_lengths([1, 2, 3]) == expected
+    assert ratatui.layout.Constraint.from_lengths([1, 2, 3]) == expected
+} }
+
+// Differs: an array and a `Vec` are both a list.
+test "ratatui_core::layout::constraint::tests::from_ratios" { provide { ratatui.Rust } {
+    let expected: Vec<ratatui.layout.Constraint> = [.Ratio(1, 4), .Ratio(1, 2), .Ratio(1, 4)]
+    assert ratatui.layout.Constraint.from_ratios([(1, 4), (1, 2), (1, 4)]) == expected
+    assert ratatui.layout.Constraint.from_ratios([(1, 4), (1, 2), (1, 4)]) == expected
+} }
+
+// Differs: an array and a `Vec` are both a list.
+test "ratatui_core::layout::constraint::tests::from_percentages" { provide { ratatui.Rust } {
+    let expected: Vec<ratatui.layout.Constraint> = [.Percentage(25), .Percentage(50), .Percentage(25)]
+    assert ratatui.layout.Constraint.from_percentages([25, 50, 25]) == expected
+    assert ratatui.layout.Constraint.from_percentages([25, 50, 25]) == expected
+} }
+
+// Differs: an array and a `Vec` are both a list.
+test "ratatui_core::layout::constraint::tests::from_maxes" { provide { ratatui.Rust } {
+    let expected: Vec<ratatui.layout.Constraint> = [.Max(1), .Max(2), .Max(3)]
+    assert ratatui.layout.Constraint.from_maxes([1, 2, 3]) == expected
+    assert ratatui.layout.Constraint.from_maxes([1, 2, 3]) == expected
+} }
+
+// Differs: an array and a `Vec` are both a list.
+test "ratatui_core::layout::constraint::tests::from_mins" { provide { ratatui.Rust } {
+    let expected: Vec<ratatui.layout.Constraint> = [.Min(1), .Min(2), .Min(3)]
+    assert ratatui.layout.Constraint.from_mins([1, 2, 3]) == expected
+    assert ratatui.layout.Constraint.from_mins([1, 2, 3]) == expected
+} }
+
+// Differs: an array and a `Vec` are both a list.
+test "ratatui_core::layout::constraint::tests::from_fills" { provide { ratatui.Rust } {
+    let expected: Vec<ratatui.layout.Constraint> = [.Fill(1), .Fill(2), .Fill(3)]
+    assert ratatui.layout.Constraint.from_fills([1, 2, 3]) == expected
+    assert ratatui.layout.Constraint.from_fills([1, 2, 3]) == expected
+} }
+
+test "ratatui_core::layout::constraint::tests::apply" { provide { ratatui.Rust } {
+    assert ratatui.layout.Constraint.Percentage(0).apply(100) == 0
+    assert ratatui.layout.Constraint.Percentage(50).apply(100) == 50
+    assert ratatui.layout.Constraint.Percentage(100).apply(100) == 100
+    assert ratatui.layout.Constraint.Percentage(200).apply(100) == 100
+    assert ratatui.layout.Constraint.Percentage(std.u16.MAX).apply(100) == 100
+
+    // 0/0 intentionally avoids a panic by returning 0.
+    assert ratatui.layout.Constraint.Ratio(0, 0).apply(100) == 0
+    // 1/0 intentionally avoids a panic by returning 100% of the length.
+    assert ratatui.layout.Constraint.Ratio(1, 0).apply(100) == 100
+    assert ratatui.layout.Constraint.Ratio(0, 1).apply(100) == 0
+    assert ratatui.layout.Constraint.Ratio(1, 2).apply(100) == 50
+    assert ratatui.layout.Constraint.Ratio(2, 2).apply(100) == 100
+    assert ratatui.layout.Constraint.Ratio(3, 2).apply(100) == 100
+    assert ratatui.layout.Constraint.Ratio(std.u32.MAX, 2).apply(100) == 100
+
+    assert ratatui.layout.Constraint.Length(0).apply(100) == 0
+    assert ratatui.layout.Constraint.Length(50).apply(100) == 50
+    assert ratatui.layout.Constraint.Length(100).apply(100) == 100
+    assert ratatui.layout.Constraint.Length(200).apply(100) == 100
+    assert ratatui.layout.Constraint.Length(std.u16.MAX).apply(100) == 100
+
+    assert ratatui.layout.Constraint.Max(0).apply(100) == 0
+    assert ratatui.layout.Constraint.Max(50).apply(100) == 50
+    assert ratatui.layout.Constraint.Max(100).apply(100) == 100
+    assert ratatui.layout.Constraint.Max(200).apply(100) == 100
+    assert ratatui.layout.Constraint.Max(std.u16.MAX).apply(100) == 100
+
+    assert ratatui.layout.Constraint.Min(0).apply(100) == 100
+    assert ratatui.layout.Constraint.Min(50).apply(100) == 100
+    assert ratatui.layout.Constraint.Min(100).apply(100) == 100
+    assert ratatui.layout.Constraint.Min(200).apply(100) == 200
+    assert ratatui.layout.Constraint.Min(std.u16.MAX).apply(100) == std.u16.MAX
+} }
+
+test "ratatui-core/src/layout/constraint.rs - layout::constraint::Constraint (line 49)" { provide { ratatui.Rust } {
+    // Create a layout with specified lengths for each element
+    let _ = ratatui.layout.Constraint.from_lengths([10, 20, 10])
+
+    // Create a centered layout using ratio or percentage constraints
+    let _ = ratatui.layout.Constraint.from_ratios([(1, 4), (1, 2), (1, 4)])
+    let _ = ratatui.layout.Constraint.from_percentages([25, 50, 25])
+
+    // Create a centered layout with a minimum size constraint for specific elements
+    let _ = ratatui.layout.Constraint.from_mins([0, 100, 0])
+
+    // Create a sidebar layout specifying maximum sizes for the columns
+    let _ = ratatui.layout.Constraint.from_maxes([30, 170])
+
+    // Create a layout with fill proportional sizes for each element
+    let _ = ratatui.layout.Constraint.from_fills([1, 2, 1])
+} }

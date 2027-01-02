@@ -1,5 +1,5 @@
 # The `main` of a program that runs the tests which `tests.awk` listed: a seeded one with the seeds 0 to 7.
-BEGIN { layers = "std.sys.Host, " app ".Trap, " crate ".Rust" }
+BEGIN { layers = "std.sys.Host, " app ".Trap"; n = split(crates, all, " "); for (i = 1; i <= n; i++) layers = layers ", " all[i] ".Rust" }
 $3 && !(", " layers ", " ~ ", " $3 ", ") { layers = layers ", " $3 }
 $1 == "seeded" { body = body "            if !" $2 "(seed) { failed += 1 }\n" }
 $1 == "once" { body = body "            if seed == 0 && !" $2 "() { failed += 1 }\n" }

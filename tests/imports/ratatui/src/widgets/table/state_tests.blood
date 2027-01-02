@@ -1,0 +1,285 @@
+namespace ratatui_tests.widgets.table
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::new (line 66)" { provide { ratatui.Rust } {
+    let _ = ratatui.widgets.TableState.new()
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::with_offset (line 85)" { provide { ratatui.Rust } {
+    let _ = ratatui.widgets.TableState.new().with_offset(1)
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::with_selected (line 102)" { provide { ratatui.Rust } {
+    let _ = ratatui.widgets.TableState.new().with_selected(.Some(1))
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::with_selected_column (line 122)" { provide { ratatui.Rust } {
+    let _ = ratatui.widgets.TableState.new().with_selected_column(.Some(1))
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::with_selected_cell (line 141)" { provide { ratatui.Rust } {
+    let _ = ratatui.widgets.TableState.new().with_selected_cell(.Some((1, 5)))
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::offset (line 165)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new()
+    assert state.offset() == 0
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::selected (line 195)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new()
+    assert state.selected() == .None
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::selected_column (line 211)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new()
+    assert state.selected_column() == .None
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::selected_cell (line 226)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new()
+    assert state.selected_cell() == .None
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::select (line 275)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.select(.Some(1))
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::select_column (line 292)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.select_column(.Some(1))
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::select_cell (line 307)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.select_cell(.Some((1, 5)))
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::select_next (line 330)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.select_next()
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::select_next_column (line 348)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.select_next_column()
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::select_previous (line 365)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.select_previous()
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::select_previous_column (line 383)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.select_previous_column()
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::select_first (line 402)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.select_first()
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::select_first_column (line 419)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.select_first_column()
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::select_last (line 435)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.select_last()
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::select_last_column (line 452)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.select_last()
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::scroll_down_by (line 469)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.scroll_down_by(4)
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::scroll_up_by (line 488)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.scroll_up_by(4)
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::scroll_right_by (line 507)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.scroll_right_by(4)
+} }
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::scroll_left_by (line 525)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.scroll_left_by(4)
+} }
+
+test "ratatui_widgets::table::state::tests::new" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new()
+    assert state.offset() == 0
+    assert state.selected() == .None
+    assert state.selected_column() == .None
+} }
+
+test "ratatui_widgets::table::state::tests::with_offset" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new().with_offset(1)
+    assert state.offset() == 1
+} }
+
+test "ratatui_widgets::table::state::tests::with_selected" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new().with_selected(.Some(1))
+    assert state.selected() == .Some(1)
+} }
+
+test "ratatui_widgets::table::state::tests::with_selected_column" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new().with_selected_column(.Some(1))
+    assert state.selected_column() == .Some(1)
+} }
+
+test "ratatui_widgets::table::state::tests::with_selected_cell_none" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new().with_selected_cell(.None)
+    assert state.selected() == .None
+    assert state.selected_column() == .None
+} }
+
+test "ratatui_widgets::table::state::tests::offset" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new()
+    assert state.offset() == 0
+} }
+
+test "ratatui_widgets::table::state::tests::selected" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new()
+    assert state.selected() == .None
+} }
+
+test "ratatui_widgets::table::state::tests::selected_column" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new()
+    assert state.selected_column() == .None
+} }
+
+test "ratatui_widgets::table::state::tests::selected_cell" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new()
+    assert state.selected_cell() == .None
+} }
+
+test "ratatui_widgets::table::state::tests::select" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new()
+    state.select(.Some(1))
+    assert state.selected() == .Some(1)
+} }
+
+test "ratatui_widgets::table::state::tests::select_none" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new().with_selected(.Some(1))
+    state.select(.None)
+    assert state.selected() == .None
+} }
+
+test "ratatui_widgets::table::state::tests::select_column" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new()
+    state.select_column(.Some(1))
+    assert state.selected_column() == .Some(1)
+} }
+
+test "ratatui_widgets::table::state::tests::select_column_none" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new().with_selected_column(.Some(1))
+    state.select_column(.None)
+    assert state.selected_column() == .None
+} }
+
+test "ratatui_widgets::table::state::tests::select_cell" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new()
+    state.select_cell(.Some((1, 5)))
+    assert state.selected_cell() == .Some((1, 5))
+} }
+
+test "ratatui_widgets::table::state::tests::select_cell_none" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new().with_selected_cell(.Some((1, 5)))
+    state.select_cell(.None)
+    assert state.selected() == .None
+    assert state.selected_column() == .None
+    assert state.selected_cell() == .None
+} }
+
+test "ratatui_widgets::table::state::tests::test_table_state_navigation" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.select_first()
+    assert state.selected() == .Some(0)
+
+    state.select_previous() // should not go below 0
+    assert state.selected() == .Some(0)
+
+    state.select_next()
+    assert state.selected() == .Some(1)
+
+    state.select_previous()
+    assert state.selected() == .Some(0)
+
+    state.select_last()
+    assert state.selected() == .Some(std.u64.MAX)
+
+    state.select_next() // should not go above usize::MAX
+    assert state.selected() == .Some(std.u64.MAX)
+
+    state.select_previous()
+    assert state.selected() == .Some(std.u64.MAX - 1)
+
+    state.select_next()
+    assert state.selected() == .Some(std.u64.MAX)
+
+    let state = ratatui.widgets.TableState.default()
+    state.select_next()
+    assert state.selected() == .Some(0)
+
+    let state = ratatui.widgets.TableState.default()
+    state.select_previous()
+    assert state.selected() == .Some(std.u64.MAX)
+
+    let state = ratatui.widgets.TableState.default()
+    state.select(.Some(2))
+    state.scroll_down_by(4)
+    assert state.selected() == .Some(6)
+
+    let state = ratatui.widgets.TableState.default()
+    state.scroll_up_by(3)
+    assert state.selected() == .Some(0)
+
+    state.select(.Some(6))
+    state.scroll_up_by(4)
+    assert state.selected() == .Some(2)
+
+    state.scroll_up_by(4)
+    assert state.selected() == .Some(0)
+
+    let state = ratatui.widgets.TableState.default()
+    state.select_first_column()
+    assert state.selected_column() == .Some(0)
+
+    state.select_previous_column()
+    assert state.selected_column() == .Some(0)
+
+    state.select_next_column()
+    assert state.selected_column() == .Some(1)
+
+    state.select_previous_column()
+    assert state.selected_column() == .Some(0)
+
+    state.select_last_column()
+    assert state.selected_column() == .Some(std.u64.MAX)
+
+    state.select_previous_column()
+    assert state.selected_column() == .Some(std.u64.MAX - 1)
+
+    let state = ratatui.widgets.TableState.default().with_selected_column(.Some(12))
+    state.scroll_right_by(4)
+    assert state.selected_column() == .Some(16)
+
+    state.scroll_left_by(20)
+    assert state.selected_column() == .Some(0)
+
+    state.scroll_right_by(100)
+    assert state.selected_column() == .Some(100)
+
+    state.scroll_left_by(20)
+    assert state.selected_column() == .Some(80)
+} }

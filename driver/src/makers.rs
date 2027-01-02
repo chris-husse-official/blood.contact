@@ -12,6 +12,9 @@
 //! value, and refuses the library if any function that it meets is one that has its address taken.
 
 use crate::erased;
+use crate::import::{self, Culprit};
+use crate::reader::is_of_std;
+use crate::reasons;
 use rustc_hir::def_id::DefId;
 use rustc_middle::mir::interpret::{AllocId, GlobalAlloc, Scalar};
 use rustc_middle::mir::mono::MonoItem;
@@ -23,65 +26,77 @@ use rustc_middle::mir::{
 use rustc_middle::ty::adjustment::PointerCoercion;
 use rustc_middle::ty::{self, EarlyBinder, Instance, Ty, TyCtxt, TypingEnv};
 use rustc_span::{Span, sym};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 /// Reports each function whose address is taken and that can make a value of Blood.
 pub fn check(tcx: TyCtxt<'_>) {
-    let mut found = Found { callers: HashMap::new(), kept: Vec::new() };
-    let (mut makers, mut saying) = (Vec::new(), HashSet::new());
+    let found = calls(tcx);
+    let making = found.making();
+    for wrapper in making.iter().filter(|of| is_wrapper(tcx, **of)) {
+        tcx.dcx().err(no_type_said(tcx, *wrapper));
+    }
+    let mut said = HashSet::new();
+    for kept in found.kept.iter().filter(|kept| making.contains(&kept.what)) {
+        // Each is there once for every size of a value, and a `dyn` has more than one function.
+        if said.insert((kept.item, kept.span)) {
+            let is_here = !kept.span.is_dummy() && kept.item.is_local();
+            let span = if is_here { kept.span } else { tcx.def_span(kept.item) };
+            tcx.dcx().span_err(span, found.why_not_kept(tcx, kept));
+        }
+    }
+}
+
+/// The same for an import, with the wrappers that lead to each.
+pub fn find(tcx: TyCtxt<'_>) -> Vec<Culprit> {
+    let found = calls(tcx);
+    let making = found.making();
+    let reason = reasons::KEEPS_A_MAKER;
+    let wrappers = making.iter().filter(|of| is_wrapper(tcx, **of)).map(|wrapper| Culprit {
+        wrappers: found.wrappers_to(tcx, *wrapper),
+        types: import::types_in(tcx, wrapper.args),
+        what: no_type_said(tcx, *wrapper),
+        reason,
+    });
+    let kept = found.kept.iter().filter(|kept| making.contains(&kept.what)).map(|kept| Culprit {
+        wrappers: found.wrappers_to(tcx, kept.by),
+        types: [kept.by.args, kept.what.args].iter().flat_map(|args| import::types_in(tcx, args)).collect(),
+        what: found.why_not_kept(tcx, kept),
+        reason,
+    });
+    wrappers.chain(kept).collect()
+}
+
+/// Looks at every function that can have to do with a value of Blood.
+pub fn calls(tcx: TyCtxt<'_>) -> Found<'_> {
+    let mut found =
+        Found { callers: HashMap::new(), kept: Vec::new(), makers: Vec::new(), saying: HashSet::new() };
     for item in tcx.collect_and_partition_mono_items(()).codegen_units.iter().flat_map(|unit| unit.items()) {
         let MonoItem::Fn(instance) = *item.0 else { continue };
         if !is_about_values(tcx, instance) {
             continue;
         }
         if makes(tcx, instance) {
-            makers.push(instance);
+            found.makers.push(instance);
         }
         let body = tcx.instance_mir(instance.def);
         if says_which(tcx, body) {
-            saying.insert(instance);
+            found.saying.insert(instance);
         }
         let direct = given_to_catch(tcx, body);
         In { tcx, instance, body, direct, found: &mut found }.visit_body(body);
     }
-    let mut making: HashSet<_> = makers.iter().copied().collect();
-    while let Some(instance) = makers.pop() {
-        for (caller, _) in found.callers.get(&instance).into_iter().flatten() {
-            if !saying.contains(caller) && making.insert(*caller) {
-                makers.push(*caller);
-            }
-        }
-    }
-    // The driver's own fault, and no crate's: it has not seen that the function may make one.
-    let of_blood = |of: &&Instance<'_>| {
-        let is_exported = tcx.codegen_fn_attrs(of.def_id()).contains_extern_indicator();
-        erased::is_added(tcx, of.def_id()) && is_exported
-    };
-    for wrapper in making.iter().filter(of_blood) {
-        let name = tcx.def_path_str(wrapper.def_id());
-        tcx.dcx().err(format!(
-            "`{name}` can make a value of a type parameter, and does not say of which type it is"
-        ));
-    }
-    let mut said = HashSet::new();
-    for Kept { by, what, item, span } in &found.kept {
-        let (item, span) = (*item, *span);
-        // Each is there once for every size of a value, and a `dyn` has more than one function.
-        if !making.contains(what) || !said.insert((item, span)) {
-            continue;
-        }
-        let name = tcx.def_path_str(item);
-        let needed = found.first_caller(tcx, *by).filter(|exposed| *exposed != name);
-        let needed = needed.map(|exposed| format!(", and `{exposed}` needs that")).unwrap_or_default();
-        let message = format!(
-            "`{name}` takes the address of code that makes values of a type parameter, for a `dyn` or a pointer to a \
-             function{needed}. Whoever has that can call it at another time or on another thread, when nobody says which type \
-             of Blood is wanted: all of them are one to Rust. Pass such code on by a type parameter of its own, `F: Fn(..)`, or \
-             make values of a type of Rust there"
-        );
-        let span = if span.is_dummy() || !item.is_local() { tcx.def_span(item) } else { span };
-        tcx.dcx().span_err(span, message);
-    }
+    found
+}
+
+/// Whether Blood can call it.
+fn is_wrapper(tcx: TyCtxt<'_>, of: Instance<'_>) -> bool {
+    erased::is_added(tcx, of.def_id()) && tcx.codegen_fn_attrs(of.def_id()).contains_extern_indicator()
+}
+
+/// The driver's own fault, and no crate's: it has not seen that the function may make one.
+fn no_type_said(tcx: TyCtxt<'_>, wrapper: Instance<'_>) -> String {
+    let name = tcx.def_path_str(wrapper.def_id());
+    format!("`{name}` can make a value of a type parameter, and does not say of which type it is")
 }
 
 /// Whether the function can have to do with a value of Blood: one of its types says so, or it is the driver's own.
@@ -123,10 +138,14 @@ fn makes(tcx: TyCtxt<'_>, instance: Instance<'_>) -> bool {
         && tcx.trait_impl_of_assoc(item).is_some_and(is_one)
 }
 
-struct Found<'tcx> {
+/// Who calls whom, among the functions that can have to do with a value of Blood.
+pub struct Found<'tcx> {
     /// Who calls a function, and in whose source that is.
     callers: HashMap<Instance<'tcx>, Vec<(Instance<'tcx>, DefId)>>,
     kept: Vec<Kept<'tcx>>,
+    /// The functions that make a value, and those that say of which type it is to be.
+    makers: Vec<Instance<'tcx>>,
+    saying: HashSet<Instance<'tcx>>,
 }
 
 /// The function `by` takes the address of `what`.
@@ -139,6 +158,48 @@ struct Kept<'tcx> {
 }
 
 impl<'tcx> Found<'tcx> {
+    /// All functions that can make a value without saying which.
+    fn making(&self) -> HashSet<Instance<'tcx>> {
+        let mut next = self.makers.clone();
+        let mut making: HashSet<_> = next.iter().copied().collect();
+        while let Some(instance) = next.pop() {
+            for (caller, _) in self.callers.get(&instance).into_iter().flatten() {
+                if !self.saying.contains(caller) && making.insert(*caller) {
+                    next.push(*caller);
+                }
+            }
+        }
+        making
+    }
+
+    /// The symbols of all wrappers from which `to` can be reached, also if only by its address.
+    pub fn wrappers_to(&self, tcx: TyCtxt<'tcx>, to: Instance<'tcx>) -> BTreeSet<String> {
+        let mut users: HashMap<Instance<'tcx>, Vec<Instance<'tcx>>> = HashMap::new();
+        self.kept.iter().for_each(|kept| users.entry(kept.what).or_default().push(kept.by));
+        let (mut seen, mut next, mut wrappers) = (HashSet::from([to]), vec![to], BTreeSet::new());
+        while let Some(instance) = next.pop() {
+            if is_wrapper(tcx, instance) {
+                wrappers.insert(tcx.symbol_name(instance).name.to_string());
+            }
+            let callers = self.callers.get(&instance).into_iter().flatten().map(|(by, _)| by);
+            let all = callers.chain(users.get(&instance).into_iter().flatten());
+            next.extend(all.filter(|by| seen.insert(**by)));
+        }
+        wrappers
+    }
+
+    fn why_not_kept(&self, tcx: TyCtxt<'tcx>, kept: &Kept<'tcx>) -> String {
+        let name = tcx.def_path_str(kept.item);
+        let needed = self.first_caller(tcx, kept.by).filter(|exposed| *exposed != name);
+        let needed = needed.map(|exposed| format!(", and `{exposed}` needs that")).unwrap_or_default();
+        format!(
+            "`{name}` takes the address of code that makes values of a type parameter, for a `dyn` or a pointer to a \
+             function{needed}. Whoever has that can call it at another time or on another thread, when nobody says which type \
+             of Blood is wanted: all of them are one to Rust. Pass such code on by a type parameter of its own, `F: Fn(..)`, or \
+             make values of a type of Rust there"
+        )
+    }
+
     /// The nearest function that Blood can call and that leads to `from`, by its name.
     fn first_caller(&self, tcx: TyCtxt<'tcx>, from: Instance<'tcx>) -> Option<String> {
         let (mut seen, mut next) = (HashSet::from([from]), VecDeque::from([from]));
@@ -303,10 +364,6 @@ impl<'tcx> In<'_, 'tcx> {
             _ => {}
         }
     }
-}
-
-fn is_of_std(tcx: TyCtxt<'_>, item: DefId) -> bool {
-    [sym::std, sym::alloc, sym::core].contains(&tcx.crate_name(item.krate))
 }
 
 /// The types in `source` that become a `dyn` in `target`, with that. All else in the two is the same.

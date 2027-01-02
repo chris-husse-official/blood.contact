@@ -1,0 +1,1739 @@
+# Each test of the crate, and how far it comes: `missing` (it does not compile, and needs this feature of features.toml),
+# `fails` or `passes`. `just import` writes this file, and fails if a test is gone or comes less far than before.
+civil::date::tests::add_constrained	passes
+civil::date::tests::add_large_duration	fails
+civil::date::tests::all_date_to_iso_week_date_roundtrip	passes
+civil::date::tests::date_invalid_day	passes
+civil::date::tests::nth_weekday_extreme	passes
+civil::date::tests::nth_weekday_of_month	passes
+civil::date::tests::prop_checked_add_then_sub	missing	lifetime.impl_for_some
+civil::date::tests::prop_checked_sub_then_add	missing	lifetime.impl_for_some
+civil::date::tests::prop_since_then_add	passes
+civil::date::tests::prop_until_then_sub	passes
+civil::date::tests::since_days	passes
+civil::date::tests::since_months	passes
+civil::date::tests::since_rounds_in_direction_of_other	passes
+civil::date::tests::since_until_not_commutative	passes
+civil::date::tests::since_weeks	passes
+civil::date::tests::since_years	passes
+civil::date::tests::t_from_unix	passes
+civil::date::tests::until_extremes	passes
+civil::date::tests::until_month_lengths	passes
+civil::date::tests::until_months_no_balance	passes
+civil::date::tests::until_weeks_round	missing	impl_arg.into.lifetime
+civil::datetime::tests::add_large_duration	fails
+civil::datetime::tests::difference_rounds_up_to_a_day_by_default	passes
+civil::datetime::tests::from_temporal_docs	passes
+civil::datetime::tests::round_balance_non_positive_years	passes
+civil::datetime::tests::round_day_non_positive_years	passes
+civil::datetime::tests::since	passes
+civil::datetime::tests::since_rounds_in_direction_of_other	passes
+civil::datetime::tests::until	passes
+civil::datetime::tests::until_month_lengths	passes
+civil::time::tests::invalid	passes
+civil::time::tests::max	missing	const.associated
+civil::time::tests::min	missing	const.associated
+civil::time::tests::prop_checked_add_equals_wrapping_add	passes
+civil::time::tests::prop_checked_add_then_sub	passes
+civil::time::tests::prop_checked_sub_equals_wrapping_sub	passes
+civil::time::tests::prop_since_then_add	passes
+civil::time::tests::prop_since_then_sub	passes
+civil::time::tests::prop_until_is_since_negated	passes
+civil::time::tests::prop_until_then_add	passes
+civil::time::tests::prop_until_then_sub	passes
+civil::time::tests::prop_wrapping_add_then_sub	passes
+civil::time::tests::rounding_cross_midnight	passes
+civil::time::tests::wrapping_add_signed_duration_max	passes
+civil::time::tests::wrapping_add_signed_duration_min	passes
+civil::time::tests::wrapping_add_span_max	passes
+civil::time::tests::wrapping_add_span_min	passes
+civil::time::tests::wrapping_add_then_sub_large_span	passes
+civil::time::tests::wrapping_add_unsigned_duration_max	missing	type.std.duration.long
+fmt::buffer::tests::spare_capacity_empty_buffer	missing	impl_arg.read_write
+fmt::buffer::tests::spare_capacity_non_empty_buffer	missing	impl_arg.read_write
+fmt::friendly::parser::tests::err_signed_duration_basic	passes
+fmt::friendly::parser::tests::err_signed_duration_fraction	passes
+fmt::friendly::parser::tests::err_signed_duration_hms	passes
+fmt::friendly::parser::tests::err_signed_duration_overflow_fraction	passes
+fmt::friendly::parser::tests::err_signed_duration_sign	passes
+fmt::friendly::parser::tests::err_span_basic	passes
+fmt::friendly::parser::tests::err_span_fraction	passes
+fmt::friendly::parser::tests::err_span_hms	passes
+fmt::friendly::parser::tests::err_span_overflow_fraction	passes
+fmt::friendly::parser::tests::err_span_overflow_units	passes
+fmt::friendly::parser::tests::err_span_sign	passes
+fmt::friendly::parser::tests::err_unsigned_duration_basic	passes
+fmt::friendly::parser::tests::err_unsigned_duration_fraction	passes
+fmt::friendly::parser::tests::err_unsigned_duration_hms	passes
+fmt::friendly::parser::tests::err_unsigned_duration_overflow_fraction	fails
+fmt::friendly::parser::tests::err_unsigned_duration_sign	passes
+fmt::friendly::parser::tests::parse_signed_duration_basic	passes
+fmt::friendly::parser::tests::parse_signed_duration_boundaries	passes
+fmt::friendly::parser::tests::parse_signed_duration_fractional	passes
+fmt::friendly::parser::tests::parse_signed_duration_negate	passes
+fmt::friendly::parser::tests::parse_span_basic	passes
+fmt::friendly::parser::tests::parse_span_boundaries	passes
+fmt::friendly::parser::tests::parse_span_boundaries_carry	passes
+fmt::friendly::parser::tests::parse_span_fractional	passes
+fmt::friendly::parser::tests::parse_unsigned_duration_basic	passes
+fmt::friendly::parser::tests::parse_unsigned_duration_boundaries	fails
+fmt::friendly::parser::tests::parse_unsigned_duration_fractional	passes
+fmt::friendly::parser::tests::parse_unsigned_duration_negate	fails
+fmt::friendly::printer::tests::comma_with_spacing_none	passes
+fmt::friendly::printer::tests::maximums	missing	type.std.duration.long
+fmt::friendly::printer::tests::print_signed_duration_designator_compact	passes
+fmt::friendly::printer::tests::print_signed_duration_designator_default	passes
+fmt::friendly::printer::tests::print_signed_duration_designator_direction_force	passes
+fmt::friendly::printer::tests::print_signed_duration_designator_fractional_hour	passes
+fmt::friendly::printer::tests::print_signed_duration_designator_fractional_microsecond	passes
+fmt::friendly::printer::tests::print_signed_duration_designator_fractional_millisecond	passes
+fmt::friendly::printer::tests::print_signed_duration_designator_fractional_minute	passes
+fmt::friendly::printer::tests::print_signed_duration_designator_fractional_second	passes
+fmt::friendly::printer::tests::print_signed_duration_designator_padding	passes
+fmt::friendly::printer::tests::print_signed_duration_designator_short	passes
+fmt::friendly::printer::tests::print_signed_duration_designator_spacing_comma	passes
+fmt::friendly::printer::tests::print_signed_duration_designator_spacing_more	passes
+fmt::friendly::printer::tests::print_signed_duration_designator_spacing_none	passes
+fmt::friendly::printer::tests::print_signed_duration_designator_verbose	passes
+fmt::friendly::printer::tests::print_signed_duration_hms	passes
+fmt::friendly::printer::tests::print_signed_duration_hms_fraction_auto	passes
+fmt::friendly::printer::tests::print_signed_duration_hms_fraction_fixed_precision	passes
+fmt::friendly::printer::tests::print_signed_duration_hms_sign	passes
+fmt::friendly::printer::tests::print_span_designator_compact	passes
+fmt::friendly::printer::tests::print_span_designator_default	passes
+fmt::friendly::printer::tests::print_span_designator_direction_force	passes
+fmt::friendly::printer::tests::print_span_designator_fractional_hour	passes
+fmt::friendly::printer::tests::print_span_designator_fractional_microsecond	passes
+fmt::friendly::printer::tests::print_span_designator_fractional_millisecond	passes
+fmt::friendly::printer::tests::print_span_designator_fractional_minute	passes
+fmt::friendly::printer::tests::print_span_designator_fractional_second	passes
+fmt::friendly::printer::tests::print_span_designator_padding	passes
+fmt::friendly::printer::tests::print_span_designator_short	passes
+fmt::friendly::printer::tests::print_span_designator_spacing_comma	passes
+fmt::friendly::printer::tests::print_span_designator_spacing_more	passes
+fmt::friendly::printer::tests::print_span_designator_spacing_none	passes
+fmt::friendly::printer::tests::print_span_designator_verbose	passes
+fmt::friendly::printer::tests::print_span_hms	passes
+fmt::friendly::printer::tests::print_span_hms_fmt	passes
+fmt::friendly::printer::tests::print_span_hms_fraction_auto	passes
+fmt::friendly::printer::tests::print_span_hms_fraction_fixed_precision	passes
+fmt::friendly::printer::tests::print_span_hms_sign	passes
+fmt::friendly::printer::tests::print_unsigned_duration_designator_compact	passes
+fmt::friendly::printer::tests::print_unsigned_duration_designator_default	passes
+fmt::friendly::printer::tests::print_unsigned_duration_designator_direction_force	passes
+fmt::friendly::printer::tests::print_unsigned_duration_designator_fractional_hour	passes
+fmt::friendly::printer::tests::print_unsigned_duration_designator_fractional_microsecond	passes
+fmt::friendly::printer::tests::print_unsigned_duration_designator_fractional_millisecond	passes
+fmt::friendly::printer::tests::print_unsigned_duration_designator_fractional_minute	passes
+fmt::friendly::printer::tests::print_unsigned_duration_designator_fractional_second	passes
+fmt::friendly::printer::tests::print_unsigned_duration_designator_padding	passes
+fmt::friendly::printer::tests::print_unsigned_duration_designator_short	passes
+fmt::friendly::printer::tests::print_unsigned_duration_designator_spacing_comma	passes
+fmt::friendly::printer::tests::print_unsigned_duration_designator_spacing_more	passes
+fmt::friendly::printer::tests::print_unsigned_duration_designator_spacing_none	passes
+fmt::friendly::printer::tests::print_unsigned_duration_designator_verbose	passes
+fmt::friendly::printer::tests::print_unsigned_duration_hms	passes
+fmt::friendly::printer::tests::print_unsigned_duration_hms_fraction_auto	passes
+fmt::friendly::printer::tests::print_unsigned_duration_hms_fraction_fixed_precision	passes
+fmt::friendly::printer::tests::print_unsigned_duration_hms_sign	passes
+fmt::rfc2822::tests::err_parse_comment	passes
+fmt::rfc2822::tests::err_parse_incomplete	passes
+fmt::rfc2822::tests::err_parse_invalid	passes
+fmt::rfc2822::tests::err_print_timestamp	missing	impl_arg.read_write
+fmt::rfc2822::tests::err_print_zoned_datetime	missing	impl_arg.read_write
+fmt::rfc2822::tests::ok_maximum_offset_roundtrip	passes
+fmt::rfc2822::tests::ok_minimum_offset_roundtrip	passes
+fmt::rfc2822::tests::ok_parse_basic	missing	trait.debug
+fmt::rfc2822::tests::ok_parse_comment	missing	trait.debug
+fmt::rfc2822::tests::ok_parse_obsolete_zone	missing	trait.debug
+fmt::rfc2822::tests::ok_parse_whitespace	missing	trait.debug
+fmt::rfc2822::tests::ok_print_rfc9110_timestamp	missing	impl_arg.read_write
+fmt::rfc2822::tests::ok_print_timestamp	missing	impl_arg.read_write
+fmt::rfc2822::tests::ok_print_zoned_datetime	missing	impl_arg.read_write
+fmt::strtime::printer::tests::err_format_subsec_nanosecond	passes
+fmt::strtime::printer::tests::err_format_timestamp	passes
+fmt::strtime::printer::tests::err_invalid_utf8	passes
+fmt::strtime::printer::tests::lenient	missing	generics.rust_type
+fmt::strtime::printer::tests::ok_format_american_date	passes
+fmt::strtime::printer::tests::ok_format_ampm	passes
+fmt::strtime::printer::tests::ok_format_clock	passes
+fmt::strtime::printer::tests::ok_format_compound_uppercase	passes
+fmt::strtime::printer::tests::ok_format_day	passes
+fmt::strtime::printer::tests::ok_format_default_locale	passes
+fmt::strtime::printer::tests::ok_format_hour	passes
+fmt::strtime::printer::tests::ok_format_iana	passes
+fmt::strtime::printer::tests::ok_format_iso_date	passes
+fmt::strtime::printer::tests::ok_format_iso_week_year	passes
+fmt::strtime::printer::tests::ok_format_minute	passes
+fmt::strtime::printer::tests::ok_format_month	passes
+fmt::strtime::printer::tests::ok_format_month_name	passes
+fmt::strtime::printer::tests::ok_format_offset_from_zoned	passes
+fmt::strtime::printer::tests::ok_format_offset_plain	passes
+fmt::strtime::printer::tests::ok_format_posix_locale	missing	generics.rust_type
+fmt::strtime::printer::tests::ok_format_quarter	passes
+fmt::strtime::printer::tests::ok_format_second	passes
+fmt::strtime::printer::tests::ok_format_subsec_nanosecond	passes
+fmt::strtime::printer::tests::ok_format_timestamp	passes
+fmt::strtime::printer::tests::ok_format_tzabbrev	passes
+fmt::strtime::printer::tests::ok_format_tzabbrev_timestamp	passes
+fmt::strtime::printer::tests::ok_format_week_num	passes
+fmt::strtime::printer::tests::ok_format_weekday_name	passes
+fmt::strtime::printer::tests::ok_format_year	passes
+fmt::strtime::printer::tests::ok_format_year_2digit	passes
+fmt::strtime::printer::tests::ok_format_year_negative_padded	passes
+fmt::strtime::printer::tests::regression_timestamp_2s	passes
+fmt::strtime::tests::iana_time_zone_from_zoned	passes
+fmt::strtime::tests::ok_non_ascii	missing	trait.debug
+fmt::strtime::tests::parse_non_delimited	passes
+fmt::strtime::tests::parse_zoned_datetime_out_of_range	passes
+fmt::temporal::tests::err_temporal_datetime_offset	passes
+fmt::temporal::tests::err_temporal_datetime_unparsed_input	passes
+fmt::temporal::tests::fractional_duration_roundtrip	missing	impl_arg.into.lifetime
+fmt::temporal::tests::maximum_offset_roundtrip	passes
+fmt::temporal::tests::minimum_offset_roundtrip	passes
+fmt::temporal::tests::year_zero	passes
+signed_duration::tests::abs_fail_min	passes
+signed_duration::tests::add	passes
+signed_duration::tests::add_overflow	passes
+signed_duration::tests::from_hours_fail_negative	passes
+signed_duration::tests::from_hours_fail_positive	passes
+signed_duration::tests::from_hours_limits	passes
+signed_duration::tests::from_minutes_fail_negative	passes
+signed_duration::tests::from_minutes_fail_positive	passes
+signed_duration::tests::from_minutes_limits	passes
+signed_duration::tests::from_str	passes
+signed_duration::tests::new	passes
+signed_duration::tests::new_fail_negative	passes
+signed_duration::tests::new_fail_positive	passes
+signed_duration::tests::panic_try_from_secs_f32	passes
+signed_duration::tests::panic_try_from_secs_f64	passes
+signed_duration::tests::sub_limits	missing	type.int.i128
+signed_duration::tests::sub_min_seconds	passes
+signed_duration::tests::system_until_limits	missing	type.std.duration.long
+signed_duration::tests::using_sum	missing	impl_arg.iterator.lazy
+signed_duration::tests::using_sum_when_max_exceeds	missing	impl_arg.iterator.lazy
+span::tests::display	missing	trait.display.options
+span::tests::from_str	passes
+span::tests::humantime_compatibility_parse	passes
+span::tests::humantime_compatibility_print	passes
+span::tests::overflow_i64_signed_duration	missing	impl_arg.into.lifetime
+span::tests::overflow_i64_unsigned_duration	missing	type.std.duration.long
+span::tests::since_balances_exact_calendar_rounding_endpoint	passes
+span::tests::since_rounds_at_civil_limits	passes
+span::tests::span_total_minutes_to_days_dst	missing	impl_arg.into.lifetime
+span::tests::test_checked_add	missing	impl_arg.into.lifetime
+span::tests::test_compare	missing	impl_arg.into.lifetime
+span::tests::test_mul_zero_min	missing	trait.for_std_type
+span::tests::test_relative_span_changes_sign	missing	impl_arg.into.lifetime
+span::tests::test_round_and_total_skipped_day	missing	impl_arg.into.lifetime
+span::tests::test_round_day_time	missing	impl_arg.into.lifetime
+span::tests::test_round_relative_calendar_half_even	missing	impl_arg.into.lifetime
+span::tests::test_round_relative_day_time	missing	impl_arg.into.lifetime
+span::tests::test_round_relative_weeks_day_increment	missing	impl_arg.into.lifetime
+span::tests::test_round_relative_zoned_calendar	missing	impl_arg.into.lifetime
+span::tests::test_round_relative_zoned_time	missing	impl_arg.into.lifetime
+span::tests::test_round_relative_zoned_time_negative_day_carry	missing	impl_arg.into.lifetime
+span::tests::test_round_relative_zoned_time_negative_day_carry_units	missing	impl_arg.into.lifetime
+span::tests::test_round_zero	missing	impl_arg.into.lifetime
+span::tests::test_total	missing	impl_arg.into.lifetime
+span::tests::test_total_zero	missing	impl_arg.into.lifetime
+src/../COMPARE.md - _documentation::comparison (line 1170)	passes
+src/../COMPARE.md - _documentation::comparison (line 1193)	passes
+src/../COMPARE.md - _documentation::comparison (line 136)	missing	serde.object
+src/../COMPARE.md - _documentation::comparison (line 252)	missing	impl_arg.into.lifetime
+src/../COMPARE.md - _documentation::comparison (line 325)	missing	serde.object
+src/../COMPARE.md - _documentation::comparison (line 355)	passes
+src/../COMPARE.md - _documentation::comparison (line 410)	missing	impl_arg.into.lifetime
+src/../COMPARE.md - _documentation::comparison (line 443)	missing	impl_arg.into.lifetime
+src/../COMPARE.md - _documentation::comparison (line 475)	missing	impl_arg.into.lifetime
+src/../COMPARE.md - _documentation::comparison (line 495)	passes
+src/../COMPARE.md - _documentation::comparison (line 589)	missing	impl_arg.into.lifetime
+src/../COMPARE.md - _documentation::comparison (line 60)	passes
+src/../COMPARE.md - _documentation::comparison (line 611)	missing	impl_arg.into.lifetime
+src/../COMPARE.md - _documentation::comparison (line 629)	missing	impl_arg.into.lifetime
+src/../COMPARE.md - _documentation::comparison (line 792)	passes
+src/../COMPARE.md - _documentation::comparison (line 859)	passes
+src/../COMPARE.md - _documentation::comparison (line 895)	passes
+src/../COMPARE.md - _documentation::comparison (line 914)	passes
+src/../COMPARE.md - _documentation::comparison (line 937)	missing	impl_arg.into.lifetime
+src/../COMPARE.md - _documentation::comparison (line 961)	passes
+src/../COMPARE.md - _documentation::comparison (line 982)	missing	impl_arg.into.lifetime
+src/../DESIGN.md - _documentation::design (line 288)	passes
+src/../DESIGN.md - _documentation::design (line 502)	missing	impl_arg.into.lifetime
+src/../DESIGN.md - _documentation::design (line 514)	missing	impl_arg.into.lifetime
+src/../DESIGN.md - _documentation::design (line 530)	missing	impl_arg.into.lifetime
+src/../DESIGN.md - _documentation::design (line 554)	missing	impl_arg.into.lifetime
+src/../DESIGN.md - _documentation::design (line 569)	missing	impl_arg.into.lifetime
+src/civil/date.rs - civil::date::Date (line 108)	passes
+src/civil/date.rs - civil::date::Date (line 120)	passes
+src/civil/date.rs - civil::date::Date (line 135)	passes
+src/civil/date.rs - civil::date::Date (line 37)	passes
+src/civil/date.rs - civil::date::Date (line 49)	passes
+src/civil/date.rs - civil::date::Date (line 73)	passes
+src/civil/date.rs - civil::date::Date (line 96)	passes
+src/civil/date.rs - civil::date::Date::ZERO (line 202)	missing	const.associated
+src/civil/date.rs - civil::date::Date::at (line 1201)	passes
+src/civil/date.rs - civil::date::Date::at (line 1212)	passes
+src/civil/date.rs - civil::date::Date::checked_add (line 1265)	passes
+src/civil/date.rs - civil::date::Date::checked_add (line 1288)	passes
+src/civil/date.rs - civil::date::Date::checked_add (line 1297)	passes
+src/civil/date.rs - civil::date::Date::checked_add (line 1310)	passes
+src/civil/date.rs - civil::date::Date::checked_add (line 1324)	passes
+src/civil/date.rs - civil::date::Date::checked_sub (line 1408)	passes
+src/civil/date.rs - civil::date::Date::constant (line 303)	passes
+src/civil/date.rs - civil::date::Date::day (line 499)	passes
+src/civil/date.rs - civil::date::Date::day_of_year (line 538)	passes
+src/civil/date.rs - civil::date::Date::day_of_year_no_leap (line 567)	passes
+src/civil/date.rs - civil::date::Date::days_in_month (line 625)	passes
+src/civil/date.rs - civil::date::Date::days_in_year (line 679)	passes
+src/civil/date.rs - civil::date::Date::duration_since (line 1782)	passes
+src/civil/date.rs - civil::date::Date::duration_until (line 1705)	passes
+src/civil/date.rs - civil::date::Date::duration_until (line 1727)	missing	lifetime.impl_for_some
+src/civil/date.rs - civil::date::Date::duration_until (line 1755)	missing	trait.for_std_type
+src/civil/date.rs - civil::date::Date::era_year (line 441)	passes
+src/civil/date.rs - civil::date::Date::first_of_month (line 591)	passes
+src/civil/date.rs - civil::date::Date::first_of_year (line 646)	passes
+src/civil/date.rs - civil::date::Date::from_iso_week_date (line 340)	passes
+src/civil/date.rs - civil::date::Date::in_leap_year (line 698)	passes
+src/civil/date.rs - civil::date::Date::in_tz (line 1067)	passes
+src/civil/date.rs - civil::date::Date::in_tz (line 1088)	passes
+src/civil/date.rs - civil::date::Date::in_tz (line 1105)	passes
+src/civil/date.rs - civil::date::Date::iso_week_date (line 1005)	passes
+src/civil/date.rs - civil::date::Date::last_of_month (line 606)	passes
+src/civil/date.rs - civil::date::Date::last_of_year (line 661)	passes
+src/civil/date.rs - civil::date::Date::month (line 482)	passes
+src/civil/date.rs - civil::date::Date::new (line 232)	passes
+src/civil/date.rs - civil::date::Date::new (line 243)	passes
+src/civil/date.rs - civil::date::Date::nth_weekday (line 855)	passes
+src/civil/date.rs - civil::date::Date::nth_weekday (line 881)	passes
+src/civil/date.rs - civil::date::Date::nth_weekday (line 906)	passes
+src/civil/date.rs - civil::date::Date::nth_weekday (line 924)	passes
+src/civil/date.rs - civil::date::Date::nth_weekday (line 942)	passes
+src/civil/date.rs - civil::date::Date::nth_weekday (line 960)	passes
+src/civil/date.rs - civil::date::Date::nth_weekday_of_month (line 778)	passes
+src/civil/date.rs - civil::date::Date::nth_weekday_of_month (line 791)	passes
+src/civil/date.rs - civil::date::Date::nth_weekday_of_month (line 809)	passes
+src/civil/date.rs - civil::date::Date::saturating_add (line 1439)	missing	type.std.duration.long
+src/civil/date.rs - civil::date::Date::saturating_sub (line 1462)	missing	type.std.duration.long
+src/civil/date.rs - civil::date::Date::series (line 1810)	passes
+src/civil/date.rs - civil::date::Date::series (line 1840)	passes
+src/civil/date.rs - civil::date::Date::series (line 1857)	passes
+src/civil/date.rs - civil::date::Date::series (line 1878)	passes
+src/civil/date.rs - civil::date::Date::since (line 1648)	passes
+src/civil/date.rs - civil::date::Date::strftime (line 1959)	passes
+src/civil/date.rs - civil::date::Date::strftime (line 1972)	passes
+src/civil/date.rs - civil::date::Date::strftime (line 1983)	passes
+src/civil/date.rs - civil::date::Date::strptime (line 1919)	passes
+src/civil/date.rs - civil::date::Date::to_datetime (line 1171)	passes
+src/civil/date.rs - civil::date::Date::to_zoned_datetime (line 1145)	passes
+src/civil/date.rs - civil::date::Date::tomorrow (line 717)	passes
+src/civil/date.rs - civil::date::Date::until (line 1520)	passes
+src/civil/date.rs - civil::date::Date::until (line 1541)	passes
+src/civil/date.rs - civil::date::Date::until (line 1566)	passes
+src/civil/date.rs - civil::date::Date::until (line 1594)	passes
+src/civil/date.rs - civil::date::Date::weekday (line 514)	passes
+src/civil/date.rs - civil::date::Date::with (line 385)	passes
+src/civil/date.rs - civil::date::Date::year (line 409)	passes
+src/civil/date.rs - civil::date::Date::yesterday (line 741)	passes
+src/civil/date.rs - civil::date::DateArithmetic (line 2382)	passes
+src/civil/date.rs - civil::date::DateDifference (line 2497)	passes
+src/civil/date.rs - civil::date::DateDifference::increment (line 2686)	passes
+src/civil/date.rs - civil::date::DateDifference::largest (line 2608)	passes
+src/civil/date.rs - civil::date::DateDifference::mode (line 2637)	passes
+src/civil/date.rs - civil::date::DateDifference::smallest (line 2563)	passes
+src/civil/date.rs - civil::date::DateWith (line 2906)	passes
+src/civil/date.rs - civil::date::DateWith::build (line 2946)	passes
+src/civil/date.rs - civil::date::DateWith::build (line 2967)	passes
+src/civil/date.rs - civil::date::DateWith::day (line 3197)	passes
+src/civil/date.rs - civil::date::DateWith::day (line 3214)	passes
+src/civil/date.rs - civil::date::DateWith::day_of_year (line 3252)	passes
+src/civil/date.rs - civil::date::DateWith::day_of_year (line 3263)	passes
+src/civil/date.rs - civil::date::DateWith::day_of_year (line 3275)	passes
+src/civil/date.rs - civil::date::DateWith::day_of_year_no_leap (line 3312)	passes
+src/civil/date.rs - civil::date::DateWith::day_of_year_no_leap (line 3331)	passes
+src/civil/date.rs - civil::date::DateWith::day_of_year_no_leap (line 3357)	passes
+src/civil/date.rs - civil::date::DateWith::era_year (line 3067)	passes
+src/civil/date.rs - civil::date::DateWith::era_year (line 3085)	passes
+src/civil/date.rs - civil::date::DateWith::era_year (line 3112)	passes
+src/civil/date.rs - civil::date::DateWith::era_year (line 3125)	passes
+src/civil/date.rs - civil::date::DateWith::month (line 3155)	passes
+src/civil/date.rs - civil::date::DateWith::month (line 3170)	passes
+src/civil/date.rs - civil::date::DateWith::year (line 3026)	passes
+src/civil/date.rs - civil::date::DateWith::year (line 3041)	passes
+src/civil/datetime.rs - civil::datetime::DateTime (line 120)	passes
+src/civil/datetime.rs - civil::datetime::DateTime (line 132)	passes
+src/civil/datetime.rs - civil::datetime::DateTime (line 147)	passes
+src/civil/datetime.rs - civil::datetime::DateTime (line 162)	passes
+src/civil/datetime.rs - civil::datetime::DateTime (line 197)	passes
+src/civil/datetime.rs - civil::datetime::DateTime (line 2567)	missing	trait.debug
+src/civil/datetime.rs - civil::datetime::DateTime (line 2599)	passes
+src/civil/datetime.rs - civil::datetime::DateTime (line 2615)	missing	trait.display.options
+src/civil/datetime.rs - civil::datetime::DateTime (line 43)	passes
+src/civil/datetime.rs - civil::datetime::DateTime (line 55)	passes
+src/civil/datetime.rs - civil::datetime::DateTime (line 81)	passes
+src/civil/datetime.rs - civil::datetime::DateTime (line 96)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::ZERO (line 252)	missing	const.associated
+src/civil/datetime.rs - civil::datetime::DateTime::checked_add (line 1618)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::checked_add (line 1637)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::checked_add (line 1647)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::checked_add (line 1661)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::checked_add (line 1674)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::checked_sub (line 1771)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::constant (line 351)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::constant (line 368)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::date (line 1242)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::day (line 541)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::day_of_year (line 736)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::day_of_year_no_leap (line 765)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::days_in_month (line 866)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::days_in_year (line 924)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::duration_since (line 2177)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::duration_until (line 2092)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::duration_until (line 2122)	missing	lifetime.impl_for_some
+src/civil/datetime.rs - civil::datetime::DateTime::duration_until (line 2150)	missing	trait.for_std_type
+src/civil/datetime.rs - civil::datetime::DateTime::end_of_day (line 810)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::era_year (line 492)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::first_of_month (line 830)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::first_of_year (line 889)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::from_parts (line 407)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::hour (line 558)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::in_leap_year (line 943)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::in_tz (line 1364)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::in_tz (line 1388)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::in_tz (line 1413)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::in_tz (line 1429)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::iso_week_date (line 1284)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::last_of_month (line 847)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::last_of_year (line 906)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::microsecond (line 626)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::millisecond (line 609)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::minute (line 575)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::month (line 524)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::nanosecond (line 643)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::new (line 285)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::new (line 302)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::nth_weekday (line 1105)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::nth_weekday (line 1131)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::nth_weekday (line 1156)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::nth_weekday (line 1175)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::nth_weekday (line 1193)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::nth_weekday (line 1211)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::nth_weekday_of_month (line 1026)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::nth_weekday_of_month (line 1039)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::nth_weekday_of_month (line 1057)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::round (line 2240)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::round (line 2257)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::round (line 2276)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::round (line 2300)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::round (line 2316)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::saturating_add (line 1805)	missing	type.std.duration.long
+src/civil/datetime.rs - civil::datetime::DateTime::saturating_sub (line 1831)	missing	type.std.duration.long
+src/civil/datetime.rs - civil::datetime::DateTime::second (line 592)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::series (line 2356)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::since (line 2032)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::start_of_day (line 792)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::strftime (line 2471)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::strftime (line 2484)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::strftime (line 2495)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::strptime (line 2432)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::subsec_nanosecond (line 667)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::subsec_nanosecond (line 683)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::time (line 1257)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::to_zoned_datetime (line 1491)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::to_zoned_datetime (line 1510)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::tomorrow (line 964)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::until (line 1901)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::until (line 1926)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::until (line 1950)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::until (line 1977)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::weekday (line 712)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::with (line 436)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::year (line 460)	passes
+src/civil/datetime.rs - civil::datetime::DateTime::yesterday (line 990)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeArithmetic (line 2973)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeDifference (line 3098)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeDifference::increment (line 3288)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeDifference::largest (line 3197)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeDifference::mode (line 3227)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeDifference::smallest (line 3152)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeRound (line 3461)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeRound (line 3480)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeRound::increment (line 3610)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeRound::mode (line 3561)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeRound::smallest (line 3530)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith (line 3713)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::build (line 3755)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::build (line 3779)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::date (line 3803)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::day (line 4033)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::day (line 4050)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::day_of_year (line 4088)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::day_of_year (line 4102)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::day_of_year (line 4117)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::day_of_year_no_leap (line 4154)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::day_of_year_no_leap (line 4175)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::day_of_year_no_leap (line 4201)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::era_year (line 3902)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::era_year (line 3920)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::era_year (line 3947)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::era_year (line 3960)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::hour (line 4228)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::microsecond (line 4360)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::millisecond (line 4321)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::minute (line 4256)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::month (line 3990)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::month (line 4006)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::nanosecond (line 4399)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::second (line 4284)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::subsec_nanosecond (line 4441)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::time (line 3828)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::year (line 3859)	passes
+src/civil/datetime.rs - civil::datetime::DateTimeWith::year (line 3875)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate (line 110)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate (line 132)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate (line 43)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate (line 55)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate (line 72)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate (line 92)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::ZERO (line 182)	missing	const.associated
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::date (line 638)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::days_in_year (line 512)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::first_of_week (line 348)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::first_of_year (line 429)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::from_date (line 246)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::in_long_year (line 555)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::last_of_week (line 386)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::last_of_year (line 467)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::new (line 204)	missing	const.associated
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::tomorrow (line 576)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::week (line 290)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::weekday (line 316)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::weeks_in_year (line 534)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::year (line 270)	passes
+src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::yesterday (line 606)	passes
+src/civil/mod.rs - civil (line 14)	passes
+src/civil/mod.rs - civil (line 53)	passes
+src/civil/mod.rs - civil::date (line 253)	passes
+src/civil/mod.rs - civil::datetime (line 194)	passes
+src/civil/mod.rs - civil::time (line 290)	passes
+src/civil/time.rs - civil::time::Time (line 123)	passes
+src/civil/time.rs - civil::time::Time (line 143)	passes
+src/civil/time.rs - civil::time::Time (line 158)	passes
+src/civil/time.rs - civil::time::Time (line 173)	passes
+src/civil/time.rs - civil::time::Time (line 1788)	missing	trait.debug
+src/civil/time.rs - civil::time::Time (line 1818)	passes
+src/civil/time.rs - civil::time::Time (line 1834)	missing	trait.display.options
+src/civil/time.rs - civil::time::Time (line 205)	passes
+src/civil/time.rs - civil::time::Time (line 45)	passes
+src/civil/time.rs - civil::time::Time (line 57)	passes
+src/civil/time.rs - civil::time::Time (line 80)	passes
+src/civil/time.rs - civil::time::Time (line 95)	passes
+src/civil/time.rs - civil::time::Time::checked_add (line 831)	passes
+src/civil/time.rs - civil::time::Time::checked_add (line 844)	passes
+src/civil/time.rs - civil::time::Time::checked_add (line 857)	passes
+src/civil/time.rs - civil::time::Time::checked_add (line 868)	passes
+src/civil/time.rs - civil::time::Time::checked_add (line 888)	passes
+src/civil/time.rs - civil::time::Time::checked_add (line 902)	passes
+src/civil/time.rs - civil::time::Time::checked_sub (line 963)	passes
+src/civil/time.rs - civil::time::Time::constant (line 312)	passes
+src/civil/time.rs - civil::time::Time::duration_since (line 1374)	passes
+src/civil/time.rs - civil::time::Time::duration_until (line 1296)	passes
+src/civil/time.rs - civil::time::Time::duration_until (line 1316)	passes
+src/civil/time.rs - civil::time::Time::duration_until (line 1347)	missing	trait.for_std_type
+src/civil/time.rs - civil::time::Time::hour (line 398)	passes
+src/civil/time.rs - civil::time::Time::microsecond (line 466)	passes
+src/civil/time.rs - civil::time::Time::midnight (line 345)	passes
+src/civil/time.rs - civil::time::Time::millisecond (line 449)	passes
+src/civil/time.rs - civil::time::Time::minute (line 415)	passes
+src/civil/time.rs - civil::time::Time::nanosecond (line 483)	passes
+src/civil/time.rs - civil::time::Time::new (line 262)	passes
+src/civil/time.rs - civil::time::Time::new (line 276)	passes
+src/civil/time.rs - civil::time::Time::on (line 585)	passes
+src/civil/time.rs - civil::time::Time::on (line 596)	passes
+src/civil/time.rs - civil::time::Time::round (line 1430)	passes
+src/civil/time.rs - civil::time::Time::round (line 1453)	passes
+src/civil/time.rs - civil::time::Time::round (line 1476)	passes
+src/civil/time.rs - civil::time::Time::round (line 1494)	passes
+src/civil/time.rs - civil::time::Time::saturating_add (line 1021)	passes
+src/civil/time.rs - civil::time::Time::saturating_add (line 998)	missing	type.std.duration.long
+src/civil/time.rs - civil::time::Time::saturating_sub (line 1041)	missing	type.std.duration.long
+src/civil/time.rs - civil::time::Time::second (line 432)	passes
+src/civil/time.rs - civil::time::Time::series (line 1519)	passes
+src/civil/time.rs - civil::time::Time::series (line 1541)	passes
+src/civil/time.rs - civil::time::Time::since (line 1245)	passes
+src/civil/time.rs - civil::time::Time::strftime (line 1622)	passes
+src/civil/time.rs - civil::time::Time::strftime (line 1633)	passes
+src/civil/time.rs - civil::time::Time::strftime (line 1648)	passes
+src/civil/time.rs - civil::time::Time::strftime (line 1659)	passes
+src/civil/time.rs - civil::time::Time::strptime (line 1581)	passes
+src/civil/time.rs - civil::time::Time::subsec_nanosecond (line 507)	passes
+src/civil/time.rs - civil::time::Time::subsec_nanosecond (line 521)	passes
+src/civil/time.rs - civil::time::Time::to_datetime (line 553)	passes
+src/civil/time.rs - civil::time::Time::until (line 1183)	passes
+src/civil/time.rs - civil::time::Time::until (line 1201)	passes
+src/civil/time.rs - civil::time::Time::with (line 378)	passes
+src/civil/time.rs - civil::time::Time::wrapping_add (line 629)	passes
+src/civil/time.rs - civil::time::Time::wrapping_add (line 641)	passes
+src/civil/time.rs - civil::time::Time::wrapping_add (line 653)	passes
+src/civil/time.rs - civil::time::Time::wrapping_add (line 665)	passes
+src/civil/time.rs - civil::time::Time::wrapping_add (line 674)	passes
+src/civil/time.rs - civil::time::Time::wrapping_add (line 696)	passes
+src/civil/time.rs - civil::time::Time::wrapping_sub (line 755)	missing	type.std.duration.long
+src/civil/time.rs - civil::time::TimeArithmetic (line 2176)	passes
+src/civil/time.rs - civil::time::TimeDifference (line 2320)	passes
+src/civil/time.rs - civil::time::TimeDifference::increment (line 2504)	passes
+src/civil/time.rs - civil::time::TimeDifference::largest (line 2419)	passes
+src/civil/time.rs - civil::time::TimeDifference::mode (line 2446)	passes
+src/civil/time.rs - civil::time::TimeDifference::smallest (line 2382)	passes
+src/civil/time.rs - civil::time::TimeRound (line 2635)	passes
+src/civil/time.rs - civil::time::TimeRound (line 2654)	passes
+src/civil/time.rs - civil::time::TimeRound::increment (line 2776)	passes
+src/civil/time.rs - civil::time::TimeRound::mode (line 2730)	passes
+src/civil/time.rs - civil::time::TimeRound::smallest (line 2702)	passes
+src/civil/time.rs - civil::time::TimeWith (line 2842)	passes
+src/civil/time.rs - civil::time::TimeWith::build (line 2896)	passes
+src/civil/time.rs - civil::time::TimeWith::build (line 2907)	passes
+src/civil/time.rs - civil::time::TimeWith::build (line 2916)	passes
+src/civil/time.rs - civil::time::TimeWith::hour (line 2975)	passes
+src/civil/time.rs - civil::time::TimeWith::microsecond (line 3103)	passes
+src/civil/time.rs - civil::time::TimeWith::millisecond (line 3068)	passes
+src/civil/time.rs - civil::time::TimeWith::minute (line 3003)	passes
+src/civil/time.rs - civil::time::TimeWith::nanosecond (line 3138)	passes
+src/civil/time.rs - civil::time::TimeWith::second (line 3031)	passes
+src/civil/time.rs - civil::time::TimeWith::subsec_nanosecond (line 3176)	passes
+src/civil/weekday.rs - civil::weekday::Weekday (line 28)	passes
+src/civil/weekday.rs - civil::weekday::Weekday (line 40)	passes
+src/civil/weekday.rs - civil::weekday::Weekday (line 56)	passes
+src/civil/weekday.rs - civil::weekday::Weekday (line 68)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::cycle_forward (line 462)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::cycle_reverse (line 485)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::from_monday_one_offset (line 141)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::from_monday_zero_offset (line 111)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::from_sunday_one_offset (line 203)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::from_sunday_zero_offset (line 171)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::next (line 305)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::previous (line 325)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::since (line 345)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::to_monday_one_offset (line 247)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::to_monday_zero_offset (line 228)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::to_sunday_one_offset (line 285)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::to_sunday_zero_offset (line 266)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::until (line 366)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::wrapping_add (line 389)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::wrapping_add (line 401)	missing	trait.for_std_type
+src/civil/weekday.rs - civil::weekday::Weekday::wrapping_sub (line 427)	passes
+src/civil/weekday.rs - civil::weekday::Weekday::wrapping_sub (line 439)	passes
+src/error/mod.rs - error::Error::from_args (line 93)	missing	type.std.fmt_arguments
+src/error/mod.rs - error::Error::is_invalid_parameter (line 132)	missing	impl_arg.into.lifetime
+src/error/mod.rs - error::Error::is_invalid_parameter (line 148)	passes
+src/error/mod.rs - error::Error::is_invalid_parameter (line 160)	passes
+src/error/mod.rs - error::Error::is_range (line 108)	passes
+src/fmt/friendly/mod.rs - fmt::friendly (line 10)	passes
+src/fmt/friendly/mod.rs - fmt::friendly (line 107)	passes
+src/fmt/friendly/mod.rs - fmt::friendly (line 178)	missing	impl_arg.into.lifetime
+src/fmt/friendly/mod.rs - fmt::friendly (line 277)	passes
+src/fmt/friendly/mod.rs - fmt::friendly (line 309)	passes
+src/fmt/friendly/mod.rs - fmt::friendly (line 332)	passes
+src/fmt/friendly/mod.rs - fmt::friendly (line 351)	passes
+src/fmt/friendly/mod.rs - fmt::friendly (line 439)	missing	impl_arg.into.lifetime
+src/fmt/friendly/mod.rs - fmt::friendly (line 79)	missing	trait.display.options
+src/fmt/friendly/mod.rs - fmt::friendly (line 94)	missing	trait.debug
+src/fmt/friendly/parser.rs - fmt::friendly::parser::SpanParser (line 40)	passes
+src/fmt/friendly/parser.rs - fmt::friendly::parser::SpanParser (line 56)	passes
+src/fmt/friendly/parser.rs - fmt::friendly::parser::SpanParser::new (line 95)	passes
+src/fmt/friendly/parser.rs - fmt::friendly::parser::SpanParser::parse_duration (line 207)	passes
+src/fmt/friendly/parser.rs - fmt::friendly::parser::SpanParser::parse_span (line 125)	passes
+src/fmt/friendly/parser.rs - fmt::friendly::parser::SpanParser::parse_unsigned_duration (line 262)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::Designator (line 65)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::Direction (line 222)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::FractionalUnit (line 344)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::Spacing (line 134)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter (line 405)	missing	trait.display.options
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter (line 419)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter (line 472)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter (line 487)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::comma_after_designator (line 744)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::designator (line 561)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::direction (line 665)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::duration_to_string (line 1063)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::fractional (line 692)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::fractional (line 716)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::hours_minutes_seconds (line 804)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::hours_minutes_seconds (line 824)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::hours_minutes_seconds (line 846)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::new (line 524)	missing	impl_arg.read_write
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::padding (line 885)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::padding (line 897)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::precision (line 934)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::print_duration (line 1193)	missing	impl_arg.read_write
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::print_span (line 1151)	missing	impl_arg.read_write
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::print_unsigned_duration (line 1240)	missing	impl_arg.read_write
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::spacing (line 591)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::spacing (line 632)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::span_to_string (line 1037)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::unsigned_duration_to_string (line 1108)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::zero_unit (line 1014)	passes
+src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::zero_unit (line 980)	missing	impl_arg.into.lifetime
+src/fmt/mod.rs - fmt::StdFmtWrite (line 443)	missing	type.struct.generic.public
+src/fmt/rfc2822.rs - fmt::rfc2822::DateTimeParser (line 208)	passes
+src/fmt/rfc2822.rs - fmt::rfc2822::DateTimeParser::parse_timestamp (line 349)	passes
+src/fmt/rfc2822.rs - fmt::rfc2822::DateTimeParser::parse_zoned_datetime (line 312)	passes
+src/fmt/rfc2822.rs - fmt::rfc2822::DateTimeParser::relaxed_weekday (line 253)	passes
+src/fmt/rfc2822.rs - fmt::rfc2822::DateTimePrinter (line 942)	missing	impl_arg.read_write
+src/fmt/rfc2822.rs - fmt::rfc2822::DateTimePrinter::print_timestamp (line 1238)	missing	impl_arg.read_write
+src/fmt/rfc2822.rs - fmt::rfc2822::DateTimePrinter::print_timestamp_rfc9110 (line 1286)	missing	impl_arg.read_write
+src/fmt/rfc2822.rs - fmt::rfc2822::DateTimePrinter::print_zoned_datetime (line 1186)	missing	impl_arg.read_write
+src/fmt/rfc2822.rs - fmt::rfc2822::DateTimePrinter::timestamp_to_rfc9110_string (line 1125)	passes
+src/fmt/rfc2822.rs - fmt::rfc2822::DateTimePrinter::timestamp_to_string (line 1080)	passes
+src/fmt/rfc2822.rs - fmt::rfc2822::DateTimePrinter::zoned_datetime_to_string (line 1033)	passes
+src/fmt/rfc2822.rs - fmt::rfc2822::parse (line 160)	passes
+src/fmt/rfc2822.rs - fmt::rfc2822::to_string (line 107)	passes
+src/fmt/strtime/mod.rs - fmt::strtime (line 108)	passes
+src/fmt/strtime/mod.rs - fmt::strtime (line 121)	passes
+src/fmt/strtime/mod.rs - fmt::strtime (line 21)	passes
+src/fmt/strtime/mod.rs - fmt::strtime (line 37)	passes
+src/fmt/strtime/mod.rs - fmt::strtime (line 50)	passes
+src/fmt/strtime/mod.rs - fmt::strtime (line 81)	passes
+src/fmt/strtime/mod.rs - fmt::strtime (line 98)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::day (line 2065)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::day_of_year (line 2104)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::day_of_year (line 2139)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::day_of_year (line 2152)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::format (line 1133)	missing	impl_arg.read_write
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::format_with_config (line 1180)	missing	generics.rust_type
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::hour (line 2294)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::iana_time_zone (line 2438)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::iso_week (line 2220)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::iso_week_year (line 2178)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::iso_week_year (line 2189)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::meridiem (line 2524)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::minute (line 2328)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::monday_based_week (line 2268)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::month (line 2040)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::offset (line 2401)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::parse (line 976)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::parse_prefix (line 1022)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::parse_prefix (line 1040)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::parse_prefix (line 1058)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::parse_prefix (line 1075)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::second (line 2347)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_day (line 2660)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_day_of_year (line 2696)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_hour (line 2848)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_iana_time_zone (line 3032)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_iana_time_zone (line 3058)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_iso_week (line 2758)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_iso_week_year (line 2727)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_meridiem (line 3142)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_meridiem (line 3156)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_meridiem (line 3172)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_minute (line 2877)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_monday_based_week (line 2820)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_month (line 2631)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_offset (line 2974)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_offset (line 2997)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_second (line 2908)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_subsec_nanosecond (line 2934)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_sunday_based_week (line 2792)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_timestamp (line 3205)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_weekday (line 3093)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_weekday (line 3109)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_year (line 2606)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::subsec_nanosecond (line 2366)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::subsec_nanosecond (line 2377)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::sunday_based_week (line 2244)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::timestamp (line 2554)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::timestamp (line 2570)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_date (line 1708)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_datetime (line 1663)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_string (line 1237)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_string_with_config (line 1281)	missing	generics.rust_type
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_time (line 1902)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_time (line 1916)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_time (line 1930)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_time (line 1944)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_timestamp (line 1569)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_timestamp (line 1589)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_timestamp (line 1612)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_zoned_datetime (line 1360)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_zoned_datetime (line 1381)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_zoned_datetime (line 1406)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_zoned_datetime_with (line 1468)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::weekday (line 2475)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::weekday (line 2496)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::year (line 2002)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::year (line 2013)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::Config (line 466)	missing	generics.rust_type
+src/fmt/strtime/mod.rs - fmt::strtime::Config<C>::lenient (line 556)	missing	generics.rust_type
+src/fmt/strtime/mod.rs - fmt::strtime::Custom (line 650)	missing	generics.rust_type
+src/fmt/strtime/mod.rs - fmt::strtime::Custom (line 675)	missing	generics.rust_type
+src/fmt/strtime/mod.rs - fmt::strtime::DefaultCustom (line 768)	missing	generics.rust_type
+src/fmt/strtime/mod.rs - fmt::strtime::Display (line 3335)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::Display (line 3347)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::Display (line 3363)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::Display (line 3374)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::PosixCustom (line 802)	missing	generics.rust_type
+src/fmt/strtime/mod.rs - fmt::strtime::format (line 386)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::format (line 406)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::format (line 418)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::parse (line 310)	passes
+src/fmt/strtime/mod.rs - fmt::strtime::parse (line 338)	passes
+src/fmt/temporal/mod.rs - fmt::temporal (line 121)	passes
+src/fmt/temporal/mod.rs - fmt::temporal (line 86)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser (line 223)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser (line 240)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::disambiguation (line 460)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::disambiguation (line 481)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::offset_conflict (line 285)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::offset_conflict (line 314)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::offset_conflict (line 338)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::offset_conflict (line 358)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::offset_conflict (line 384)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::offset_conflict (line 404)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_date (line 796)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_date (line 812)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_datetime (line 737)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_datetime (line 753)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_pieces (line 1023)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_pieces (line 1071)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_pieces (line 1089)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_time (line 854)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_time (line 870)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_time_zone (line 909)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_time_zone_with (line 966)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_timestamp (line 682)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_timestamp (line 698)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_zoned_datetime (line 535)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_zoned_datetime (line 547)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimeParser::parse_zoned_datetime (line 562)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter (line 1154)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::date_to_string (line 1509)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::datetime_to_string (line 1483)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::lowercase (line 1219)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::pieces_to_string (line 1593)	missing	lifetime.impl_for_some
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::precision (line 1284)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::precision (line 1308)	missing	trait.display.options
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::print_date (line 1826)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::print_datetime (line 1793)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::print_pieces (line 1985)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::print_time (line 1859)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::print_time_zone (line 1920)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::print_timestamp (line 1693)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::print_timestamp_with_offset (line 1736)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::print_timestamp_with_offset (line 1756)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::print_zoned_datetime (line 1641)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::separator (line 1250)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::time_to_string (line 1532)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::time_zone_to_string (line 1563)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::timestamp_to_string (line 1398)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::timestamp_with_offset_to_string (line 1437)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::timestamp_with_offset_to_string (line 1452)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::zoned_datetime_to_string (line 1348)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::SpanParser (line 2040)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::SpanParser::parse_duration (line 2119)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::SpanParser::parse_duration (line 2136)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::SpanParser::parse_span (line 2077)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::SpanParser::parse_span (line 2093)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::SpanParser::parse_unsigned_duration (line 2165)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::SpanPrinter (line 2205)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::SpanPrinter::duration_to_string (line 2313)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::SpanPrinter::lowercase (line 2265)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::SpanPrinter::print_duration (line 2418)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::SpanPrinter::print_span (line 2382)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::SpanPrinter::print_unsigned_duration (line 2459)	missing	impl_arg.read_write
+src/fmt/temporal/mod.rs - fmt::temporal::SpanPrinter::span_to_string (line 2285)	passes
+src/fmt/temporal/mod.rs - fmt::temporal::SpanPrinter::unsigned_duration_to_string (line 2345)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces (line 103)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces (line 120)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces (line 144)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces (line 166)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces (line 190)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces (line 242)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces (line 329)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces (line 60)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::date (line 466)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::offset (line 528)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::parse (line 438)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::time (line 489)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::time_zone_annotation (line 577)	missing	lifetime.impl_for_some
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::to_numeric_offset (line 613)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::to_time_zone (line 642)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::to_time_zone_with (line 681)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_date (line 709)	missing	lifetime.impl_for_some
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_offset (line 781)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_offset (line 802)	missing	lifetime.impl_for_some
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_offset (line 814)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_offset (line 833)	missing	lifetime.impl_for_some
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_offset (line 848)	missing	lifetime.impl_for_some
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_offset (line 864)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_offset (line 889)	missing	lifetime.impl_for_some
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_offset (line 909)	missing	lifetime.impl_for_some
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_time (line 736)	missing	lifetime.impl_for_some
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_time_zone_annotation (line 1018)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_time_zone_name (line 949)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_time_zone_offset (line 988)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::PiecesNumericOffset::is_negative (line 1341)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::PiecesNumericOffset::offset (line 1303)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::PiecesNumericOffset::with_negative_zero (line 1372)	missing	lifetime.impl_for_some
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::PiecesOffset (line 1144)	missing	lifetime.impl_for_some
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::PiecesOffset::to_numeric_offset (line 1222)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::TimeZoneAnnotation (line 1438)	missing	lifetime.impl_for_some
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::TimeZoneAnnotation<'n>::is_critical (line 1511)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::TimeZoneAnnotation<'n>::kind (line 1480)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::TimeZoneAnnotation<'n>::to_time_zone (line 1547)	passes
+src/fmt/temporal/pieces.rs - fmt::temporal::pieces::TimeZoneAnnotation<'n>::to_time_zone_with (line 1584)	passes
+src/lib.rs - (line 12)	passes
+src/lib.rs - (line 165)	passes
+src/lib.rs - (line 212)	passes
+src/lib.rs - (line 226)	passes
+src/lib.rs - (line 240)	passes
+src/lib.rs - (line 257)	passes
+src/lib.rs - (line 284)	passes
+src/lib.rs - (line 295)	missing	type.int.i128
+src/lib.rs - (line 311)	passes
+src/lib.rs - (line 332)	passes
+src/lib.rs - (line 349)	passes
+src/lib.rs - (line 368)	passes
+src/lib.rs - (line 384)	missing	impl_arg.into.lifetime
+src/lib.rs - (line 401)	passes
+src/lib.rs - (line 423)	passes
+src/lib.rs - (line 448)	passes
+src/lib.rs - (line 464)	passes
+src/lib.rs - (line 485)	passes
+src/lib.rs - (line 507)	passes
+src/lib.rs - (line 523)	passes
+src/lib.rs - (line 539)	passes
+src/signed_duration.rs - signed_duration::Duration (line 2592)	missing	trait.for_std_type
+src/signed_duration.rs - signed_duration::SignedDuration (line 103)	passes
+src/signed_duration.rs - signed_duration::SignedDuration (line 225)	passes
+src/signed_duration.rs - signed_duration::SignedDuration (line 253)	passes
+src/signed_duration.rs - signed_duration::SignedDuration (line 2553)	missing	type.std.duration.long
+src/signed_duration.rs - signed_duration::SignedDuration (line 283)	passes
+src/signed_duration.rs - signed_duration::SignedDuration (line 301)	passes
+src/signed_duration.rs - signed_duration::SignedDuration (line 48)	missing	trait.display.options
+src/signed_duration.rs - signed_duration::SignedDuration (line 70)	passes
+src/signed_duration.rs - signed_duration::SignedDuration (line 86)	missing	impl_arg.into.lifetime
+src/signed_duration.rs - signed_duration::SignedDuration::MAX (line 366)	missing	const.associated
+src/signed_duration.rs - signed_duration::SignedDuration::MIN (line 352)	missing	const.associated
+src/signed_duration.rs - signed_duration::SignedDuration::ZERO (line 338)	missing	const.associated
+src/signed_duration.rs - signed_duration::SignedDuration::abs (line 1935)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::as_hours (line 1886)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::as_micros (line 953)	missing	type.int.i128
+src/signed_duration.rs - signed_duration::SignedDuration::as_millis (line 924)	missing	type.int.i128
+src/signed_duration.rs - signed_duration::SignedDuration::as_millis_f32 (line 1367)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::as_millis_f64 (line 1346)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::as_mins (line 1909)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::as_nanos (line 982)	missing	type.int.i128
+src/signed_duration.rs - signed_duration::SignedDuration::as_secs (line 824)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::as_secs_f32 (line 1326)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::as_secs_f64 (line 1307)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::checked_add (line 1025)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::checked_div (line 1259)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::checked_mul (line 1201)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::checked_neg (line 1985)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::checked_sub (line 1130)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::div_duration_f32 (line 1707)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::div_duration_f64 (line 1678)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::div_f32 (line 1653)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::div_f64 (line 1625)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::from_hours (line 740)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::from_micros (line 587)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::from_micros_i128 (line 620)	missing	type.int.i128
+src/signed_duration.rs - signed_duration::SignedDuration::from_millis (line 511)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::from_millis_i128 (line 544)	missing	type.int.i128
+src/signed_duration.rs - signed_duration::SignedDuration::from_mins (line 774)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::from_nanos (line 665)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::from_nanos_i128 (line 697)	missing	type.int.i128
+src/signed_duration.rs - signed_duration::SignedDuration::from_secs (line 489)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::from_secs_f32 (line 1423)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::from_secs_f64 (line 1393)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::is_negative (line 2093)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::is_positive (line 2077)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::is_zero (line 802)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::mul_f32 (line 1595)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::mul_f64 (line 1567)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::new (line 392)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::round (line 2250)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::round (line 2274)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::round (line 2302)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::round (line 2323)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::saturating_add (line 1102)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::saturating_mul (line 1230)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::saturating_sub (line 1173)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::signum (line 2039)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::subsec_micros (line 875)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::subsec_millis (line 849)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::subsec_nanos (line 901)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::system_until (line 2170)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::try_from_hours (line 1745)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::try_from_micros_i128 (line 1827)	missing	type.int.i128
+src/signed_duration.rs - signed_duration::SignedDuration::try_from_millis_i128 (line 1797)	missing	type.int.i128
+src/signed_duration.rs - signed_duration::SignedDuration::try_from_mins (line 1772)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::try_from_nanos_i128 (line 1857)	missing	type.int.i128
+src/signed_duration.rs - signed_duration::SignedDuration::try_from_secs_f32 (line 1508)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::try_from_secs_f64 (line 1453)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::unsigned_abs (line 1959)	missing	type.std.duration.long
+src/signed_duration.rs - signed_duration::SignedDurationRound (line 2820)	passes
+src/signed_duration.rs - signed_duration::SignedDurationRound::increment (line 2932)	passes
+src/signed_duration.rs - signed_duration::SignedDurationRound::mode (line 2889)	passes
+src/signed_duration.rs - signed_duration::SignedDurationRound::smallest (line 2866)	passes
+src/span.rs - span::SignedDuration (line 3459)	passes
+src/span.rs - span::Span (line 102)	passes
+src/span.rs - span::Span (line 130)	passes
+src/span.rs - span::Span (line 142)	passes
+src/span.rs - span::Span (line 170)	passes
+src/span.rs - span::Span (line 184)	missing	trait.display.options
+src/span.rs - span::Span (line 211)	passes
+src/span.rs - span::Span (line 310)	passes
+src/span.rs - span::Span (line 323)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span (line 3386)	passes
+src/span.rs - span::Span (line 3408)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span (line 349)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span (line 3499)	passes
+src/span.rs - span::Span (line 3519)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span (line 363)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span (line 404)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span (line 418)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span (line 42)	passes
+src/span.rs - span::Span (line 440)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span (line 452)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span (line 486)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span (line 513)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span (line 545)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span (line 574)	passes
+src/span.rs - span::Span (line 607)	missing	type.std.duration.long
+src/span.rs - span::Span (line 633)	missing	trait.for_std_type
+src/span.rs - span::Span (line 652)	missing	trait.for_std_type
+src/span.rs - span::Span (line 68)	passes
+src/span.rs - span::Span (line 681)	missing	trait.for_std_type
+src/span.rs - span::Span (line 695)	passes
+src/span.rs - span::Span (line 78)	passes
+src/span.rs - span::Span (line 88)	missing	trait.for_std_type
+src/span.rs - span::Span::abs (line 1312)	passes
+src/span.rs - span::Span::checked_add (line 1633)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::checked_add (line 1649)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::checked_add (line 1665)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::checked_add (line 1683)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::checked_add (line 1694)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::checked_add (line 1718)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::checked_add (line 1729)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::checked_add (line 1749)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::checked_mul (line 1463)	passes
+src/span.rs - span::Span::checked_mul (line 1484)	missing	trait.for_std_type
+src/span.rs - span::Span::checked_sub (line 1864)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::compare (line 1930)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::compare (line 1944)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::compare (line 1959)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::fieldwise (line 1442)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::get_days (line 1154)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::get_hours (line 1178)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::get_microseconds (line 1266)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::get_milliseconds (line 1244)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::get_minutes (line 1200)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::get_months (line 1110)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::get_nanoseconds (line 1289)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::get_seconds (line 1222)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::get_weeks (line 1132)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::get_years (line 1088)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::is_negative (line 1394)	passes
+src/span.rs - span::Span::is_positive (line 1377)	passes
+src/span.rs - span::Span::is_zero (line 1409)	passes
+src/span.rs - span::Span::negate (line 1336)	passes
+src/span.rs - span::Span::negate (line 1349)	passes
+src/span.rs - span::Span::round (line 2222)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::round (line 2238)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::round (line 2259)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::round (line 2274)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::round (line 2288)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::round (line 2301)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::round (line 2315)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::to_duration (line 2395)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::to_duration (line 2415)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::to_friendly (line 2346)	passes
+src/span.rs - span::Span::total (line 2034)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::total (line 2048)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::total (line 2066)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::total (line 2081)	missing	impl_arg.into.lifetime
+src/span.rs - span::Span::total (line 2101)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanArithmetic (line 4326)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanArithmetic<'a>::days_are_24_hours (line 4421)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanArithmetic<'a>::relative (line 4382)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanArithmetic<'a>::relative (line 4395)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanCompare (line 4629)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanCompare<'a>::days_are_24_hours (line 4727)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanCompare<'a>::relative (line 4684)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanCompare<'a>::relative (line 4697)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanFieldwise (line 3731)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRelativeTo (line 5747)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRelativeTo<'a>::days_are_24_hours (line 5821)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRelativeTo<'a>::days_are_24_hours (line 5857)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRelativeTo<'a>::days_are_24_hours (line 5894)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRelativeTo<'a>::days_are_24_hours (line 5913)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRound (line 5201)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRound<'a>::days_are_24_hours (line 5557)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRound<'a>::increment (line 5460)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRound<'a>::largest (line 5303)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRound<'a>::largest (line 5319)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRound<'a>::largest (line 5337)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRound<'a>::largest (line 5356)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRound<'a>::largest (line 5374)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRound<'a>::mode (line 5408)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRound<'a>::relative (line 5516)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRound<'a>::relative (line 5530)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanRound<'a>::smallest (line 5259)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanTotal (line 4879)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanTotal (line 4893)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanTotal (line 4910)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanTotal (line 4925)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanTotal<'a>::days_are_24_hours (line 5022)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanTotal<'a>::relative (line 4981)	missing	impl_arg.into.lifetime
+src/span.rs - span::SpanTotal<'a>::relative (line 4994)	missing	impl_arg.into.lifetime
+src/span.rs - span::ToSpan (line 3853)	missing	trait.for_std_type
+src/span.rs - span::ToSpan (line 3870)	passes
+src/span.rs - span::Unit (line 4077)	missing	impl_arg.into.lifetime
+src/span.rs - span::Unit (line 4090)	passes
+src/span.rs - span::Unit (line 4109)	passes
+src/span.rs - span::UnsignedDuration (line 3323)	missing	trait.for_std_type
+src/span.rs - span::UnsignedDuration (line 3348)	missing	trait.for_std_type
+src/timestamp.rs - timestamp::Timestamp (line 118)	passes
+src/timestamp.rs - timestamp::Timestamp (line 133)	passes
+src/timestamp.rs - timestamp::Timestamp (line 148)	passes
+src/timestamp.rs - timestamp::Timestamp (line 165)	passes
+src/timestamp.rs - timestamp::Timestamp (line 200)	passes
+src/timestamp.rs - timestamp::Timestamp (line 2263)	missing	trait.debug
+src/timestamp.rs - timestamp::Timestamp (line 2311)	passes
+src/timestamp.rs - timestamp::Timestamp (line 2327)	missing	trait.display.options
+src/timestamp.rs - timestamp::Timestamp (line 235)	passes
+src/timestamp.rs - timestamp::Timestamp (line 273)	passes
+src/timestamp.rs - timestamp::Timestamp (line 290)	passes
+src/timestamp.rs - timestamp::Timestamp (line 305)	passes
+src/timestamp.rs - timestamp::Timestamp (line 40)	passes
+src/timestamp.rs - timestamp::Timestamp (line 52)	passes
+src/timestamp.rs - timestamp::Timestamp (line 77)	passes
+src/timestamp.rs - timestamp::Timestamp (line 92)	passes
+src/timestamp.rs - timestamp::Timestamp::MAX (line 345)	missing	const.associated
+src/timestamp.rs - timestamp::Timestamp::MIN (line 329)	missing	const.associated
+src/timestamp.rs - timestamp::Timestamp::as_duration (line 1124)	passes
+src/timestamp.rs - timestamp::Timestamp::as_microsecond (line 978)	passes
+src/timestamp.rs - timestamp::Timestamp::as_millisecond (line 949)	passes
+src/timestamp.rs - timestamp::Timestamp::as_nanosecond (line 1008)	missing	type.int.i128
+src/timestamp.rs - timestamp::Timestamp::as_second (line 920)	passes
+src/timestamp.rs - timestamp::Timestamp::checked_add (line 1362)	passes
+src/timestamp.rs - timestamp::Timestamp::checked_add (line 1376)	passes
+src/timestamp.rs - timestamp::Timestamp::checked_add (line 1390)	passes
+src/timestamp.rs - timestamp::Timestamp::checked_add (line 1404)	passes
+src/timestamp.rs - timestamp::Timestamp::checked_add (line 1426)	passes
+src/timestamp.rs - timestamp::Timestamp::checked_sub (line 1507)	passes
+src/timestamp.rs - timestamp::Timestamp::checked_sub (line 1521)	passes
+src/timestamp.rs - timestamp::Timestamp::constant (line 503)	passes
+src/timestamp.rs - timestamp::Timestamp::display_with_offset (line 2211)	passes
+src/timestamp.rs - timestamp::Timestamp::duration_since (line 1913)	passes
+src/timestamp.rs - timestamp::Timestamp::duration_until (line 1843)	passes
+src/timestamp.rs - timestamp::Timestamp::duration_until (line 1877)	passes
+src/timestamp.rs - timestamp::Timestamp::from_duration (line 831)	passes
+src/timestamp.rs - timestamp::Timestamp::from_duration (line 852)	passes
+src/timestamp.rs - timestamp::Timestamp::from_duration (line 878)	passes
+src/timestamp.rs - timestamp::Timestamp::from_microsecond (line 688)	passes
+src/timestamp.rs - timestamp::Timestamp::from_microsecond (line 709)	passes
+src/timestamp.rs - timestamp::Timestamp::from_millisecond (line 615)	passes
+src/timestamp.rs - timestamp::Timestamp::from_millisecond (line 636)	passes
+src/timestamp.rs - timestamp::Timestamp::from_nanosecond (line 761)	missing	type.int.i128
+src/timestamp.rs - timestamp::Timestamp::from_nanosecond (line 782)	missing	type.int.i128
+src/timestamp.rs - timestamp::Timestamp::from_second (line 542)	passes
+src/timestamp.rs - timestamp::Timestamp::from_second (line 563)	passes
+src/timestamp.rs - timestamp::Timestamp::in_tz (line 1235)	passes
+src/timestamp.rs - timestamp::Timestamp::in_tz (line 1248)	passes
+src/timestamp.rs - timestamp::Timestamp::in_tz (line 1262)	passes
+src/timestamp.rs - timestamp::Timestamp::is_zero (line 1196)	passes
+src/timestamp.rs - timestamp::Timestamp::new (line 419)	passes
+src/timestamp.rs - timestamp::Timestamp::new (line 435)	passes
+src/timestamp.rs - timestamp::Timestamp::new (line 454)	missing	const.associated
+src/timestamp.rs - timestamp::Timestamp::new (line 464)	passes
+src/timestamp.rs - timestamp::Timestamp::now (line 386)	passes
+src/timestamp.rs - timestamp::Timestamp::round (line 1968)	passes
+src/timestamp.rs - timestamp::Timestamp::round (line 1991)	passes
+src/timestamp.rs - timestamp::Timestamp::round (line 2012)	passes
+src/timestamp.rs - timestamp::Timestamp::saturating_add (line 1565)	missing	type.std.duration.long
+src/timestamp.rs - timestamp::Timestamp::saturating_sub (line 1612)	missing	type.std.duration.long
+src/timestamp.rs - timestamp::Timestamp::series (line 2053)	passes
+src/timestamp.rs - timestamp::Timestamp::signum (line 1169)	passes
+src/timestamp.rs - timestamp::Timestamp::since (line 1792)	passes
+src/timestamp.rs - timestamp::Timestamp::strftime (line 2150)	passes
+src/timestamp.rs - timestamp::Timestamp::strftime (line 2165)	passes
+src/timestamp.rs - timestamp::Timestamp::strftime (line 2176)	passes
+src/timestamp.rs - timestamp::Timestamp::strptime (line 2108)	passes
+src/timestamp.rs - timestamp::Timestamp::subsec_microsecond (line 1072)	passes
+src/timestamp.rs - timestamp::Timestamp::subsec_millisecond (line 1040)	passes
+src/timestamp.rs - timestamp::Timestamp::subsec_nanosecond (line 1100)	passes
+src/timestamp.rs - timestamp::Timestamp::to_zoned_datetime (line 1293)	passes
+src/timestamp.rs - timestamp::Timestamp::to_zoned_datetime (line 1311)	passes
+src/timestamp.rs - timestamp::Timestamp::until (line 1701)	passes
+src/timestamp.rs - timestamp::Timestamp::until (line 1720)	passes
+src/timestamp.rs - timestamp::Timestamp::until (line 1745)	passes
+src/timestamp.rs - timestamp::TimestampArithmetic (line 2863)	passes
+src/timestamp.rs - timestamp::TimestampDifference (line 3007)	passes
+src/timestamp.rs - timestamp::TimestampDifference::increment (line 3208)	passes
+src/timestamp.rs - timestamp::TimestampDifference::largest (line 3120)	passes
+src/timestamp.rs - timestamp::TimestampDifference::mode (line 3150)	passes
+src/timestamp.rs - timestamp::TimestampDifference::smallest (line 3071)	passes
+src/timestamp.rs - timestamp::TimestampDisplayWithOffset (line 2762)	missing	trait.display.options
+src/timestamp.rs - timestamp::TimestampRound (line 3320)	passes
+src/timestamp.rs - timestamp::TimestampRound (line 3339)	passes
+src/timestamp.rs - timestamp::TimestampRound::increment (line 3467)	passes
+src/timestamp.rs - timestamp::TimestampRound::mode (line 3421)	passes
+src/timestamp.rs - timestamp::TimestampRound::smallest (line 3388)	passes
+src/timestamp.rs - timestamp::std::time::SystemTime (line 2604)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousOffset (line 140)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp (line 286)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::compatible (line 454)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::datetime (line 324)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::disambiguate (line 695)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::earlier (line 514)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::is_ambiguous (line 406)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::later (line 574)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::offset (line 363)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::unambiguous (line 635)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime (line 803)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::compatible (line 1014)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::datetime (line 884)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::disambiguate (line 1247)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::earlier (line 1073)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::into_time_zone (line 864)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::is_ambiguous (line 966)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::later (line 1132)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::offset (line 923)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::time_zone (line 842)	passes
+src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::unambiguous (line 1192)	passes
+src/tz/ambiguous.rs - tz::ambiguous::Disambiguation (line 39)	passes
+src/tz/ambiguous.rs - tz::ambiguous::Disambiguation (line 62)	passes
+src/tz/db/mod.rs - tz::db::TimeZoneDatabase::get (line 477)	passes
+src/tz/db/mod.rs - tz::db::TimeZoneDatabase::is_definitively_empty (line 653)	passes
+src/tz/db/mod.rs - tz::db::TimeZoneDatabase::none (line 231)	passes
+src/tz/db/mod.rs - tz::db::TimeZoneDatabase::try_system_with_tz_env (line 539)	passes
+src/tz/db/mod.rs - tz::db::TimeZoneLocation (line 807)	missing	method.of_copy.lends
+src/tz/db/mod.rs - tz::db::TimeZoneLocation::country (line 841)	missing	method.of_copy.lends
+src/tz/db/mod.rs - tz::db::TimeZoneLocation::latitude (line 859)	passes
+src/tz/db/mod.rs - tz::db::TimeZoneLocation::longitude (line 877)	passes
+src/tz/db/mod.rs - tz::db::db (line 31)	passes
+src/tz/mod.rs - tz (line 18)	passes
+src/tz/mod.rs - tz (line 40)	passes
+src/tz/mod.rs - tz (line 7)	passes
+src/tz/mod.rs - tz::offset (line 350)	passes
+src/tz/offset.rs - tz::offset::Offset (line 115)	passes
+src/tz/offset.rs - tz::offset::Offset (line 1356)	passes
+src/tz/offset.rs - tz::offset::Offset (line 87)	passes
+src/tz/offset.rs - tz::offset::Offset::checked_add (line 552)	passes
+src/tz/offset.rs - tz::offset::Offset::checked_add (line 563)	passes
+src/tz/offset.rs - tz::offset::Offset::checked_add (line 586)	passes
+src/tz/offset.rs - tz::offset::Offset::checked_add (line 606)	passes
+src/tz/offset.rs - tz::offset::Offset::checked_sub (line 666)	passes
+src/tz/offset.rs - tz::offset::Offset::constant (line 180)	passes
+src/tz/offset.rs - tz::offset::Offset::constant (line 191)	passes
+src/tz/offset.rs - tz::offset::Offset::duration_since (line 898)	passes
+src/tz/offset.rs - tz::offset::Offset::duration_until (line 869)	passes
+src/tz/offset.rs - tz::offset::Offset::from_hours (line 262)	passes
+src/tz/offset.rs - tz::offset::Offset::from_seconds (line 293)	passes
+src/tz/offset.rs - tz::offset::Offset::is_negative (line 396)	passes
+src/tz/offset.rs - tz::offset::Offset::is_positive (line 381)	passes
+src/tz/offset.rs - tz::offset::Offset::is_zero (line 413)	passes
+src/tz/offset.rs - tz::offset::Offset::negate (line 344)	passes
+src/tz/offset.rs - tz::offset::Offset::round (line 960)	passes
+src/tz/offset.rs - tz::offset::Offset::round (line 972)	passes
+src/tz/offset.rs - tz::offset::Offset::saturating_add (line 709)	passes
+src/tz/offset.rs - tz::offset::Offset::saturating_sub (line 750)	passes
+src/tz/offset.rs - tz::offset::Offset::seconds (line 322)	passes
+src/tz/offset.rs - tz::offset::Offset::signum (line 363)	passes
+src/tz/offset.rs - tz::offset::Offset::since (line 833)	passes
+src/tz/offset.rs - tz::offset::Offset::to_datetime (line 448)	passes
+src/tz/offset.rs - tz::offset::Offset::to_time_zone (line 431)	passes
+src/tz/offset.rs - tz::offset::Offset::to_timestamp (line 475)	passes
+src/tz/offset.rs - tz::offset::Offset::to_timestamp (line 488)	passes
+src/tz/offset.rs - tz::offset::Offset::to_timestamp (line 504)	passes
+src/tz/offset.rs - tz::offset::Offset::until (line 794)	passes
+src/tz/offset.rs - tz::offset::OffsetArithmetic (line 1420)	passes
+src/tz/offset.rs - tz::offset::OffsetConflict (line 1739)	passes
+src/tz/offset.rs - tz::offset::OffsetConflict (line 1769)	passes
+src/tz/offset.rs - tz::offset::OffsetConflict::resolve (line 1854)	passes
+src/tz/offset.rs - tz::offset::OffsetConflict::resolve_with (line 1943)	passes
+src/tz/offset.rs - tz::offset::OffsetConflict::resolve_with (line 1994)	passes
+src/tz/offset.rs - tz::offset::OffsetConflict::resolve_with (line 2020)	passes
+src/tz/offset.rs - tz::offset::OffsetRound (line 1540)	passes
+src/tz/offset.rs - tz::offset::OffsetRound::increment (line 1652)	passes
+src/tz/offset.rs - tz::offset::OffsetRound::mode (line 1609)	passes
+src/tz/offset.rs - tz::offset::OffsetRound::smallest (line 1586)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone (line 188)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone (line 48)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone (line 61)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone (line 73)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::fixed (line 503)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::following (line 1571)	missing	impl_arg.into.lifetime
+src/tz/timezone.rs - tz::timezone::TimeZone::following (line 1590)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::get (line 476)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::iana_name (line 715)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::into_ambiguous_zoned_datetime (line 1257)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::is_primary (line 793)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::is_unknown (line 872)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::location (line 826)	missing	method.of_copy.lends
+src/tz/timezone.rs - tz::timezone::TimeZone::posix (line 546)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::preceding (line 1466)	missing	impl_arg.into.lifetime
+src/tz/timezone.rs - tz::timezone::TimeZone::preceding (line 1485)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::primary_iana_name (line 751)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::to_ambiguous_timestamp (line 1395)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::to_ambiguous_zoned_datetime (line 1217)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::to_datetime (line 916)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::to_datetime (line 930)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::to_fixed_offset (line 1101)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::to_offset (line 959)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::to_offset_info (line 1007)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::to_timestamp (line 1309)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::to_zoned_datetime (line 1167)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::try_system_with_tz_env (line 438)	passes
+src/tz/timezone.rs - tz::timezone::TimeZone::unknown (line 622)	passes
+src/tz/timezone.rs - tz::timezone::TimeZoneFollowingTransitions (line 2301)	passes
+src/tz/timezone.rs - tz::timezone::TimeZoneOffsetInfo (line 2074)	passes
+src/tz/timezone.rs - tz::timezone::TimeZoneOffsetInfo<'t>::abbreviation (line 2158)	passes
+src/tz/timezone.rs - tz::timezone::TimeZoneOffsetInfo<'t>::dst (line 2192)	passes
+src/tz/timezone.rs - tz::timezone::TimeZoneOffsetInfo<'t>::offset (line 2122)	passes
+src/tz/timezone.rs - tz::timezone::TimeZonePrecedingTransitions (line 2230)	passes
+src/tz/timezone.rs - tz::timezone::TimeZoneTransition (line 1841)	passes
+src/tz/timezone.rs - tz::timezone::TimeZoneTransition (line 1869)	passes
+src/tz/timezone.rs - tz::timezone::TimeZoneTransition<'t>::abbreviation (line 1978)	passes
+src/tz/timezone.rs - tz::timezone::TimeZoneTransition<'t>::dst (line 2010)	passes
+src/tz/timezone.rs - tz::timezone::TimeZoneTransition<'t>::offset (line 1939)	passes
+src/tz/timezone.rs - tz::timezone::TimeZoneTransition<'t>::timestamp (line 1910)	passes
+src/util/round.rs - util::round::RoundMode (line 275)	missing	impl_arg.into.lifetime
+src/zoned.rs - zoned::ZonedDateTime (line 104)	passes
+src/zoned.rs - zoned::ZonedDateTime (line 136)	passes
+src/zoned.rs - zoned::ZonedDateTime (line 151)	passes
+src/zoned.rs - zoned::ZonedDateTime (line 166)	passes
+src/zoned.rs - zoned::ZonedDateTime (line 182)	passes
+src/zoned.rs - zoned::ZonedDateTime (line 217)	passes
+src/zoned.rs - zoned::ZonedDateTime (line 234)	passes
+src/zoned.rs - zoned::ZonedDateTime (line 248)	missing	impl_arg.into.lifetime
+src/zoned.rs - zoned::ZonedDateTime (line 263)	missing	impl_arg.into.lifetime
+src/zoned.rs - zoned::ZonedDateTime (line 298)	passes
+src/zoned.rs - zoned::ZonedDateTime (line 3640)	missing	trait.debug
+src/zoned.rs - zoned::ZonedDateTime (line 3682)	passes
+src/zoned.rs - zoned::ZonedDateTime (line 3706)	missing	trait.display.options
+src/zoned.rs - zoned::ZonedDateTime (line 67)	passes
+src/zoned.rs - zoned::ZonedDateTime::checked_add (line 2130)	passes
+src/zoned.rs - zoned::ZonedDateTime::checked_add (line 2161)	passes
+src/zoned.rs - zoned::ZonedDateTime::checked_add (line 2183)	passes
+src/zoned.rs - zoned::ZonedDateTime::checked_add (line 2214)	passes
+src/zoned.rs - zoned::ZonedDateTime::checked_add (line 2231)	passes
+src/zoned.rs - zoned::ZonedDateTime::checked_add (line 2248)	passes
+src/zoned.rs - zoned::ZonedDateTime::checked_add (line 2266)	passes
+src/zoned.rs - zoned::ZonedDateTime::checked_add (line 2283)	passes
+src/zoned.rs - zoned::ZonedDateTime::checked_sub (line 2396)	passes
+src/zoned.rs - zoned::ZonedDateTime::date (line 1978)	passes
+src/zoned.rs - zoned::ZonedDateTime::datetime (line 1959)	passes
+src/zoned.rs - zoned::ZonedDateTime::day (line 801)	passes
+src/zoned.rs - zoned::ZonedDateTime::day_of_year (line 1054)	passes
+src/zoned.rs - zoned::ZonedDateTime::day_of_year_no_leap (line 1091)	passes
+src/zoned.rs - zoned::ZonedDateTime::days_in_month (line 1361)	passes
+src/zoned.rs - zoned::ZonedDateTime::days_in_month (line 1384)	missing	impl_arg.into.lifetime
+src/zoned.rs - zoned::ZonedDateTime::days_in_year (line 1491)	passes
+src/zoned.rs - zoned::ZonedDateTime::duration_since (line 2950)	passes
+src/zoned.rs - zoned::ZonedDateTime::duration_until (line 2859)	passes
+src/zoned.rs - zoned::ZonedDateTime::duration_until (line 2894)	missing	impl_arg.into.lifetime
+src/zoned.rs - zoned::ZonedDateTime::duration_until (line 2923)	missing	trait.for_std_type
+src/zoned.rs - zoned::ZonedDateTime::end_of_day (line 1205)	passes
+src/zoned.rs - zoned::ZonedDateTime::end_of_day (line 1228)	passes
+src/zoned.rs - zoned::ZonedDateTime::era_year (line 746)	passes
+src/zoned.rs - zoned::ZonedDateTime::first_of_month (line 1297)	passes
+src/zoned.rs - zoned::ZonedDateTime::first_of_year (line 1428)	passes
+src/zoned.rs - zoned::ZonedDateTime::hour (line 820)	passes
+src/zoned.rs - zoned::ZonedDateTime::in_leap_year (line 1512)	passes
+src/zoned.rs - zoned::ZonedDateTime::in_tz (line 662)	passes
+src/zoned.rs - zoned::ZonedDateTime::iso_week_date (line 2028)	passes
+src/zoned.rs - zoned::ZonedDateTime::last_of_month (line 1331)	passes
+src/zoned.rs - zoned::ZonedDateTime::last_of_year (line 1462)	passes
+src/zoned.rs - zoned::ZonedDateTime::microsecond (line 904)	passes
+src/zoned.rs - zoned::ZonedDateTime::millisecond (line 883)	passes
+src/zoned.rs - zoned::ZonedDateTime::minute (line 841)	passes
+src/zoned.rs - zoned::ZonedDateTime::month (line 782)	passes
+src/zoned.rs - zoned::ZonedDateTime::nanosecond (line 925)	passes
+src/zoned.rs - zoned::ZonedDateTime::new (line 497)	passes
+src/zoned.rs - zoned::ZonedDateTime::new (line 512)	passes
+src/zoned.rs - zoned::ZonedDateTime::now (line 449)	passes
+src/zoned.rs - zoned::ZonedDateTime::nth_weekday (line 1786)	passes
+src/zoned.rs - zoned::ZonedDateTime::nth_weekday (line 1821)	passes
+src/zoned.rs - zoned::ZonedDateTime::nth_weekday (line 1855)	passes
+src/zoned.rs - zoned::ZonedDateTime::nth_weekday (line 1876)	passes
+src/zoned.rs - zoned::ZonedDateTime::nth_weekday (line 1900)	passes
+src/zoned.rs - zoned::ZonedDateTime::nth_weekday_of_month (line 1682)	passes
+src/zoned.rs - zoned::ZonedDateTime::nth_weekday_of_month (line 1698)	passes
+src/zoned.rs - zoned::ZonedDateTime::nth_weekday_of_month (line 1723)	passes
+src/zoned.rs - zoned::ZonedDateTime::offset (line 2070)	passes
+src/zoned.rs - zoned::ZonedDateTime::round (line 3018)	passes
+src/zoned.rs - zoned::ZonedDateTime::round (line 3044)	passes
+src/zoned.rs - zoned::ZonedDateTime::round (line 3070)	passes
+src/zoned.rs - zoned::ZonedDateTime::round (line 3102)	passes
+src/zoned.rs - zoned::ZonedDateTime::round (line 3121)	passes
+src/zoned.rs - zoned::ZonedDateTime::round (line 3138)	passes
+src/zoned.rs - zoned::ZonedDateTime::round (line 3157)	passes
+src/zoned.rs - zoned::ZonedDateTime::round (line 3184)	passes
+src/zoned.rs - zoned::ZonedDateTime::round (line 3213)	passes
+src/zoned.rs - zoned::ZonedDateTime::saturating_add (line 2459)	missing	type.std.duration.long
+src/zoned.rs - zoned::ZonedDateTime::saturating_sub (line 2509)	missing	type.std.duration.long
+src/zoned.rs - zoned::ZonedDateTime::second (line 862)	passes
+src/zoned.rs - zoned::ZonedDateTime::series (line 3255)	passes
+src/zoned.rs - zoned::ZonedDateTime::series (line 3289)	passes
+src/zoned.rs - zoned::ZonedDateTime::series (line 3317)	passes
+src/zoned.rs - zoned::ZonedDateTime::series (line 3360)	passes
+src/zoned.rs - zoned::ZonedDateTime::series (line 3385)	passes
+src/zoned.rs - zoned::ZonedDateTime::series (line 3413)	passes
+src/zoned.rs - zoned::ZonedDateTime::series (line 3442)	passes
+src/zoned.rs - zoned::ZonedDateTime::since (line 2800)	passes
+src/zoned.rs - zoned::ZonedDateTime::start_of_day (line 1126)	passes
+src/zoned.rs - zoned::ZonedDateTime::start_of_day (line 1146)	passes
+src/zoned.rs - zoned::ZonedDateTime::start_of_day (line 1168)	passes
+src/zoned.rs - zoned::ZonedDateTime::strftime (line 3574)	passes
+src/zoned.rs - zoned::ZonedDateTime::strftime (line 3591)	passes
+src/zoned.rs - zoned::ZonedDateTime::strftime (line 3602)	passes
+src/zoned.rs - zoned::ZonedDateTime::strptime (line 3513)	passes
+src/zoned.rs - zoned::ZonedDateTime::subsec_nanosecond (line 961)	passes
+src/zoned.rs - zoned::ZonedDateTime::subsec_nanosecond (line 980)	passes
+src/zoned.rs - zoned::ZonedDateTime::subsec_nanosecond (line 999)	passes
+src/zoned.rs - zoned::ZonedDateTime::time (line 1997)	passes
+src/zoned.rs - zoned::ZonedDateTime::time_zone (line 691)	passes
+src/zoned.rs - zoned::ZonedDateTime::timestamp (line 1940)	passes
+src/zoned.rs - zoned::ZonedDateTime::tomorrow (line 1551)	passes
+src/zoned.rs - zoned::ZonedDateTime::tomorrow (line 1568)	passes
+src/zoned.rs - zoned::ZonedDateTime::until (line 2608)	missing	impl_arg.into.lifetime
+src/zoned.rs - zoned::ZonedDateTime::until (line 2637)	missing	impl_arg.into.lifetime
+src/zoned.rs - zoned::ZonedDateTime::until (line 2669)	missing	impl_arg.into.lifetime
+src/zoned.rs - zoned::ZonedDateTime::until (line 2701)	missing	impl_arg.into.lifetime
+src/zoned.rs - zoned::ZonedDateTime::until (line 2737)	missing	impl_arg.into.lifetime
+src/zoned.rs - zoned::ZonedDateTime::until (line 2759)	missing	impl_arg.into.lifetime
+src/zoned.rs - zoned::ZonedDateTime::weekday (line 1027)	passes
+src/zoned.rs - zoned::ZonedDateTime::with (line 587)	passes
+src/zoned.rs - zoned::ZonedDateTime::with_time_zone (line 621)	passes
+src/zoned.rs - zoned::ZonedDateTime::year (line 710)	passes
+src/zoned.rs - zoned::ZonedDateTime::yesterday (line 1605)	passes
+src/zoned.rs - zoned::ZonedDateTime::yesterday (line 1627)	passes
+src/zoned.rs - zoned::ZonedDateTimeArithmetic (line 4329)	passes
+src/zoned.rs - zoned::ZonedDateTimeDifference (line 4449)	missing	impl_arg.into.lifetime
+src/zoned.rs - zoned::ZonedDateTimeDifference<'a>::increment (line 4647)	missing	impl_arg.into.lifetime
+src/zoned.rs - zoned::ZonedDateTimeDifference<'a>::largest (line 4553)	missing	impl_arg.into.lifetime
+src/zoned.rs - zoned::ZonedDateTimeDifference<'a>::mode (line 4585)	missing	impl_arg.into.lifetime
+src/zoned.rs - zoned::ZonedDateTimeDifference<'a>::smallest (line 4507)	missing	impl_arg.into.lifetime
+src/zoned.rs - zoned::ZonedDateTimeRound (line 4795)	passes
+src/zoned.rs - zoned::ZonedDateTimeRound (line 4815)	passes
+src/zoned.rs - zoned::ZonedDateTimeRound::increment (line 4952)	passes
+src/zoned.rs - zoned::ZonedDateTimeRound::mode (line 4900)	passes
+src/zoned.rs - zoned::ZonedDateTimeRound::smallest (line 4866)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith (line 5084)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::build (line 5139)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::build (line 5163)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::date (line 5195)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::day (line 5469)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::day (line 5488)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::day_of_year (line 5533)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::day_of_year (line 5551)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::day_of_year (line 5570)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::day_of_year_no_leap (line 5613)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::day_of_year_no_leap (line 5642)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::day_of_year_no_leap (line 5682)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::disambiguation (line 6111)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::disambiguation (line 6148)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::disambiguation (line 6176)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::disambiguation (line 6199)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::era_year (line 5319)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::era_year (line 5337)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::era_year (line 5364)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::era_year (line 5382)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::hour (line 5711)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::microsecond (line 5860)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::millisecond (line 5819)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::minute (line 5744)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::month (line 5418)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::month (line 5437)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::nanosecond (line 5901)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::offset (line 5993)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::offset_conflict (line 6043)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::second (line 5777)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::subsec_nanosecond (line 5946)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::time (line 5228)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::year (line 5269)	passes
+src/zoned.rs - zoned::ZonedDateTimeWith::year (line 5287)	passes
+tests/lib.rs - init::zoned_now	passes
+tests/lib.rs - strtime::custom_trait_object	missing	dyn.by_blood
+tests/lib.rs - tc39_262::civil::date::add::balance_smaller_units	passes
+tests/lib.rs - tc39_262::civil::date::add::balance_smaller_units_basic	passes
+tests/lib.rs - tc39_262::civil::date::add::basic	passes
+tests/lib.rs - tc39_262::civil::date::add::overflow_constrain	passes
+tests/lib.rs - tc39_262::civil::date::add::overflow_reject	passes
+tests/lib.rs - tc39_262::civil::date::until::basic	passes
+tests/lib.rs - tc39_262::civil::date::until::largestunit_higher_units	passes
+tests/lib.rs - tc39_262::civil::date::until::largestunit_smallestunit_mismatch	passes
+tests/lib.rs - tc39_262::civil::date::until::round_cross_unit_boundary	passes
+tests/lib.rs - tc39_262::civil::date::until::round_not_cross_unit_boundary1	passes
+tests/lib.rs - tc39_262::civil::date::until::round_not_cross_unit_boundary2	passes
+tests/lib.rs - tc39_262::civil::date::until::rounding_relative	passes
+tests/lib.rs - tc39_262::civil::date::until::roundingincrement	passes
+tests/lib.rs - tc39_262::civil::date::until::roundingmode_ceil	passes
+tests/lib.rs - tc39_262::civil::date::until::smallestunit_higher_units	passes
+tests/lib.rs - tc39_262::civil::date::until::weeks_months	passes
+tests/lib.rs - tc39_262::civil::date::until::wrapping_at_end_of_month	passes
+tests/lib.rs - tc39_262::civil::datetime::add::ambiguous_date	passes
+tests/lib.rs - tc39_262::civil::datetime::add::balance_negative_time_units	passes
+tests/lib.rs - tc39_262::civil::datetime::add::hour_overflow	passes
+tests/lib.rs - tc39_262::civil::datetime::round::balance	passes
+tests/lib.rs - tc39_262::civil::datetime::round::limits	passes
+tests/lib.rs - tc39_262::civil::datetime::round::rounding_direction	passes
+tests/lib.rs - tc39_262::civil::datetime::round::roundingincrement_divides	passes
+tests/lib.rs - tc39_262::civil::datetime::round::roundingincrement_does_not_divide	passes
+tests/lib.rs - tc39_262::civil::datetime::round::roundingincrement_one_day	passes
+tests/lib.rs - tc39_262::civil::datetime::round::roundingmode_basic	passes
+tests/lib.rs - tc39_262::civil::datetime::round::roundingmode_ceil	passes
+tests/lib.rs - tc39_262::civil::datetime::round::roundingmode_expand	passes
+tests/lib.rs - tc39_262::civil::datetime::round::roundingmode_floor	passes
+tests/lib.rs - tc39_262::civil::datetime::round::roundingmode_halfceil	passes
+tests/lib.rs - tc39_262::civil::datetime::round::roundingmode_halfeven	passes
+tests/lib.rs - tc39_262::civil::datetime::round::roundingmode_halfexpand	passes
+tests/lib.rs - tc39_262::civil::datetime::round::roundingmode_halfexpand_is_default	passes
+tests/lib.rs - tc39_262::civil::datetime::round::roundingmode_halffloor	passes
+tests/lib.rs - tc39_262::civil::datetime::round::roundingmode_halftrunc	passes
+tests/lib.rs - tc39_262::civil::datetime::round::roundingmode_trunc	passes
+tests/lib.rs - tc39_262::civil::datetime::until::balance	passes
+tests/lib.rs - tc39_262::civil::datetime::until::balance_negative_duration	passes
+tests/lib.rs - tc39_262::civil::datetime::until::balance_negative_time_units	passes
+tests/lib.rs - tc39_262::civil::datetime::until::inverse	passes
+tests/lib.rs - tc39_262::civil::datetime::until::largestunit_smallestunit_mismatch	passes
+tests/lib.rs - tc39_262::civil::datetime::until::no_unnecessary_units	passes
+tests/lib.rs - tc39_262::civil::datetime::until::round_cross_unit_boundary	passes
+tests/lib.rs - tc39_262::civil::datetime::until::round_negative_duration	passes
+tests/lib.rs - tc39_262::civil::datetime::until::round_relative_to_receiver	passes
+tests/lib.rs - tc39_262::civil::datetime::until::roundingincrement_basic	passes
+tests/lib.rs - tc39_262::civil::datetime::until::roundingincrement_cleanly_divides	passes
+tests/lib.rs - tc39_262::civil::datetime::until::roundingincrement_does_not_divide	passes
+tests/lib.rs - tc39_262::civil::datetime::until::roundingmode_ceil	passes
+tests/lib.rs - tc39_262::civil::datetime::until::subseconds	passes
+tests/lib.rs - tc39_262::civil::datetime::until::units_changed	passes
+tests/lib.rs - tc39_262::civil::datetime::until::weeks_months_mutually_exclusive	passes
+tests/lib.rs - tc39_262::civil::datetime::until::wrapping_at_end_of_month	passes
+tests/lib.rs - tc39_262::civil::time::add::argument_duration	passes
+tests/lib.rs - tc39_262::civil::time::add::argument_duration_max	passes
+tests/lib.rs - tc39_262::civil::time::add::argument_duration_min	passes
+tests/lib.rs - tc39_262::civil::time::add::argument_higher_units	passes
+tests/lib.rs - tc39_262::civil::time::add::argument_mixed_sign	passes
+tests/lib.rs - tc39_262::civil::time::add::argument_object	passes
+tests/lib.rs - tc39_262::civil::time::add::argument_object_checked	passes
+tests/lib.rs - tc39_262::civil::time::add::argument_string_duration_too_large	passes
+tests/lib.rs - tc39_262::civil::time::add::argument_string_fractional_units_rounding_mode	passes
+tests/lib.rs - tc39_262::civil::time::add::argument_string_negative_fractional_units	passes
+tests/lib.rs - tc39_262::civil::time::add::balance_negative_time_units	passes
+tests/lib.rs - tc39_262::civil::time::equals::argument_string_calendar_annotation_invalid_key	passes
+tests/lib.rs - tc39_262::civil::time::equals::argument_string_date_with_utc_offset	passes
+tests/lib.rs - tc39_262::civil::time::equals::argument_string_no_implicit_midnight	passes
+tests/lib.rs - tc39_262::civil::time::equals::argument_string_time_separators	passes
+tests/lib.rs - tc39_262::civil::time::equals::argument_string_time_zone_annotation	passes
+tests/lib.rs - tc39_262::civil::time::equals::argument_string_with_time_designator	passes
+tests/lib.rs - tc39_262::civil::time::equals::argument_string_with_utc_designator	passes
+tests/lib.rs - tc39_262::civil::time::equals::argument_zoneddatetime_balance_negative_time_units	passes
+tests/lib.rs - tc39_262::civil::time::equals::argument_zoneddatetime_negative_epochnanoseconds	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_cross_midnight	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_increment_hours	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_increment_invalid	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_increment_microseconds	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_increment_milliseconds	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_increment_minutes	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_increment_nanoseconds	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_increment_out_of_range	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_increment_seconds	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_mode_ceil	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_mode_expand	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_mode_floor	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_mode_half_ceil	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_mode_half_even	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_mode_half_expand	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_mode_half_floor	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_mode_half_trunc	passes
+tests/lib.rs - tc39_262::civil::time::round::rounding_mode_trunc	passes
+tests/lib.rs - tc39_262::civil::time::round::smallest_unit_missing	passes
+tests/lib.rs - tc39_262::civil::time::sub::argument_duration	passes
+tests/lib.rs - tc39_262::civil::time::sub::argument_duration_max	passes
+tests/lib.rs - tc39_262::civil::time::sub::argument_duration_min	passes
+tests/lib.rs - tc39_262::civil::time::sub::argument_higher_units	passes
+tests/lib.rs - tc39_262::civil::time::sub::argument_mixed_sign	passes
+tests/lib.rs - tc39_262::civil::time::sub::argument_object	passes
+tests/lib.rs - tc39_262::civil::time::sub::argument_object_checked	passes
+tests/lib.rs - tc39_262::civil::time::sub::argument_string_duration_too_large	passes
+tests/lib.rs - tc39_262::civil::time::sub::argument_string_fractional_units_rounding_mode	passes
+tests/lib.rs - tc39_262::civil::time::sub::argument_string_negative_fractional_units	passes
+tests/lib.rs - tc39_262::civil::time::sub::balance_negative_time_units	passes
+tests/lib.rs - tc39_262::civil::time::until::argument_cast	passes
+tests/lib.rs - tc39_262::civil::time::until::balance_negative_time_units	passes
+tests/lib.rs - tc39_262::civil::time::until::basic	passes
+tests/lib.rs - tc39_262::civil::time::until::largestunit	passes
+tests/lib.rs - tc39_262::civil::time::until::largestunit_invalid_string	passes
+tests/lib.rs - tc39_262::civil::time::until::largestunit_smallestunit_mismatch	passes
+tests/lib.rs - tc39_262::civil::time::until::result_sub_second	passes
+tests/lib.rs - tc39_262::civil::time::until::round_cross_unit_boundary	passes
+tests/lib.rs - tc39_262::civil::time::until::roundingincrement_hours	passes
+tests/lib.rs - tc39_262::civil::time::until::roundingincrement_invalid	passes
+tests/lib.rs - tc39_262::civil::time::until::roundingincrement_microseconds	passes
+tests/lib.rs - tc39_262::civil::time::until::roundingincrement_milliseconds	passes
+tests/lib.rs - tc39_262::civil::time::until::roundingincrement_minutes	passes
+tests/lib.rs - tc39_262::civil::time::until::roundingincrement_nanoseconds	passes
+tests/lib.rs - tc39_262::civil::time::until::roundingincrement_seconds	passes
+tests/lib.rs - tc39_262::civil::time::until::roundingmode_ceil	passes
+tests/lib.rs - tc39_262::span::add::balance_negative_result	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::add::balance_negative_time_units	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::add::basic	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::add::nanoseconds_is_number_max_safe_integer	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::add::no_calendar_units	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::add::result_out_of_range	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::balance_negative_result	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::balance_subseconds	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::calendar_possibly_required	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::dst_balancing_result	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::dst_rounding_result	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::duration_out_of_range_added_to_relative	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::february_leap_year	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::largestunit_correct_rebalancing	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::largestunit_smallestunit_combinations	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::largestunit_smallestunit_combinations_relative	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::largestunit_smallestunit_combinations_without_day	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::largestunit_smallestunit_default	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::largestunit_smallestunit_mismatch	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::largestunit_undefined	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::out_of_range_when_adjusting_rounded_days	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::out_of_range_when_converting_from_normalized_duration	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::precision_exact_in_round_duration	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::relativeto_undefined_throw_on_calendar_units	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::relativeto_zoned_datetime_negative_epochnanoseconds	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::result_out_of_range	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::round_cross_unit_boundary	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::round_negative_result	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::roundingincrement_extreme_day	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::roundingincrement_extreme_month	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::roundingincrement_extreme_week_civil	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::roundingincrement_extreme_week_zoned1	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::roundingincrement_extreme_week_zoned2	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::roundingincrement_extreme_year	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::roundingincrement_non_integer	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::roundingmode_ceil	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::roundingmode_expand	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::roundingmode_floor	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::roundingmode_halfceil	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::roundingmode_halfeven	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::roundingmode_halfexpand	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::roundingmode_halffloor	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::roundingmode_halftrunc	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::roundingmode_trunc	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::smallestunit	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::round::smallestunit_no_days	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::total::balance_negative_result	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::total::balance_subseconds	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::total::calendar_possibly_required	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::total::dst_balancing_result	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::total::dst_day_length	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::total::dst_rounding_result	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::total::month_rounding_window	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::span::total::no_dst_day_length	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::unit::civil_date_largest_less_than_day	passes
+tests/lib.rs - tc39_262::unit::civil_date_roundingincrement_day	passes
+tests/lib.rs - tc39_262::unit::civil_date_smallest_bigger_than_largest	passes
+tests/lib.rs - tc39_262::unit::civil_date_smallest_less_than_day	passes
+tests/lib.rs - tc39_262::unit::civil_datetime_round_invalid_increment	passes
+tests/lib.rs - tc39_262::unit::civil_datetime_round_invalid_smallest	passes
+tests/lib.rs - tc39_262::unit::civil_datetime_smallest_bigger_than_largest	passes
+tests/lib.rs - tc39_262::unit::civil_time_checked_add_calendar	passes
+tests/lib.rs - tc39_262::unit::civil_time_largest_greater_than_hour	passes
+tests/lib.rs - tc39_262::unit::civil_time_round_invalid_increment	passes
+tests/lib.rs - tc39_262::unit::civil_time_round_invalid_smallest	passes
+tests/lib.rs - tc39_262::unit::civil_time_smallest_bigger_than_largest	passes
+tests/lib.rs - tc39_262::unit::civil_time_smallest_greater_than_hour	passes
+tests/lib.rs - tc39_262::unit::offset_checked_add_calendar	passes
+tests/lib.rs - tc39_262::unit::offset_round_invalid_increment	passes
+tests/lib.rs - tc39_262::unit::offset_round_invalid_unit	passes
+tests/lib.rs - tc39_262::unit::offset_saturating_add_calendar	passes
+tests/lib.rs - tc39_262::unit::signed_duration_invalid_increment	passes
+tests/lib.rs - tc39_262::unit::signed_duration_smallest_greater_than_hour	passes
+tests/lib.rs - tc39_262::unit::span_day_no_relative	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::unit::span_day_to_duration	missing	trait.for_std_type
+tests/lib.rs - tc39_262::unit::span_month_no_relative_marker	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::unit::span_month_to_duration	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::unit::span_smallest_bigger_than_largest	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::unit::span_week_no_relative	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::unit::span_week_to_duration	missing	trait.for_std_type
+tests/lib.rs - tc39_262::unit::span_year_no_relative_marker	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::unit::span_year_to_duration	missing	impl_arg.into.lifetime
+tests/lib.rs - tc39_262::unit::timestamp_checked_add_calendar	passes
+tests/lib.rs - tc39_262::unit::timestamp_round_invalid_increment_hour	passes
+tests/lib.rs - tc39_262::unit::timestamp_round_invalid_increment_microsecond	passes
+tests/lib.rs - tc39_262::unit::timestamp_round_invalid_increment_millisecond	passes
+tests/lib.rs - tc39_262::unit::timestamp_round_invalid_increment_minute	passes
+tests/lib.rs - tc39_262::unit::timestamp_round_invalid_increment_nanosecond	passes
+tests/lib.rs - tc39_262::unit::timestamp_round_invalid_increment_second	passes
+tests/lib.rs - tc39_262::unit::timestamp_round_invalid_unit	passes
+tests/lib.rs - tc39_262::unit::timestamp_saturating_add_calendar	passes
+tests/lib.rs - tc39_262::unit::zoned_datetime_round_invalid_increment	passes
+tests/lib.rs - tc39_262::unit::zoned_datetime_smallest_bigger_than_largest	missing	impl_arg.into.lifetime
+tests::maximally_long_duration	passes
+tests::now_works	passes
+timestamp::tests::invalid_time	passes
+timestamp::tests::microsecond_roundtrip_boundaries	missing	type.int.i128
+timestamp::tests::millisecond_roundtrip_boundaries	missing	type.int.i128
+timestamp::tests::nanosecond_roundtrip_boundaries	missing	type.int.i128
+timestamp::tests::parse_timestamp_boundaries	passes
+timestamp::tests::parse_timestamp_fractional_offset	passes
+timestamp::tests::prop_nanos_roundtrip_unix	missing	type.int.i128
+timestamp::tests::prop_unix_seconds_roundtrip	passes
+timestamp::tests::round_timestamp_before_epoch	passes
+timestamp::tests::system_time_limits	missing	type.std.duration.long
+timestamp::tests::system_time_roundtrip	missing	const.associated
+timestamp::tests::timestamp_constant_and_new_are_same1	passes
+timestamp::tests::timestamp_constant_and_new_are_same2	passes
+timestamp::tests::timestamp_precision_loss	passes
+timestamp::tests::timestamp_saturating_add	passes
+timestamp::tests::timestamp_saturating_sub	passes
+timestamp::tests::timestamp_series_boundaries	passes
+timestamp::tests::to_datetime_many_seconds_in_some_days	passes
+timestamp::tests::to_datetime_specific_examples	passes
+tz::db::tests::bundled_returns_utc_constant	passes
+tz::db::tests::try_system_with_tz_env_uses_database	passes
+tz::db::tests::zoneinfo_available_returns_only_tzif	passes
+tz::db::tests::zoneinfo_returns_utc_constant	passes
+tz::posix::tests::all_year_dst	passes
+tz::posix::tests::fold_across_year_boundary	passes
+tz::posix::tests::transition_in_adjacent_utc_year	passes
+tz::timezone::tests::regression_tz_lookup_datetime_min	passes
+tz::timezone::tests::regression_tzif_parse_panic	passes
+tz::timezone::tests::time_zone_fixed_to_datetime	passes
+tz::timezone::tests::time_zone_fixed_to_timestamp	passes
+tz::timezone::tests::time_zone_following_boa_vista	passes
+tz::timezone::tests::time_zone_following_no_posix_tz	passes
+tz::timezone::tests::time_zone_posix_to_ambiguous_timestamp	passes
+tz::timezone::tests::time_zone_posix_to_datetime	passes
+tz::timezone::tests::time_zone_to_fixed_offset	passes
+tz::timezone::tests::time_zone_to_offset	passes
+tz::timezone::tests::time_zone_tzif_to_ambiguous_timestamp	passes
+tz::timezone::tests::time_zone_tzif_to_datetime	passes
+tz::timezone::tests::tzif_civil_time_at_posix_cutoff	passes
+tz::timezone::tests::tzif_preceding_posix_cutoff	passes
+zoned::tests::difference_across_gap_at_month_boundary	missing	impl_arg.into.lifetime
+zoned::tests::no_reject_in_fold_when_using_with	passes
+zoned::tests::round_day_with_repeated_midnight	passes
+zoned::tests::since_rounds_across_midnight	missing	impl_arg.into.lifetime
+zoned::tests::since_rounds_across_skipped_day	missing	impl_arg.into.lifetime
+zoned::tests::start_of_day_in_gap_across_midnight	passes
+zoned::tests::time_zone_offset_rounding_in_fold	missing	type.int.i128
+zoned::tests::time_zone_offset_seconds_exact_match	passes
+zoned::tests::until_crosses_dst_day	missing	impl_arg.into.lifetime
+zoned::tests::until_crosses_dst_day_different_date	missing	impl_arg.into.lifetime
+zoned::tests::until_crosses_dst_multiple_days	missing	impl_arg.into.lifetime
+zoned::tests::until_crosses_gap_longer_than_a_day	missing	impl_arg.into.lifetime
+zoned::tests::until_crosses_gap_longer_than_two_days	missing	impl_arg.into.lifetime
+zoned::tests::until_with_largest_unit	missing	impl_arg.into.lifetime
+zoned::tests::weird_time_zone_transitions	passes
+zoned::tests::zoned_add_calendar_units_dst	passes
+zoned::tests::zoned_pre_epoch_fractional_transition	passes
+zoned::tests::zoned_precision_loss	passes
+zoned::tests::zoned_round_dst_day_length	passes
+zoned::tests::zoned_round_errors	passes
+zoned::tests::zoned_roundtrip_regression	passes
+zoned::tests::zoned_with_time_dst_after_gap	passes
+zoned::tests::zoned_with_time_dst_america_new_york	passes

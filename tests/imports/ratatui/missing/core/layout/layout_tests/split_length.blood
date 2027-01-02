@@ -1,0 +1,49 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+// Differs: the letters are written by `set_stringn` and not by `Text::render`, and the expected line is made with it instead of `Buffer::with_lines`.
+test "ratatui_core::layout::layout::tests::split::length" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.layout.Flex, u16, Vec<ratatui.layout.Constraint>, str)> = [
+        // flex, width, lengths, expected
+        (.Legacy, 1, [.Length(0)], "a"), // zero
+        (.Legacy, 1, [.Length(1)], "a"), // exact
+        (.Legacy, 1, [.Length(2)], "a"), // overflow
+        (.Legacy, 2, [.Length(0)], "aa"), // zero
+        (.Legacy, 2, [.Length(1)], "aa"), // underflow
+        (.Legacy, 2, [.Length(2)], "aa"), // exact
+        (.Legacy, 2, [.Length(3)], "aa"), // overflow
+        (.Legacy, 1, [.Length(0), .Length(0)], "b"), // zero, zero
+        (.Legacy, 1, [.Length(0), .Length(1)], "b"), // zero, exact
+        (.Legacy, 1, [.Length(0), .Length(2)], "b"), // zero, overflow
+        (.Legacy, 1, [.Length(1), .Length(0)], "a"), // exact, zero
+        (.Legacy, 1, [.Length(1), .Length(1)], "a"), // exact, exact
+        (.Legacy, 1, [.Length(1), .Length(2)], "a"), // exact, overflow
+        (.Legacy, 1, [.Length(2), .Length(0)], "a"), // overflow, zero
+        (.Legacy, 1, [.Length(2), .Length(1)], "a"), // overflow, exact
+        (.Legacy, 1, [.Length(2), .Length(2)], "a"), // overflow, overflow
+        (.Legacy, 2, [.Length(0), .Length(0)], "bb"), // zero, zero
+        (.Legacy, 2, [.Length(0), .Length(1)], "bb"), // zero, underflow
+        (.Legacy, 2, [.Length(0), .Length(2)], "bb"), // zero, exact
+        (.Legacy, 2, [.Length(0), .Length(3)], "bb"), // zero, overflow
+        (.Legacy, 2, [.Length(1), .Length(0)], "ab"), // underflow, zero
+        (.Legacy, 2, [.Length(1), .Length(1)], "ab"), // underflow, underflow
+        (.Legacy, 2, [.Length(1), .Length(2)], "ab"), // underflow, exact
+        (.Legacy, 2, [.Length(1), .Length(3)], "ab"), // underflow, overflow
+        (.Legacy, 2, [.Length(2), .Length(0)], "aa"), // exact, zero
+        (.Legacy, 2, [.Length(2), .Length(1)], "aa"), // exact, underflow
+        (.Legacy, 2, [.Length(2), .Length(2)], "aa"), // exact, exact
+        (.Legacy, 2, [.Length(2), .Length(3)], "aa"), // exact, overflow
+        (.Legacy, 2, [.Length(3), .Length(0)], "aa"), // overflow, zero
+        (.Legacy, 2, [.Length(3), .Length(1)], "aa"), // overflow, underflow
+        (.Legacy, 2, [.Length(3), .Length(2)], "aa"), // overflow, exact
+        (.Legacy, 2, [.Length(3), .Length(3)], "aa"), // overflow, overflow
+        (.Legacy, 3, [.Length(2), .Length(2)], "aab"), // with stretchlast
+    ]
+    for (flex, width, constraints, expected) in cases {
+        let layout = ratatui.layout.Layout.default().direction(.Horizontal).constraints(constraints).flex(flex)
+        defer layout.release()
+        let areas = layout.split(ratatui.layout.Rect.new(0, 0, width, 1))
+        defer areas.release()
+        std.test.assert_msg(layout_letters(areas.as_ref(), width, expected), "$width: $expected")
+    }
+} }

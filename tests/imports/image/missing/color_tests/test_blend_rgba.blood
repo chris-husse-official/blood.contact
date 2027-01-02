@@ -1,0 +1,24 @@
+// missing: type.struct.generic.public
+namespace image_tests
+
+test "color::tests::test_blend_rgba" { provide { image.Rust } {
+    let a = image.Rgba { f0: [255u8, 255, 255, 255] }
+    let b = image.Rgba { f0: [255u8, 255, 255, 255] }
+    a.blend(b)
+    assert a.f0 == [255, 255, 255, 255]
+
+    let a = image.Rgba { f0: [255u8, 255, 255, 0] }
+    let b = image.Rgba { f0: [255u8, 255, 255, 255] }
+    a.blend(b)
+    assert a.f0 == [255, 255, 255, 255]
+
+    let a = image.Rgba { f0: [255u8, 255, 255, 255] }
+    let b = image.Rgba { f0: [255u8, 255, 255, 0] }
+    a.blend(b)
+    assert a.f0 == [255, 255, 255, 255]
+
+    let a = image.Rgba { f0: [255u8, 255, 255, 0] }
+    let b = image.Rgba { f0: [255u8, 255, 255, 0] }
+    a.blend(b)
+    assert a.f0 == [255, 255, 255, 0]
+} }

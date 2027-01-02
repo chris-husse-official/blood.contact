@@ -1,0 +1,7 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::SpanTotal (line 4893)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().seconds(123_456_789)
+    assert jiff_tests.ok(span.total(jiff.SpanTotal.from_unit(.Day).days_are_24_hours()))? == 1428.8980208333332
+} }

@@ -1,0 +1,16 @@
+// missing: generics.rust_type
+namespace jiff_tests.fmt.strtime
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::Config<C>::lenient (line 556)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.from_date(jiff.civil.date(2025, 4, 30))
+        defer tm.release()
+        assert jiff_tests.err(tm.to_string(b"%F %z"))? == "strftime formatting failed: %z failed: requires time zone offset"
+
+        let config = jiff.fmt.strtime.Config.new().lenient(true)
+        defer config.release()
+        assert jiff_tests.ok(tm.to_string_with_config(config, b"%F %z"))? == "2025-04-30 %z"
+        // Also for a conversion specifier that is unknown.
+        assert jiff_tests.ok(tm.to_string_with_config(config, b"%+ %0"))? == "%+ %0"
+    }
+}

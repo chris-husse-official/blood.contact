@@ -1,0 +1,9 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.buffer
+
+test "ratatui_core::buffer::cell_width::tests::non_katakana_with_halfwidth_dakuten" { provide { ratatui.Rust } {
+    assert "aﾞ".cell_width() == 2
+    assert "1ﾟ".cell_width() == 2
+    assert "あﾞ".cell_width() == 3
+    assert "紅ﾞ".cell_width() == 3
+} }

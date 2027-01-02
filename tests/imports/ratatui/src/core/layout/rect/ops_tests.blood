@@ -1,0 +1,30 @@
+namespace ratatui_tests.core.layout.rect
+
+// Differs: the constants of `Offset` are made with `new`.
+test "ratatui_core::layout::rect::ops::tests::add_offset" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.layout.Rect, ratatui.layout.Offset, ratatui.layout.Rect)> = [
+        (ratatui.layout.Rect.new(3, 4, 5, 6), ratatui.layout.Offset.new(0, 0), ratatui.layout.Rect.new(3, 4, 5, 6)), // zero
+        (ratatui.layout.Rect.new(3, 4, 5, 6), ratatui.layout.Offset.new(1, 2), ratatui.layout.Rect.new(4, 6, 5, 6)), // positive
+        (ratatui.layout.Rect.new(3, 4, 5, 6), ratatui.layout.Offset.new(-1, -2), ratatui.layout.Rect.new(2, 2, 5, 6)), // negative
+        (ratatui.layout.Rect.new(3, 4, 5, 6), ratatui.layout.Offset.new(std.i32.MIN, std.i32.MIN), ratatui.layout.Rect.new(0, 0, 5, 6)), // saturate_negative
+        (ratatui.layout.Rect.new(3, 4, 5, 6), ratatui.layout.Offset.new(std.i32.MAX, std.i32.MAX), ratatui.layout.Rect.new(std.u16.MAX - 5, std.u16.MAX - 6, 5, 6)), // saturate_positive
+    ]
+    for (rect, offset, expected) in cases {
+        assert rect.add(offset) == expected
+        assert offset.add_rect(rect) == expected
+    }
+} }
+
+// Differs: the constants of `Offset` are made with `new`.
+test "ratatui_core::layout::rect::ops::tests::sub_offset" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.layout.Rect, ratatui.layout.Offset, ratatui.layout.Rect)> = [
+        (ratatui.layout.Rect.new(3, 4, 5, 6), ratatui.layout.Offset.new(0, 0), ratatui.layout.Rect.new(3, 4, 5, 6)), // zero
+        (ratatui.layout.Rect.new(3, 4, 5, 6), ratatui.layout.Offset.new(1, 2), ratatui.layout.Rect.new(2, 2, 5, 6)), // positive
+        (ratatui.layout.Rect.new(3, 4, 5, 6), ratatui.layout.Offset.new(-1, -2), ratatui.layout.Rect.new(4, 6, 5, 6)), // negative
+        (ratatui.layout.Rect.new(3, 4, 5, 6), ratatui.layout.Offset.new(std.i32.MAX, std.i32.MAX), ratatui.layout.Rect.new(0, 0, 5, 6)), // saturate_negative
+        (ratatui.layout.Rect.new(3, 4, 5, 6), ratatui.layout.Offset.new(std.i32.MAX, std.i32.MAX).neg(), ratatui.layout.Rect.new(std.u16.MAX - 5, std.u16.MAX - 6, 5, 6)), // saturate_positive
+    ]
+    for (rect, offset, expected) in cases {
+        assert rect.sub(offset) == expected
+    }
+} }

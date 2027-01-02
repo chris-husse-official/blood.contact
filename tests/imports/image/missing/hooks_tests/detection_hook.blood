@@ -1,0 +1,33 @@
+// missing: dyn.by_blood
+namespace image_tests
+
+// Differs: `read_image_boxed`, which calls `read_image` for a `Box` of the decoder, has no meaning in Blood.
+priv struct HooksDetectionMock {}
+
+impl image.ImageDecoder for HooksDetectionMock {
+    fn dimensions(me: Self) -> (u32, u32) { (3, 1) }
+    fn color_type(me: Self) -> image.ColorType { .Rgb8 }
+    fn read_image(me: Self, mut buf: [u8]) -> () fails { image.ImageError } {
+        let output = [255u8, 0, 0, 0, 255, 0, 0, 0, 255]
+        for i in 0..output.len() { buf[i] = output[i] }
+    }
+}
+
+test "hooks::tests::detection_hook" { provide { image.Rust } {
+    image.hooks.register_decoding_hook(image.OsString.from_string("MOCKHOOK"), { _ => .Ok(HooksDetectionMock {}) })
+
+    image.hooks.register_format_detection_hook(
+        image.OsString.from_string("MOCKHOOK"),
+        b"HEAD\x00\x00\x00\x00MOCK",
+        .Some(b"\xff\xff\xff\xff\x00\x00\x00\x00\xff\xff\xff\xff"),
+    )
+
+    let reader = image_tests.io.image_reader_type_ok(image.ImageReader.new(b"HEADJUNKMOCKmore").with_guessed_format())?
+    let img = image_tests.ok(reader.decode())?
+    defer img.release()
+    assert img.as_rgb8() is .Some(rgb) && rgb.as_raw() == b"\xff\x00\x00\x00\xff\x00\x00\x00\xff"
+
+    let image_via_free_function = image_tests.ok(image.load_from_memory(b"HEADJUNKMOCKmore"))?
+    defer image_via_free_function.release()
+    assert image_via_free_function.as_rgb8() is .Some(rgb) && rgb.as_raw() == b"\xff\x00\x00\x00\xff\x00\x00\x00\xff"
+} }

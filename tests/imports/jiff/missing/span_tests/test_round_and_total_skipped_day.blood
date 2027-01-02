@@ -1,0 +1,30 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "span::tests::test_round_and_total_skipped_day" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+
+    // These match @js-temporal/polyfill 0.5.1: rounding and totaling a
+    // duration over a zero-length calendar day return errors.
+    for (zone, d) in [
+        ("Pacific/Kwajalein", jiff.civil.date(1993, 8, 22)),
+        ("Pacific/Apia", jiff.civil.date(2011, 12, 31)),
+        ("Pacific/Fakaofo", jiff.civil.date(2011, 12, 31)),
+    ] {
+        let relative = jiff_tests.ok(d.at(1, 0, 0, 0).in_tz(zone))?
+        defer relative.release()
+        let span = jiff_tests.span().days(1).minutes(17).neg()
+        for smallest in [jiff.Unit.Day, jiff.Unit.Hour] {
+            let options = jiff.SpanRound.new().largest(.Day).smallest(smallest).relative(jiff.SpanRelativeTo.from(relative))
+            assert jiff_tests.err(span.round(options))?.len() > 0
+        }
+        assert jiff_tests.err(span.total(jiff.SpanTotal.from_unit_zoned_date_time((.Day, relative))))?.len() > 0
+
+        // Invariant units don't require measuring the skipped day.
+        let hours = jiff.SpanRound.new().largest(.Hour).smallest(.Hour).relative(jiff.SpanRelativeTo.from(relative))
+        assert jiff_tests.ok(span.round(hours))?.fieldwise().eq(jiff.Span.new().fieldwise())
+        assert jiff_tests.ok(span.total(jiff.SpanTotal.from_unit_zoned_date_time((.Hour, relative))))? == -17.0 / 60.0
+        let days = jiff.SpanRound.new().largest(.Day).smallest(.Hour).relative(jiff.SpanRelativeTo.from(relative))
+        assert jiff_tests.ok(jiff_tests.span().days(1).minutes(17).round(days))?.fieldwise().eq(jiff_tests.span().days(1).fieldwise())
+    }
+} }

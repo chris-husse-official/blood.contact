@@ -1,0 +1,10 @@
+// missing: generics.rust_type
+namespace ratatui_tests.widgets
+
+priv fn logo_draw_tiny(mut frame: ratatui.Frame) needs { ratatui.Rust } {
+    frame.render_widget(ratatui.widgets.RatatuiLogo.tiny(), frame.area())
+}
+
+test "ratatui-widgets/src/logo.rs - logo::RatatuiLogo (line 27)" { provide { ratatui.Rust } {
+    // As in Rust, the example is a function that is compiled and not called.
+} }

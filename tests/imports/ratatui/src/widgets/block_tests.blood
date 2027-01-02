@@ -1,0 +1,126 @@
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::block::tests::border_type_to_string" { provide { ratatui.Rust } {
+    assert ratatui.widgets.BorderType.Plain.to_string() == "Plain"
+    assert ratatui.widgets.BorderType.Rounded.to_string() == "Rounded"
+    assert ratatui.widgets.BorderType.Double.to_string() == "Double"
+    assert ratatui.widgets.BorderType.Thick.to_string() == "Thick"
+    assert ratatui.widgets.BorderType.LightDoubleDashed.to_string() == "LightDoubleDashed"
+    assert ratatui.widgets.BorderType.HeavyDoubleDashed.to_string() == "HeavyDoubleDashed"
+    assert ratatui.widgets.BorderType.LightTripleDashed.to_string() == "LightTripleDashed"
+    assert ratatui.widgets.BorderType.HeavyTripleDashed.to_string() == "HeavyTripleDashed"
+    assert ratatui.widgets.BorderType.LightQuadrupleDashed.to_string() == "LightQuadrupleDashed"
+    assert ratatui.widgets.BorderType.HeavyQuadrupleDashed.to_string() == "HeavyQuadrupleDashed"
+} }
+
+// Differs: functions stand for the constants of `Modifier`; the getter of `Styled` stands for the field `style`.
+test "ratatui_widgets::block::tests::can_be_stylized" { provide { ratatui.Rust } {
+    let block = ratatui.widgets.Block.new().black().on_white().bold().not_dim()
+    defer block.release()
+    assert block.style_().eq(
+        ratatui.prelude.Style.default()
+            .fg(.Black)
+            .bg(.White)
+            .add_modifier(drawn_bold())
+            .remove_modifier(drawn_dim()),
+    )
+} }
+
+// Differs: functions stand for the constants of `Borders`.
+test "ratatui_widgets::block::tests::inner_takes_into_account_the_borders" { provide { ratatui.Rust } {
+    for (borders, area, expected) in [
+        (ratatui.widgets.Borders.empty(), ratatui.layout.Rect.new(0, 0, 0, 0), ratatui.layout.Rect.new(0, 0, 0, 0)),
+        (ratatui.widgets.Borders.empty(), ratatui.layout.Rect.new(0, 0, 1, 1), ratatui.layout.Rect.new(0, 0, 1, 1)),
+        (borders_left(), ratatui.layout.Rect.new(0, 0, 0, 0), ratatui.layout.Rect.new(0, 0, 0, 0)),
+        (borders_left(), ratatui.layout.Rect.new(0, 0, 0, 1), ratatui.layout.Rect.new(0, 0, 0, 1)),
+        (borders_left(), ratatui.layout.Rect.new(0, 0, 1, 1), ratatui.layout.Rect.new(1, 0, 0, 1)),
+        (borders_left(), ratatui.layout.Rect.new(0, 0, 2, 1), ratatui.layout.Rect.new(1, 0, 1, 1)),
+        (borders_top(), ratatui.layout.Rect.new(0, 0, 0, 0), ratatui.layout.Rect.new(0, 0, 0, 0)),
+        (borders_top(), ratatui.layout.Rect.new(0, 0, 1, 0), ratatui.layout.Rect.new(0, 0, 1, 0)),
+        (borders_top(), ratatui.layout.Rect.new(0, 0, 1, 1), ratatui.layout.Rect.new(0, 1, 1, 0)),
+        (borders_top(), ratatui.layout.Rect.new(0, 0, 1, 2), ratatui.layout.Rect.new(0, 1, 1, 1)),
+        (borders_right(), ratatui.layout.Rect.new(0, 0, 0, 0), ratatui.layout.Rect.new(0, 0, 0, 0)),
+        (borders_right(), ratatui.layout.Rect.new(0, 0, 0, 1), ratatui.layout.Rect.new(0, 0, 0, 1)),
+        (borders_right(), ratatui.layout.Rect.new(0, 0, 1, 1), ratatui.layout.Rect.new(0, 0, 0, 1)),
+        (borders_right(), ratatui.layout.Rect.new(0, 0, 2, 1), ratatui.layout.Rect.new(0, 0, 1, 1)),
+        (borders_bottom(), ratatui.layout.Rect.new(0, 0, 0, 0), ratatui.layout.Rect.new(0, 0, 0, 0)),
+        (borders_bottom(), ratatui.layout.Rect.new(0, 0, 1, 0), ratatui.layout.Rect.new(0, 0, 1, 0)),
+        (borders_bottom(), ratatui.layout.Rect.new(0, 0, 1, 1), ratatui.layout.Rect.new(0, 0, 1, 0)),
+        (borders_bottom(), ratatui.layout.Rect.new(0, 0, 1, 2), ratatui.layout.Rect.new(0, 0, 1, 1)),
+        (ratatui.widgets.Borders.all(), ratatui.layout.Rect.new(0, 0, 0, 0), ratatui.layout.Rect.new(0, 0, 0, 0)),
+        (ratatui.widgets.Borders.all(), ratatui.layout.Rect.new(0, 0, 1, 1), ratatui.layout.Rect.new(1, 1, 0, 0)),
+        (ratatui.widgets.Borders.all(), ratatui.layout.Rect.new(0, 0, 2, 2), ratatui.layout.Rect.new(1, 1, 0, 0)),
+        (ratatui.widgets.Borders.all(), ratatui.layout.Rect.new(0, 0, 3, 3), ratatui.layout.Rect.new(1, 1, 1, 1)),
+    ] {
+        let block = ratatui.widgets.Block.new().borders(borders)
+        defer block.release()
+        assert block.inner(area) == expected
+    }
+} }
+
+test "ratatui_widgets::block::tests::regression::inner_saturates_when_padding_sum_overflows" { provide { ratatui.Rust } {
+    for (padding, expected) in [
+        (ratatui.widgets.Padding.new(65535, 1, 0, 0), ratatui.layout.Rect.new(65535, 0, 0, 1)),
+        (ratatui.widgets.Padding.new(0, 0, 65535, 1), ratatui.layout.Rect.new(0, 65535, 1, 0)),
+    ] {
+        let block = ratatui.widgets.Block.new().padding(padding)
+        defer block.release()
+        assert block.inner(ratatui.layout.Rect.new(0, 0, 1, 1)) == expected
+    }
+} }
+
+test "ratatui-widgets/src/block.rs - block::Block (line 151)" { provide { ratatui.Rust } {
+    let block = ratatui.widgets.Block.bordered().red().on_white().bold()
+    block.release()
+} }
+
+test "ratatui-widgets/src/block.rs - block::Block<'a>::border_style (line 512)" { provide { ratatui.Rust } {
+    ratatui.widgets.Block.bordered().border_style(ratatui.prelude.Style.new().blue()).release()
+} }
+
+// Differs: functions stand for the constants of `Borders`.
+test "ratatui-widgets/src/block.rs - block::Block<'a>::bordered (line 288)" { provide { ratatui.Rust } {
+    let bordered = ratatui.widgets.Block.bordered()
+    defer bordered.release()
+    let block = ratatui.widgets.Block.new().borders(ratatui.widgets.Borders.all())
+    defer block.release()
+    assert bordered.eq(block)
+} }
+
+// Differs: functions stand for the constants of `Borders`.
+test "ratatui-widgets/src/block.rs - block::Block<'a>::borders (line 574)" { provide { ratatui.Rust } {
+    ratatui.widgets.Block.new().borders(borders_left().bitor(borders_right())).release()
+} }
+
+test "ratatui-widgets/src/block.rs - block::Block<'a>::merge_borders (line 675)" { provide { ratatui.Rust } {
+    // Given several blocks with plain borders (1)
+    ratatui.widgets.Block.bordered().release()
+    // and other blocks with thick borders (2) which are rendered on top of the first
+    ratatui.widgets.Block.bordered()
+        .border_type(.Thick)
+        .merge_borders(.Exact)
+        .release()
+} }
+
+// Differs: `Padding::zero` stands for `Padding::ZERO`.
+test "ratatui-widgets/src/block.rs - block::Block<'a>::padding (line 638)" { provide { ratatui.Rust } {
+    ratatui.widgets.Block.bordered().padding(ratatui.widgets.Padding.zero()).release()
+} }
+
+test "ratatui-widgets/src/block.rs - block::Block<'a>::padding (line 650)" { provide { ratatui.Rust } {
+    ratatui.widgets.Block.bordered().padding(ratatui.widgets.Padding.horizontal(2)).release()
+} }
+
+test "ratatui_widgets::block::tests::border_type_from_str" { provide { ratatui.Rust } {
+    assert (try ratatui.widgets.BorderType.from_str("Plain")) == .Ok(.Plain)
+    assert (try ratatui.widgets.BorderType.from_str("Rounded")) == .Ok(.Rounded)
+    assert (try ratatui.widgets.BorderType.from_str("Double")) == .Ok(.Double)
+    assert (try ratatui.widgets.BorderType.from_str("Thick")) == .Ok(.Thick)
+    assert (try ratatui.widgets.BorderType.from_str("LightDoubleDashed")) == .Ok(.LightDoubleDashed)
+    assert (try ratatui.widgets.BorderType.from_str("HeavyDoubleDashed")) == .Ok(.HeavyDoubleDashed)
+    assert (try ratatui.widgets.BorderType.from_str("LightTripleDashed")) == .Ok(.LightTripleDashed)
+    assert (try ratatui.widgets.BorderType.from_str("HeavyTripleDashed")) == .Ok(.HeavyTripleDashed)
+    assert (try ratatui.widgets.BorderType.from_str("LightQuadrupleDashed")) == .Ok(.LightQuadrupleDashed)
+    assert (try ratatui.widgets.BorderType.from_str("HeavyQuadrupleDashed")) == .Ok(.HeavyQuadrupleDashed)
+    assert (try ratatui.widgets.BorderType.from_str("")) == .Err(.VariantNotFound)
+} }

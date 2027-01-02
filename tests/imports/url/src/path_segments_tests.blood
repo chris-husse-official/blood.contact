@@ -1,0 +1,43 @@
+namespace url_tests
+
+test "src/path_segments.rs - path_segments::PathSegmentsMut (line 21)" { provide { url.Rust } {
+    let u = url.Url.parse("mailto:me@example.com")?
+    defer u.release()
+    assert url_tests.lib_no_segments(mut u)
+
+    let u = url.Url.parse("http://example.net/foo/index.html")?
+    defer u.release()
+    let assert .Ok(segments) = u.path_segments_mut()
+    segments.pop().release()
+    segments.push("img").release()
+    segments.push("2/100%.png").release()
+    segments.release()
+    assert u.as_str() == "http://example.net/foo/img/2%2F100%25.png"
+} }
+
+test "src/path_segments.rs - path_segments::PathSegmentsMut<'_>::clear (line 84)" { provide { url.Rust } {
+    let u = url.Url.parse("https://github.com/servo/rust-url/")?
+    defer u.release()
+    let assert .Ok(segments) = u.path_segments_mut()
+    segments.clear().release()
+    segments.push("logout").release()
+    segments.release()
+    assert u.as_str() == "https://github.com/logout"
+} }
+
+test "src/path_segments.rs - path_segments::PathSegmentsMut<'_>::pop_if_empty (line 116)" { provide { url.Rust } {
+    let u = url.Url.parse("https://github.com/servo/rust-url/")?
+    defer u.release()
+    let assert .Ok(segments) = u.path_segments_mut()
+    segments.push("pulls").release()
+    segments.release()
+    assert u.as_str() == "https://github.com/servo/rust-url//pulls"
+
+    let u = url.Url.parse("https://github.com/servo/rust-url/")?
+    defer u.release()
+    let assert .Ok(segments) = u.path_segments_mut()
+    segments.pop_if_empty().release()
+    segments.push("pulls").release()
+    segments.release()
+    assert u.as_str() == "https://github.com/servo/rust-url/pulls"
+} }

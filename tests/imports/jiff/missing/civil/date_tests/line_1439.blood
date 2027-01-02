@@ -1,0 +1,12 @@
+// missing: type.std.duration.long
+namespace jiff_tests.civil
+
+// Differs: date(9999, 12, 31) and date(-9999, 1, 1) stand for `Date::MAX` and `Date::MIN`, SignedDuration.new(..) for `SignedDuration::MAX` and `MIN`.
+test "src/civil/date.rs - civil::date::Date::saturating_add (line 1439)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 3, 31)
+    assert jiff.civil.date(9999, 12, 31).eq(d.saturating_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().years(9000))))
+    assert jiff.civil.date(-9999, 1, 1).eq(d.saturating_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().years(19000).neg())))
+    assert jiff.civil.date(9999, 12, 31).eq(d.saturating_add(jiff.civil.DateArithmetic.from_signed_duration(jiff.SignedDuration.new(std.i64.MAX, 999999999))))
+    assert jiff.civil.date(-9999, 1, 1).eq(d.saturating_add(jiff.civil.DateArithmetic.from_signed_duration(jiff.SignedDuration.new(std.i64.MIN, -999999999))))
+    assert jiff.civil.date(9999, 12, 31).eq(d.saturating_add(jiff.civil.DateArithmetic.from_duration(std.time.Duration.MAX)))
+} }

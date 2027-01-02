@@ -1,0 +1,7 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span::fieldwise (line 1442)" { provide { jiff.Rust } {
+    assert jiff_tests.span().minutes(120).fieldwise().ne_span_fieldwise(jiff_tests.span().hours(2).fieldwise())
+    assert jiff_tests.ok(jiff_tests.span().minutes(120).compare(jiff.SpanCompare.from_span(jiff_tests.span().hours(2))))? is .Equal
+} }

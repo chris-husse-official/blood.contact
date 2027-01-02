@@ -1,0 +1,17 @@
+// missing: lifetime.impl_for_some
+namespace jiff_tests.fmt.temporal
+
+// Differs: `offset(0)` stands for the constant `Offset::UTC`.
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_offset (line 909)" { provide { jiff.Rust } {
+    let utc = jiff.fmt.temporal.Pieces.from_date_time(jiff.civil.date(1970, 1, 1).at(0, 0, 0, 0)).with_offset(jiff.fmt.temporal.PiecesOffset.from_offset(jiff.tz.offset(0)))
+    defer utc.release()
+    assert utc.to_string() == "1970-01-01T00:00:00+00:00"
+
+    let zulu = jiff.fmt.temporal.Pieces.from_date_time(jiff.civil.date(1970, 1, 1).at(0, 0, 0, 0)).with_offset(.Zulu)
+    defer zulu.release()
+    assert zulu.to_string() == "1970-01-01T00:00:00Z"
+
+    let minus = jiff.fmt.temporal.Pieces.from_date_time(jiff.civil.date(1970, 1, 1).at(0, 0, 0, 0)).with_offset(jiff.fmt.temporal.PiecesOffset.from_pieces_numeric_offset(jiff.fmt.temporal.PiecesNumericOffset.from(jiff.tz.offset(0)).with_negative_zero()))
+    defer minus.release()
+    assert minus.to_string() == "1970-01-01T00:00:00-00:00"
+} }

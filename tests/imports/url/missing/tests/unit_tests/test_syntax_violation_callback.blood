@@ -1,0 +1,14 @@
+// missing: type.closure.param.option
+namespace url_tests.tests
+
+test "tests/unit.rs - test_syntax_violation_callback" { provide { url.Rust } {
+    let violation: Option<url.SyntaxViolation> = .None
+    let u = url.Url.options().syntax_violation_callback(.Some({ v => { violation = .Some(v) } })).parse("http:////mozilla.org:42")?
+    defer u.release()
+    assert u.port() is .Some(42u16)
+
+    let assert .Some(v) = violation
+    assert v == .ExpectedDoubleSlash
+    assert v.description() == "expected //"
+    assert v.to_string() == "expected //"
+} }

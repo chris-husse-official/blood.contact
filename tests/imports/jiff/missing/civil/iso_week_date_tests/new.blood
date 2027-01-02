@@ -1,0 +1,20 @@
+// missing: const.associated
+namespace jiff_tests.civil
+
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::new (line 204)" { provide { jiff.Rust } {
+    // The year 1949 does not contain a leap week.
+    assert jiff_tests.err(jiff.civil.ISOWeekDate.new(1949, 53, .Monday))?.len() > 0
+
+    // Examples of dates at or exceeding the maximum.
+    let max = jiff_tests.ok(jiff.civil.ISOWeekDate.new(9999, 52, .Friday))?
+    assert max.eq(jiff.civil.ISOWeekDate.MAX)
+    assert max.date().eq(jiff.civil.date(9999, 12, 31))
+    assert jiff_tests.err(jiff.civil.ISOWeekDate.new(9999, 52, .Saturday))?.len() > 0
+    assert jiff_tests.err(jiff.civil.ISOWeekDate.new(9999, 53, .Monday))?.len() > 0
+
+    // Examples of dates at or exceeding the minimum.
+    let min = jiff_tests.ok(jiff.civil.ISOWeekDate.new(-9999, 1, .Monday))?
+    assert min.eq(jiff.civil.ISOWeekDate.MIN)
+    assert min.date().eq(jiff.civil.date(-9999, 1, 1))
+    assert jiff_tests.err(jiff.civil.ISOWeekDate.new(-10000, 52, .Sunday))?.len() > 0
+} }

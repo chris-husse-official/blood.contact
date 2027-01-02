@@ -1,0 +1,8 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span::get_hours (line 1178)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().hours(3).minutes(120)
+    assert span.get_hours() == 3
+    assert jiff_tests.ok(span.total(jiff.SpanTotal.from_unit(.Hour)))? == 5.0
+} }

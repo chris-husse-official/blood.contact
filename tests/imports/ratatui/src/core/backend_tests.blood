@@ -1,0 +1,18 @@
+namespace ratatui_tests.core
+
+test "ratatui_core::backend::tests::clear_type_tostring" { provide { ratatui.Rust } {
+    assert ratatui.backend.ClearType.All.to_string() == "All"
+    assert ratatui.backend.ClearType.AfterCursor.to_string() == "AfterCursor"
+    assert ratatui.backend.ClearType.BeforeCursor.to_string() == "BeforeCursor"
+    assert ratatui.backend.ClearType.CurrentLine.to_string() == "CurrentLine"
+    assert ratatui.backend.ClearType.UntilNewLine.to_string() == "UntilNewLine"
+} }
+
+test "ratatui_core::backend::tests::clear_type_from_str" { provide { ratatui.Rust } {
+    assert (try ratatui.backend.ClearType.from_str("All")) == .Ok(.All)
+    assert (try ratatui.backend.ClearType.from_str("AfterCursor")) == .Ok(.AfterCursor)
+    assert (try ratatui.backend.ClearType.from_str("BeforeCursor")) == .Ok(.BeforeCursor)
+    assert (try ratatui.backend.ClearType.from_str("CurrentLine")) == .Ok(.CurrentLine)
+    assert (try ratatui.backend.ClearType.from_str("UntilNewLine")) == .Ok(.UntilNewLine)
+    assert (try ratatui.backend.ClearType.from_str("")) == .Err(.VariantNotFound)
+} }

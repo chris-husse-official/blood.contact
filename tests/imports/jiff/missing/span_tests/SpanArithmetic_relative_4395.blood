@@ -1,0 +1,8 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::SpanArithmetic<'a>::relative (line 4395)" { provide { jiff.Rust } {
+    let date = jiff.civil.date(2024, 1, 1)
+    let add = jiff.SpanArithmetic.from_span(jiff_tests.span().days(29)).relative(jiff.SpanRelativeTo.from_date(date))
+    assert jiff_tests.ok(jiff_tests.span().months(1).checked_add(add))?.eq(jiff_tests.span().months(2).fieldwise())
+} }

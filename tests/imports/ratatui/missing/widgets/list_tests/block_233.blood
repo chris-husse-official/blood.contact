@@ -1,0 +1,9 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/list.rs - list::List<'a>::block (line 233)" { provide { ratatui.Rust } {
+    let items = ["Item 1"]
+    let block = ratatui.widgets.Block.bordered().title("List")
+    let list = ratatui.widgets.List.new(items).block(move block)
+    list.release()
+} }

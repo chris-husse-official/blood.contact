@@ -1,0 +1,56 @@
+// missing: impl_arg.read_write
+namespace image_tests.tests
+
+/// `Limits` with width/height smaller than the test image
+priv fn limits_png_width_height() -> image.Limits needs { image.Rust } {
+    let limits = image.Limits.no_limits()
+    limits.max_image_width = .Some(128)
+    limits.max_image_height = .Some(128)
+    limits
+}
+
+/// `Limits` with allocation limit smaller than the test image
+priv fn limits_png_allocation() -> image.Limits needs { image.Rust } {
+    let limits = image.Limits.no_limits()
+    limits.max_alloc = .Some(128 * 128 * 3) // matches dimension limits for RGB images
+    limits
+}
+
+/// `Limits` that allow decoding this image without issues
+priv fn limits_png_permissive() -> image.Limits needs { image.Rust } {
+    let limits = image.Limits.no_limits()
+    limits.max_image_width = .Some(256)
+    limits.max_image_height = .Some(256)
+    limits.max_alloc = .Some(256 * 256 * 5) // `* 3` would be an exact fit for RGB; `* 5` allows some slack space
+    limits
+}
+
+priv fn limits_png_load(input: [u8], move limits: image.Limits) -> std.Result<image.DynamicImage, image.ImageError> needs { image.Rust } {
+    let reader = image.ImageReader.new(input)
+    reader.set_format(.Png)
+    reader.limits(move limits)
+    reader.decode()
+}
+
+test "tests/limits.rs - png" { provide { image.Rust } {
+    let img = image.RgbImage.new(256, 256)
+    defer img.release()
+    let bytes: Vec<u8> = []
+    image_tests.ok(img.write_to(mut bytes, .Png))?
+
+    // sanity check that our image loads successfully without limits
+    image_tests.ok(image.load_from_memory_with_format(bytes, .Png))?.release()
+    // check that the limits implementation is not overly restrictive
+    image_tests.ok(limits_png_load(bytes, limits_png_permissive()))?.release()
+    // image::ImageReader
+    assert image_tests.err_of(limits_png_load(bytes, limits_png_width_height()), { move x => x.release() })?.len() > 0
+    assert image_tests.err_of(limits_png_load(bytes, limits_png_allocation()), { move x => x.release() })?.len() > 0
+
+    // PngDecoder
+    let decoder = image_tests.ok(image.codecs.png.PngDecoder.new(bytes))?
+    defer decoder.release()
+    assert image_tests.err(decoder.set_limits(limits_png_width_height()))?.len() > 0
+
+    // Custom constructor on PngDecoder
+    assert image_tests.err_of(image.codecs.png.PngDecoder.with_limits(bytes, limits_png_width_height()), { move x => x.release() })?.len() > 0
+} }

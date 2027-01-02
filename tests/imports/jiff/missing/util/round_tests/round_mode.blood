@@ -1,0 +1,11 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.util
+
+// Differs: `SpanRound.new().smallest(.Hour)` stands for `Unit::Hour`, which Rust converts to it.
+test "src/util/round.rs - util::round::RoundMode (line 275)" { provide { jiff.Rust } {
+    // The default rounds like how you were taught in school:
+    assert jiff_tests.ok(jiff_tests.span().hours(1).minutes(59).round(jiff.SpanRound.new().smallest(.Hour)))?.eq(jiff_tests.span().hours(2).fieldwise())
+    // But we can change the mode, e.g., truncation:
+    let options = jiff.SpanRound.new().smallest(.Hour).mode(jiff.RoundMode.Trunc)
+    assert jiff_tests.ok(jiff_tests.span().hours(1).minutes(59).round(options))?.eq(jiff_tests.span().hours(1).fieldwise())
+} }

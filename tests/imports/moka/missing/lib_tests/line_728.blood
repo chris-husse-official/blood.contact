@@ -1,0 +1,14 @@
+// missing: generics.rust_type
+namespace moka_tests
+
+test "src/lib.rs - doctests::ReadMeDoctests (line 728)" { provide { moka.Rust } {
+    let cache = moka.sync.Cache.builder<i32, str>()
+        // A weigher closure takes the key and the value and returns a u32 representing the
+        // relative size of the entry. Here, we use the byte length of the value.
+        .weigher((), { _, _key, value => std.num.min<u64>(value.len(), std.u32.MAX.to_u64()).to_u32() })
+        // This cache will hold up to 32MiB of values.
+        .max_capacity(32 * 1024 * 1024)
+        .build()
+    defer cache.release()
+    cache.insert(0, "zero")
+} }

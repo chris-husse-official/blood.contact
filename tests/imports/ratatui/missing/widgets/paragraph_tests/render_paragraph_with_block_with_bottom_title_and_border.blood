@@ -1,0 +1,22 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+priv fn paragraph_case_render_paragraph_with_block_with_bottom_title_and_border(paragraph: ratatui.widgets.Paragraph, lines: [str]) needs { ratatui.Rust, std.test.Asserts } {
+    let expected = paragraph_lines(lines)
+    defer expected.release()
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, expected.area().width, expected.area().height))
+    defer buffer.release()
+    paragraph.duplicate().render(buffer.area(), mut buffer)
+    assert buffer.eq(expected)
+}
+
+// Differs: `paragraph_lines` stands for `Buffer::with_lines`, which takes any iterator: the same `empty` and `set_line`.
+// Differs: `duplicate` and `render` stand for `render` of `&Paragraph`.
+// Differs: `Borders.from_name` stands for the constant `Borders::BOTTOM`.
+test "ratatui_widgets::paragraph::tests::test_render_paragraph_with_block_with_bottom_title_and_border" { provide { ratatui.Rust } {
+    let assert .Some(bottom) = ratatui.widgets.Borders.from_name("BOTTOM")
+    let block = ratatui.widgets.Block.new().borders(bottom).title_position(.Bottom).title("Title")
+    let paragraph = ratatui.widgets.Paragraph.new("Hello, world!").block(move block)
+    defer paragraph.release()
+    paragraph_case_render_paragraph_with_block_with_bottom_title_and_border(paragraph, ["Hello, world!  ", "Title──────────"])
+} }

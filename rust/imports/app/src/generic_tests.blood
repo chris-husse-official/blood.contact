@@ -1,0 +1,47 @@
+/// Generic types with the bounds of their `impl`s, for every type of Blood that has them.
+namespace imports_app
+
+test "a map with texts as keys" {
+    provide { front.Rust } {
+        let map = front.Map.new<str, u64>()
+        defer { map.release() }
+        assert map.is_empty() && map.insert("Größe", 1) is .None && map.insert("b", 2) is .None
+        assert map.insert("Größe", 3) == .Some(1)
+        assert map.len() == 2 && map.get("Größe") == .Some(3) && map.get("c") is .None
+        let seen: Vec<str> = []
+        for (key, value) in map.iter() { seen.push("$key=$value") }
+        assert seen == ["Größe=3", "b=2"]
+    }
+}
+
+test "a map with numbers as keys" {
+    provide { front.Rust } {
+        let map = front.Map.new<i32, Vec<str>>()
+        defer { map.release() }
+        assert map.insert(-1, ["a", "b"]) is .None && map.insert(2, []) is .None
+        assert map.get(-1) is .Some(words) && words == ["a", "b"]
+        assert map.insert(-1, ["c"]) == .Some(["a", "b"]) && map.len() == 2
+    }
+}
+
+/// One method asks for `Copy`, and nothing else does.
+test "a cell of texts" {
+    provide { front.Rust } {
+        let cell = front.Cell.new("old")
+        assert cell.swap("new") == "old"
+        assert cell.into_inner() == "new"
+    }
+}
+
+test "numbers that are Rust's own" {
+    provide { back.Rust } {
+        let (numbers, words) = (back.Bag.new<u64>(), back.Bag.new<str>())
+        defer { numbers.release(); words.release() }
+        assert numbers.largest() is .None
+        // Without `exact` a number is as wide as every other value of Blood.
+        assert back.width(numbers) == 8 && back.width(words) > 8
+        for n in [3u64, 18446744073709551615, 7] { numbers.add(n) }
+        for word in ["b", "c", "a"] { words.add(word.clone()) }
+        assert numbers.largest() == .Some(18446744073709551615) && words.largest() == .Some("c")
+    }
+}

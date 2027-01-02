@@ -1,0 +1,11 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+// Differs: `line_modifier` stands for the constant of a modifier.
+test "ratatui-core/src/text/text.rs - text::text::Text<'a>::styled (line 259)" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.default().fg(.Yellow).add_modifier(line_modifier("ITALIC"))
+    let borrowed = ratatui.prelude.Text.styled("The first line\nThe second line", style)
+    defer borrowed.release()
+    let owned = ratatui.prelude.Text.styled("The first line\nThe second line".clone(), style)
+    defer owned.release()
+} }

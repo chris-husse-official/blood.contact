@@ -1,0 +1,11 @@
+// missing: type.struct.mixed
+namespace ratatui_tests.core.buffer
+
+// Differs: `Cell::EMPTY` is `Cell::default()`.
+test "ratatui_core::buffer::cell::tests::set_style" { provide { ratatui.Rust } {
+    let cell = ratatui.buffer.Cell.default()
+    defer cell.release()
+    cell.set_style(ratatui.prelude.Style.new().fg(.Red).bg(.Blue)).release()
+    assert cell.fg == .Red
+    assert cell.bg == .Blue
+} }

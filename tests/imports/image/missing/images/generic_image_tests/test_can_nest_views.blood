@@ -1,0 +1,24 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+// Differs: `from_raw` with the bytes of all pixels for `from_pixel`.
+test "images::generic_image::tests::test_can_nest_views" { provide { image.Rust } {
+    let source = generic_image_red()
+    defer source.release()
+
+    let sub1 = source.sub_image(0, 0, 2, 2)
+    let sub2 = sub1.sub_image(1, 1, 1, 1)
+    sub2.put_pixel(0, 0, image.Rgba { f0: [0, 0, 0, 0] })
+    sub2.release()
+    sub1.release()
+
+    assert source.get_pixel(1, 1) == image.Rgba { f0: [0, 0, 0, 0] }
+
+    let view1 = source.view(0, 0, 2, 2)
+    defer view1.release()
+    assert source.get_pixel(1, 1) == view1.get_pixel(1, 1)
+
+    let view2 = view1.view(1, 1, 1, 1)
+    defer view2.release()
+    assert source.get_pixel(1, 1) == view2.get_pixel(0, 0)
+} }

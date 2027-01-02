@@ -1,0 +1,7 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/paragraph.rs - paragraph::Paragraph<'a>::style (line 190)" { provide { ratatui.Rust } {
+    let paragraph = ratatui.widgets.Paragraph.new("Hello, world!").style(ratatui.prelude.Style.new().red().on_white())
+    paragraph.release()
+} }

@@ -1,0 +1,16 @@
+// missing: type.struct.generic.public
+namespace image_tests.images
+
+/// The function `test_grayscale` of Rust's tests, where the alpha is preserved.
+priv fn dynimage_grayscale_rgba16(move img: image.DynamicImage) needs { image.Rust, std.test.Asserts } {
+    defer img.release()
+    img.put_pixel(0, 0, image.Rgba { f0: [255, 0, 0, 100] })
+    let gray = img.grayscale()
+    defer gray.release()
+    assert gray.get_pixel(0, 0) == image.Rgba { f0: [54, 54, 54, 100] }
+}
+
+test "images::dynimage::test::test_grayscale_rgba16" { provide { image.Rust } {
+    dynimage_grayscale_rgba16(image.DynamicImage.new_rgba16(1, 1))
+    dynimage_grayscale_rgba16(image.DynamicImage.new(1, 1, .Rgba16))
+} }

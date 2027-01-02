@@ -1,0 +1,1006 @@
+namespace jiff_tests.fmt.strtime
+
+/// What `BrokenDownTime.parse` says about an input that doesn't match.
+priv fn mod_parse_error(format: [u8], input: [u8]) -> str needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    jiff_tests.err_of(jiff.fmt.strtime.BrokenDownTime.parse(format, input), { move tm => tm.release() })?
+}
+
+/// Rust's `strftime(..).to_string()`.
+priv fn mod_shown(move display: jiff.fmt.strtime.Display) -> str needs { jiff.Rust } {
+    defer display.release()
+    display.to_string()
+}
+
+test "fmt::strtime::tests::parse_non_delimited" {
+    provide { jiff.Rust } {
+        let ts = jiff_tests.ok(jiff.Timestamp.strptime(b"%Y%m%d-%H%M%S%z", b"20240730-005625+0400"))?
+        assert ts.to_string() == "2024-07-29T20:56:25Z"
+        let zdt = jiff_tests.ok(jiff.ZonedDateTime.strptime(b"%Y%m%d-%H%M%S%z", b"20240730-005625+0400"))?
+        defer zdt.release()
+        assert zdt.to_string() == "2024-07-30T00:56:25+04:00[+04:00]"
+    }
+}
+
+test "fmt::strtime::tests::parse_zoned_datetime_out_of_range" {
+    provide { jiff.Rust } {
+        if !jiff.tz.db().is_definitively_empty() {
+            let high = jiff_tests.err_of(jiff.ZonedDateTime.strptime(b"%F %T %z %Q", b"9999-12-31 23:59:59 +0900 Asia/Tokyo"), { move zdt => zdt.release() })?
+            assert high == "error converting datetime to instant in time zone Asia/Tokyo: converting datetime with time zone offset `+09` to timestamp overflowed: parameter 'Unix timestamp seconds' is not in the required range of -377705023201..=253402207200"
+            let low = jiff_tests.err_of(jiff.ZonedDateTime.strptime(b"%F %T %::z %Q", b"-9999-01-01 00:00:00 -04:56:02 America/New_York"), { move zdt => zdt.release() })?
+            assert low == "error converting datetime to instant in time zone America/New_York: converting datetime with time zone offset `-04:56:02` to timestamp overflowed: parameter 'Unix timestamp seconds' is not in the required range of -377705023201..=253402207200"
+        }
+    }
+}
+
+test "fmt::strtime::tests::iana_time_zone_from_zoned" {
+    provide { jiff.Rust } {
+        if !jiff.tz.db().is_definitively_empty() {
+            let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 15).at(16, 24, 59, 0).in_tz("America/New_York"))?
+            defer zdt.release()
+            let tm = jiff.fmt.strtime.BrokenDownTime.from_zoned_date_time(zdt)
+            defer tm.release()
+            assert tm.iana_time_zone() is .Some(id) && id == "America/New_York"
+            assert jiff_tests.ok(tm.to_string(b"%Q %Z"))? == "America/New_York EDT"
+
+            tm.set_iana_time_zone(.None)
+            assert tm.iana_time_zone() is .None
+            assert jiff_tests.ok(tm.to_string(b"%Q %Z"))? == "-0400 EDT"
+
+            tm.set_iana_time_zone(.Some("Australia/Tasmania"))
+            assert tm.iana_time_zone() is .Some(id) && id == "Australia/Tasmania"
+        }
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime (line 21)" {
+    provide { jiff.Rust } {
+        let date1 = jiff_tests.ok(jiff.civil.Date.strptime(b"%Y-%m-%d is a %A", b"2024-07-15 is a Monday"))?
+        assert date1.to_string() == "2024-07-15"
+        let date2 = jiff_tests.ok(jiff.civil.Date.strptime(b"%Y-%m-%d is a %A", b"2024-07-15 is a Monday"))?
+        assert date2.to_string() == "2024-07-15"
+        // 2024-07-15 was not a Tuesday.
+        assert jiff_tests.err(jiff.civil.Date.strptime(b"%Y-%m-%d is a %A", b"2024-07-15 is a Tuesday"))?.len() > 0
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime (line 37)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 15).at(17, 30, 59, 0).in_tz("Australia/Hobart"))?
+        defer zdt.release()
+        // %-I instead of %I means no padding.
+        let string = mod_shown(zdt.strftime(b"%A, %B %d, %Y at %-I:%M%P %Z"))
+        assert string == "Monday, July 15, 2024 at 5:30pm AEST"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime (line 50)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.ZonedDateTime.strptime(b"%A, %B %d, %Y at %-I:%M%P %:Q", b"Monday, July 15, 2024 at 5:30pm Australia/Hobart"))?
+        defer zdt.release()
+        let expected = jiff_tests.ok(jiff.civil.date(2024, 7, 15).at(17, 30, 0, 0).in_tz("Australia/Hobart"))?
+        defer expected.release()
+        assert zdt.eq(expected)
+    }
+}
+
+// Differs: `BrokenDownTime.from_time` stands for the `Into` of the parameter of `format`.
+test "src/fmt/strtime/mod.rs - fmt::strtime (line 81)" {
+    provide { jiff.Rust } {
+        let t = jiff.civil.time(23, 59, 59, 0)
+        assert jiff_tests.err(jiff.fmt.strtime.format(b"%Y", jiff.fmt.strtime.BrokenDownTime.from_time(t)))? == "strftime formatting failed: %Y failed: requires date to format"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime (line 98)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"%Y%m%d", b"20240715"))?
+        defer tm.release()
+        let date = jiff_tests.ok(tm.to_date())?
+        assert date.to_string() == "2024-07-15"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime (line 108)" {
+    provide { jiff.Rust } {
+        assert jiff_tests.err_of(jiff.fmt.strtime.parse(b"%Y%m%d", b"9990715"), { move tm => tm.release() })?.len() > 0
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime (line 121)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"%Y%m%d", b"09990715"))?
+        defer tm.release()
+        let date = jiff_tests.ok(tm.to_date())?
+        assert date.to_string() == "0999-07-15"
+        // The leading zero is written by default when formatting.
+        assert mod_shown(date.strftime(b"%Y%m%d")) == "09990715"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::parse (line 310)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"%a, %d %b %Y %T %z", b"Mon, 15 Jul 2024 16:24:59 -0400"))?
+        defer tm.release()
+        let zdt = jiff_tests.ok(tm.to_zoned_datetime())?
+        defer zdt.release()
+        let tz = jiff.tz.offset(-4).to_time_zone()
+        let expected = jiff_tests.ok(jiff.civil.date(2024, 7, 15).at(16, 24, 59, 0).to_zoned_datetime(move tz))?
+        defer expected.release()
+        assert zdt.eq(expected)
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::parse (line 338)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"%Y-%m-%dT%H:%M:%S%.f%:z", b"2024-07-15T16:24:59.123456789-04:00"))?
+        defer tm.release()
+        let zdt = jiff_tests.ok(tm.to_zoned_datetime())?
+        defer zdt.release()
+        let expected = jiff_tests.ok(jiff.civil.date(2024, 7, 15).at(16, 24, 59, 123_456_789).in_tz("America/New_York"))?
+        defer expected.release()
+        assert zdt.eq(expected)
+    }
+}
+
+// Differs: `BrokenDownTime.from_zoned_date_time` stands for the `Into` of the parameter of `format`.
+test "src/fmt/strtime/mod.rs - fmt::strtime::format (line 386)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 15).at(16, 24, 59, 0).in_tz("America/New_York"))?
+        defer zdt.release()
+        let string = jiff_tests.ok(jiff.fmt.strtime.format(b"%a, %-d %b %Y %T %z", jiff.fmt.strtime.BrokenDownTime.from_zoned_date_time(zdt)))?
+        assert string == "Mon, 15 Jul 2024 16:24:59 -0400"
+    }
+}
+
+// Differs: `BrokenDownTime.from_zoned_date_time` stands for the `Into` of the parameter of `format`.
+test "src/fmt/strtime/mod.rs - fmt::strtime::format (line 406)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 15).at(16, 24, 59, 0).in_tz("America/New_York"))?
+        defer zdt.release()
+        let string = jiff_tests.ok(jiff.fmt.strtime.format(b"%a %b %e %I:%M:%S %p %Z %Y", jiff.fmt.strtime.BrokenDownTime.from_zoned_date_time(zdt)))?
+        assert string == "Mon Jul 15 04:24:59 PM EDT 2024"
+    }
+}
+
+// Differs: `BrokenDownTime.from_zoned_date_time` stands for the `Into` of the parameter of `format`.
+test "src/fmt/strtime/mod.rs - fmt::strtime::format (line 418)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 15).at(16, 24, 59, 123_456_789).in_tz("America/New_York"))?
+        defer zdt.release()
+        let string = jiff_tests.ok(jiff.fmt.strtime.format(b"%Y-%m-%dT%H:%M:%S%.f%:z", jiff.fmt.strtime.BrokenDownTime.from_zoned_date_time(zdt)))?
+        assert string == "2024-07-15T16:24:59.123456789-04:00"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::Display (line 3335)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 15).at(16, 24, 59, 0).in_tz("America/New_York"))?
+        defer zdt.release()
+        assert mod_shown(zdt.strftime(b"%a, %-d %b %Y %T %z")) == "Mon, 15 Jul 2024 16:24:59 -0400"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::Display (line 3347)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 15).at(16, 24, 59, 0).in_tz("America/New_York"))?
+        defer zdt.release()
+        let string = "the date is: ${mod_shown(zdt.strftime(b"%-m/%-d/%-Y"))}"
+        assert string == "the date is: 7/15/2024"
+    }
+}
+
+// Differs: `ZonedDateTime.default` stands for the constant `ZonedDateTime::UNIX_EPOCH`.
+test "src/fmt/strtime/mod.rs - fmt::strtime::Display (line 3363)" {
+    provide { jiff.Rust } {
+        let zdt = jiff.ZonedDateTime.default()
+        defer zdt.release()
+        assert mod_shown(zdt.strftime(b"%Y %")) == "1970 %"
+    }
+}
+
+// Differs: `ZonedDateTime.default` stands for the constant `ZonedDateTime::UNIX_EPOCH`, and `BrokenDownTime.from_zoned_date_time` for the `Into` of the parameter of `format`.
+test "src/fmt/strtime/mod.rs - fmt::strtime::Display (line 3374)" {
+    provide { jiff.Rust } {
+        let zdt = jiff.ZonedDateTime.default()
+        defer zdt.release()
+        let error = jiff_tests.err(jiff.fmt.strtime.format(b"%Y %", jiff.fmt.strtime.BrokenDownTime.from_zoned_date_time(zdt)))?
+        assert error == "strftime formatting failed: invalid format string, expected byte after `%`, but found end of format string"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::parse (line 976)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%m/%d/%y", b"7/14/24"))?
+        defer tm.release()
+        let day = jiff_tests.ok(tm.to_date())?
+        assert day.eq(jiff.civil.date(2024, 7, 14))
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::parse_prefix (line 1022)" {
+    provide { jiff.Rust } {
+        let input = "7/14/2499"
+        let (tm, offset) = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse_prefix(b"%m/%d/%y", std.bytes.of_str(input).view_of()))?
+        defer tm.release()
+        let day = jiff_tests.ok(tm.to_date())?
+        assert day.eq(jiff.civil.date(2024, 7, 14))
+        assert offset == 7
+        assert input[offset..] == "99"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::parse_prefix (line 1040)" {
+    provide { jiff.Rust } {
+        let input = "7/14/24"
+        let (tm, offset) = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse_prefix(b"%m/%d/%y", std.bytes.of_str(input).view_of()))?
+        defer tm.release()
+        let day = jiff_tests.ok(tm.to_date())?
+        assert day.eq(jiff.civil.date(2024, 7, 14))
+        assert offset == 7
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::parse_prefix (line 1058)" {
+    provide { jiff.Rust } {
+        let input = "2024-01-20T17:55Z"
+        let (tm, offset) = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse_prefix(b"%Y-%m-%d", std.bytes.of_str(input).view_of()))?
+        defer tm.release()
+        let day = jiff_tests.ok(tm.to_date())?
+        assert day.eq(jiff.civil.date(2024, 1, 20))
+        assert offset == 10
+        assert input[offset..] == "T17:55Z"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::parse_prefix (line 1075)" {
+    provide { jiff.Rust } {
+        let input = "2024-01-20T17:55-05"
+        let day = jiff_tests.ok(jiff.civil.Date.from_str(input))?
+        assert day.eq(jiff.civil.date(2024, 1, 20))
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_string (line 1237)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 9).at(16, 24, 0, 0).in_tz("America/New_York"))?
+        defer zdt.release()
+        let tm = jiff.fmt.strtime.BrokenDownTime.from_zoned_date_time(zdt)
+        defer tm.release()
+        let string = jiff_tests.ok(tm.to_string(b"%a %b %e %I:%M:%S %p %Z %Y"))?
+        assert string == "Tue Jul  9 04:24:00 PM EDT 2024"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_zoned_datetime (line 1360)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"%F %H:%M %:z %:Q", b"2024-07-14 21:14 -04:00 America/New_York"))?
+        defer tm.release()
+        let zdt = jiff_tests.ok(tm.to_zoned_datetime())?
+        defer zdt.release()
+        assert zdt.to_string() == "2024-07-14T21:14:00-04:00[America/New_York]"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_zoned_datetime_with (line 1468)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"%F %H:%M %:z %:Q", b"2024-07-14 21:14 -04:00 America/New_York"))?
+        defer tm.release()
+        let zdt = jiff_tests.ok(tm.to_zoned_datetime_with(jiff.tz.db()))?
+        defer zdt.release()
+        assert zdt.to_string() == "2024-07-14T21:14:00-04:00[America/New_York]"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_zoned_datetime (line 1381)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"%F %H:%M %:z %:Q", b"2024-07-14 21:14 -05:00 America/New_York"))?
+        defer tm.release()
+        let error = jiff_tests.err_of(tm.to_zoned_datetime(), { move zdt => zdt.release() })?
+        assert error == "datetime could not resolve to a timestamp since `reject` conflict resolution was chosen, and because datetime has offset `-05`, but the time zone `America/New_York` for the given datetime unambiguously has offset `-04`"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_zoned_datetime (line 1406)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"%s", b"1760813400"))?
+        defer tm.release()
+        let zdt = jiff_tests.ok(tm.to_zoned_datetime())?
+        defer zdt.release()
+        assert zdt.to_string() == "2025-10-18T18:50:00Z[Etc/Unknown]"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_timestamp (line 1569)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"%F %H:%M %:z", b"2024-07-14 21:14 -04:00"))?
+        defer tm.release()
+        let ts = jiff_tests.ok(tm.to_timestamp())?
+        assert ts.to_string() == "2024-07-15T01:14:00Z"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_timestamp (line 1589)" {
+    provide { jiff.Rust } {
+        // The `%s` parse wins.
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"%F %H:%M %:z and also %s", b"2024-07-14 21:14 -04:00 and also 1760377242"))?
+        defer tm.release()
+        let ts = jiff_tests.ok(tm.to_timestamp())?
+        assert ts.to_string() == "2025-10-13T17:40:42Z"
+
+        // Even when it is parsed first.
+        let tm2 = jiff_tests.ok(jiff.fmt.strtime.parse(b"%s and also %F %H:%M %:z", b"1760377242 and also 2024-07-14 21:14 -04:00"))?
+        defer tm2.release()
+        let ts2 = jiff_tests.ok(tm2.to_timestamp())?
+        assert ts2.to_string() == "2025-10-13T17:40:42Z"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_timestamp (line 1612)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"%F %H:%M %:z and also %s", b"2024-07-14 21:14 -04:00 and also 1760377242"))?
+        defer tm.release()
+        assert jiff_tests.ok(tm.to_timestamp())?.to_string() == "2025-10-13T17:40:42Z"
+
+        let dt = jiff_tests.ok(tm.to_datetime())?
+        let assert .Some(offset) = tm.offset()
+        let instant = jiff_tests.ok(offset.to_timestamp(dt))?
+        assert instant.to_string() == "2024-07-15T01:14:00Z"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_datetime (line 1663)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"%F %H:%M", b"2024-07-14 21:14"))?
+        defer tm.release()
+        let dt = jiff_tests.ok(tm.to_datetime())?
+        assert dt.to_string() == "2024-07-14T21:14:00"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_date (line 1708)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"%m/%d/%y", b"7/14/24"))?
+        defer tm.release()
+        let day = jiff_tests.ok(tm.to_date())?
+        assert day.to_string() == "2024-07-14"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_time (line 1902)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"%H:%M:%S", b"21:14:59"))?
+        defer tm.release()
+        let at = jiff_tests.ok(tm.to_time())?
+        assert at.to_string() == "21:14:59"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_time (line 1916)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"", b""))?
+        defer tm.release()
+        let at = jiff_tests.ok(tm.to_time())?
+        assert at.to_string() == "00:00:00"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_time (line 1930)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"%M:%S", b"15:36"))?
+        defer tm.release()
+        assert jiff_tests.err(tm.to_time())?.len() > 0
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::to_time (line 1944)" {
+    provide { jiff.Rust } {
+        // 31 is a legal day, but not for June. That is not checked unless a date is asked for.
+        let tm = jiff_tests.ok(jiff.fmt.strtime.parse(b"%Y-%m-%d %H:%M:%S", b"2024-06-31 21:14:59"))?
+        defer tm.release()
+        let at = jiff_tests.ok(tm.to_time())?
+        assert at.to_string() == "21:14:59"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::year (line 2002)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%Y", b"2024"))?
+        defer tm.release()
+        assert tm.year() == .Some(2024)
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::year (line 2013)" {
+    provide { jiff.Rust } {
+        let tm1 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%y", b"24"))?
+        defer tm1.release()
+        assert tm1.year() == .Some(2024)
+        let tm2 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%y", b"00"))?
+        defer tm2.release()
+        assert tm2.year() == .Some(2000)
+        let tm3 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%y", b"69"))?
+        defer tm3.release()
+        assert tm3.year() == .Some(1969)
+        // 2-digit years have to be in the range 0-99.
+        assert mod_parse_error(b"%y", b"2024")?.len() > 0
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::month (line 2040)" {
+    provide { jiff.Rust } {
+        let tm1 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%m", b"12"))?
+        defer tm1.release()
+        assert tm1.month() == .Some(12)
+        let tm2 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%B", b"December"))?
+        defer tm2.release()
+        assert tm2.month() == .Some(12)
+        let tm3 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%b", b"Dec"))?
+        defer tm3.release()
+        assert tm3.month() == .Some(12)
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::day (line 2065)" {
+    provide { jiff.Rust } {
+        let tm1 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%d", b"5"))?
+        defer tm1.release()
+        assert tm1.day() == .Some(5)
+        let tm2 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%d", b"05"))?
+        defer tm2.release()
+        assert tm2.day() == .Some(5)
+        let tm3 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%03d", b"005"))?
+        defer tm3.release()
+        assert tm3.day() == .Some(5)
+        let tm4 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%d", b"31"))?
+        defer tm4.release()
+        assert tm4.day() == .Some(31)
+        let tm5 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%Y-%m-%d", b"2024-04-31"))?
+        defer tm5.release()
+        assert tm5.day() == .Some(31)
+        // Only asking for the date is an error.
+        assert jiff_tests.err(tm5.to_date())?.len() > 0
+        // A day that is never legal is one at once.
+        assert mod_parse_error(b"%d", b"32")?.len() > 0
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::day_of_year (line 2104)" {
+    provide { jiff.Rust } {
+        let tm1 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%j", b"5"))?
+        defer tm1.release()
+        assert tm1.day_of_year() == .Some(5)
+        assert jiff_tests.ok(tm1.to_string(b"%j"))? == "005"
+        assert jiff_tests.ok(tm1.to_string(b"%-j"))? == "5"
+        let tm2 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%j", b"366"))?
+        defer tm2.release()
+        assert tm2.day_of_year() == .Some(366)
+        let tm3 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%Y/%j", b"2023/366"))?
+        defer tm3.release()
+        assert tm3.day_of_year() == .Some(366)
+        // Only asking for the date is an error.
+        assert jiff_tests.err(tm3.to_date())? == "invalid date: number of days for `2023` is invalid, must be in range `1..=365`"
+        assert mod_parse_error(b"%j", b"0")?.len() > 0
+        assert mod_parse_error(b"%j", b"367")?.len() > 0
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::day_of_year (line 2139)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%Y-%j", b"2024-60"))?
+        defer tm.release()
+        assert jiff_tests.ok(tm.to_date())?.eq(jiff.civil.date(2024, 2, 29))
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::day_of_year (line 2152)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%Y-%m-%d (day of year: %j)", b"2024-02-29 (day of year: 1)"))?
+        defer tm.release()
+        assert jiff_tests.ok(tm.to_date())?.eq(jiff.civil.date(2024, 2, 29))
+        assert tm.day_of_year() == .Some(1)
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::iso_week_year (line 2178)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%G", b"2024"))?
+        defer tm.release()
+        assert tm.iso_week_year() == .Some(2024)
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::iso_week_year (line 2189)" {
+    provide { jiff.Rust } {
+        let tm1 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%g", b"24"))?
+        defer tm1.release()
+        assert tm1.iso_week_year() == .Some(2024)
+        let tm2 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%g", b"00"))?
+        defer tm2.release()
+        assert tm2.iso_week_year() == .Some(2000)
+        let tm3 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%g", b"69"))?
+        defer tm3.release()
+        assert tm3.iso_week_year() == .Some(1969)
+        // 2-digit years have to be in the range 0-99.
+        assert mod_parse_error(b"%g", b"2024")?.len() > 0
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::iso_week (line 2220)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%G-W%V-%u", b"2020-W01-1"))?
+        defer tm.release()
+        assert tm.iso_week_year() == .Some(2020)
+        assert tm.iso_week() == .Some(1)
+        assert tm.weekday() is .Some(.Monday)
+        assert jiff_tests.ok(tm.to_date())?.eq(jiff.civil.date(2019, 12, 30))
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::sunday_based_week (line 2244)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%Y-%U-%w", b"2025-01-0"))?
+        defer tm.release()
+        assert tm.year() == .Some(2025)
+        assert tm.sunday_based_week() == .Some(1)
+        assert tm.weekday() is .Some(.Sunday)
+        assert jiff_tests.ok(tm.to_date())?.eq(jiff.civil.date(2025, 1, 5))
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::monday_based_week (line 2268)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%Y-%U-%w", b"2025-01-1"))?
+        defer tm.release()
+        assert tm.year() == .Some(2025)
+        assert tm.sunday_based_week() == .Some(1)
+        assert tm.weekday() is .Some(.Monday)
+        assert jiff_tests.ok(tm.to_date())?.eq(jiff.civil.date(2025, 1, 6))
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::hour (line 2294)" {
+    provide { jiff.Rust } {
+        let tm1 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%H", b"13"))?
+        defer tm1.release()
+        assert tm1.hour() == .Some(13)
+        let tm2 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%I", b"1"))?
+        defer tm2.release()
+        assert tm2.hour() == .Some(1)
+        let tm3 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%I%P", b"1pm"))?
+        defer tm3.release()
+        assert tm3.hour() == .Some(13)
+        let tm4 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%H%P", b"13am"))?
+        defer tm4.release()
+        assert tm4.hour() == .Some(1)
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::minute (line 2328)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%M", b"5"))?
+        defer tm.release()
+        assert tm.minute() == .Some(5)
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::second (line 2347)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%S", b"5"))?
+        defer tm.release()
+        assert tm.second() == .Some(5)
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::subsec_nanosecond (line 2366)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%f", b"123456"))?
+        defer tm.release()
+        assert tm.subsec_nanosecond() == .Some(123_456_000)
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::subsec_nanosecond (line 2377)" {
+    provide { jiff.Rust } {
+        let tm1 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%S%.f", b"1"))?
+        defer tm1.release()
+        assert tm1.second() == .Some(1)
+        assert tm1.subsec_nanosecond() is .None
+        let tm2 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%S%.f", b"1.789"))?
+        defer tm2.release()
+        assert tm2.second() == .Some(1)
+        assert tm2.subsec_nanosecond() == .Some(789_000_000)
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::offset (line 2401)" {
+    provide { jiff.Rust } {
+        let tm1 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%z", b"-0430"))?
+        defer tm1.release()
+        let offset1 = jiff_tests.ok(jiff.tz.Offset.from_seconds(-4 * 60 * 60 - 30 * 60))?
+        assert tm1.offset() is .Some(found) && found.eq(offset1)
+        let tm2 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%z", b"-043059"))?
+        defer tm2.release()
+        let offset2 = jiff_tests.ok(jiff.tz.Offset.from_seconds(-4 * 60 * 60 - 30 * 60 - 59))?
+        assert tm2.offset() is .Some(found) && found.eq(offset2)
+        let tm3 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%:z", b"-04:30"))?
+        defer tm3.release()
+        let offset3 = jiff_tests.ok(jiff.tz.Offset.from_seconds(-4 * 60 * 60 - 30 * 60))?
+        assert tm3.offset() is .Some(found) && found.eq(offset3)
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::iana_time_zone (line 2438)" {
+    provide { jiff.Rust } {
+        let tm1 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%Q", b"America/New_York"))?
+        defer tm1.release()
+        assert tm1.iana_time_zone() is .Some(id) && id == "America/New_York"
+        assert tm1.offset() is .None
+
+        // %Q also takes an offset. Then there is no identifier.
+        let tm2 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%Q", b"-0400"))?
+        defer tm2.release()
+        assert tm2.iana_time_zone() is .None
+        assert tm2.offset() is .Some(offset) && offset.eq(jiff.tz.offset(-4))
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::weekday (line 2475)" {
+    provide { jiff.Rust } {
+        let tm1 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%A", b"Saturday"))?
+        defer tm1.release()
+        assert tm1.weekday() is .Some(.Saturday)
+        let tm2 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%a", b"Sat"))?
+        defer tm2.release()
+        assert tm2.weekday() is .Some(.Saturday)
+        // A weekday is only there if it is parsed.
+        let tm3 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%F", b"2024-07-27"))?
+        defer tm3.release()
+        assert tm3.weekday() is .None
+        assert jiff_tests.ok(tm3.to_date())?.weekday() is .Saturday
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::weekday (line 2496)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%a, %F", b"Wed, 2024-07-27"))?
+        defer tm.release()
+        // 2024-07-27 is a Saturday, but Wednesday was parsed.
+        assert tm.weekday() is .Some(.Wednesday)
+        assert jiff_tests.err(tm.to_date())?.len() > 0
+        tm.set_weekday(.None)
+        assert jiff_tests.ok(tm.to_date())?.eq(jiff.civil.date(2024, 7, 27))
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_weekday (line 3109)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%a, %F", b"Wed, 2024-07-27"))?
+        defer tm.release()
+        // 2024-07-27 was a Saturday.
+        assert jiff_tests.err(tm.to_date())?.len() > 0
+        tm.set_weekday(.None)
+        assert jiff_tests.ok(tm.to_date())?.eq(jiff.civil.date(2024, 7, 27))
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::meridiem (line 2524)" {
+    provide { jiff.Rust } {
+        let tm1 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%p", b"AM"))?
+        defer tm1.release()
+        assert tm1.meridiem() is .Some(.AM)
+        let tm2 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%P", b"pm"))?
+        defer tm2.release()
+        assert tm2.meridiem() is .Some(.PM)
+        // A meridiem takes precedence.
+        let tm3 = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%H%P", b"13am"))?
+        defer tm3.release()
+        assert tm3.hour() == .Some(1)
+        assert tm3.meridiem() is .Some(.AM)
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::timestamp (line 2554)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%s", b"1760723100"))?
+        defer tm.release()
+        assert tm.timestamp() is .Some(found) && found.eq(jiff.Timestamp.constant(1760723100, 0))
+    }
+}
+
+// Differs: `Timestamp.default` stands for the constant `Timestamp::UNIX_EPOCH`.
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::timestamp (line 2570)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        jiff_tests.ok(tm.set_year(.Some(2025)))?
+        jiff_tests.ok(tm.set_month(.Some(10)))?
+        jiff_tests.ok(tm.set_day(.Some(17)))?
+        jiff_tests.ok(tm.set_hour(.Some(13)))?
+        jiff_tests.ok(tm.set_minute(.Some(45)))?
+        tm.set_offset(.Some(jiff.tz.offset(-4)))
+        assert jiff_tests.ok(tm.to_timestamp())?.eq(jiff.Timestamp.constant(1760723100, 0))
+        // No timestamp set!
+        assert tm.timestamp() is .None
+
+        // A timestamp can be set, and it may not be consistent with the other data.
+        tm.set_timestamp(.Some(jiff.Timestamp.default()))
+        assert tm.timestamp() is .Some(found) && found.eq(jiff.Timestamp.default())
+        // It is preferred.
+        assert jiff_tests.ok(tm.to_timestamp())?.eq(jiff.Timestamp.default())
+    }
+}
+
+// Differs: `Timestamp.default` stands for the constant `Timestamp::UNIX_EPOCH`.
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_timestamp (line 3205)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        jiff_tests.ok(tm.set_year(.Some(2025)))?
+        jiff_tests.ok(tm.set_month(.Some(10)))?
+        jiff_tests.ok(tm.set_day(.Some(17)))?
+        jiff_tests.ok(tm.set_hour(.Some(13)))?
+        jiff_tests.ok(tm.set_minute(.Some(45)))?
+        tm.set_offset(.Some(jiff.tz.offset(-4)))
+        assert jiff_tests.ok(tm.to_timestamp())?.eq(jiff.Timestamp.constant(1760723100, 0))
+        // No timestamp set!
+        assert tm.timestamp() is .None
+
+        // A timestamp can be set, and it may not be consistent with the other data.
+        tm.set_timestamp(.Some(jiff.Timestamp.default()))
+        assert tm.timestamp() is .Some(found) && found.eq(jiff.Timestamp.default())
+        // It is preferred.
+        assert jiff_tests.ok(tm.to_timestamp())?.eq(jiff.Timestamp.default())
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_year (line 2606)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        // Out of range.
+        assert jiff_tests.err(tm.set_year(.Some(10_000)))?.len() > 0
+        jiff_tests.ok(tm.set_year(.Some(2024)))?
+        assert jiff_tests.ok(tm.to_string(b"%Y"))? == "2024"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_month (line 2631)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        // Out of range.
+        assert jiff_tests.err(tm.set_month(.Some(0)))?.len() > 0
+        jiff_tests.ok(tm.set_month(.Some(12)))?
+        assert jiff_tests.ok(tm.to_string(b"%B"))? == "December"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_day (line 2660)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        // Out of range.
+        assert jiff_tests.err(tm.set_day(.Some(32)))?.len() > 0
+        jiff_tests.ok(tm.set_day(.Some(31)))?
+        assert jiff_tests.ok(tm.to_string(b"%d"))? == "31"
+
+        // Works even if the resulting date is invalid: April has 30 days.
+        let tm2 = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm2.release()
+        jiff_tests.ok(tm2.set_year(.Some(2024)))?
+        jiff_tests.ok(tm2.set_month(.Some(4)))?
+        jiff_tests.ok(tm2.set_day(.Some(31)))?
+        assert jiff_tests.ok(tm2.to_string(b"%F"))? == "2024-04-31"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_day_of_year (line 2696)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        // Out of range.
+        assert jiff_tests.err(tm.set_day_of_year(.Some(367)))?.len() > 0
+        jiff_tests.ok(tm.set_day_of_year(.Some(31)))?
+        assert jiff_tests.ok(tm.to_string(b"%j"))? == "031"
+
+        // Works even if the resulting date is invalid: 2023 wasn't a leap year.
+        let tm2 = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm2.release()
+        jiff_tests.ok(tm2.set_year(.Some(2023)))?
+        jiff_tests.ok(tm2.set_day_of_year(.Some(366)))?
+        assert jiff_tests.ok(tm2.to_string(b"%Y/%j"))? == "2023/366"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_iso_week_year (line 2727)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        // Out of range.
+        assert jiff_tests.err(tm.set_iso_week_year(.Some(10_000)))?.len() > 0
+        jiff_tests.ok(tm.set_iso_week_year(.Some(2024)))?
+        assert jiff_tests.ok(tm.to_string(b"%G"))? == "2024"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_iso_week (line 2758)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        // Out of range.
+        assert jiff_tests.err(tm.set_iso_week(.Some(0)))?.len() > 0
+        assert jiff_tests.err(tm.set_iso_week(.Some(54)))?.len() > 0
+        jiff_tests.ok(tm.set_iso_week_year(.Some(2020)))?
+        jiff_tests.ok(tm.set_iso_week(.Some(1)))?
+        tm.set_weekday(.Some(.Monday))
+        assert jiff_tests.ok(tm.to_string(b"%G-W%V-%u"))? == "2020-W01-1"
+        assert jiff_tests.ok(tm.to_string(b"%F"))? == "2019-12-30"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_sunday_based_week (line 2792)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        // Out of range.
+        assert jiff_tests.err(tm.set_sunday_based_week(.Some(56)))?.len() > 0
+        jiff_tests.ok(tm.set_sunday_based_week(.Some(9)))?
+        assert jiff_tests.ok(tm.to_string(b"%U"))? == "09"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_monday_based_week (line 2820)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        // Out of range.
+        assert jiff_tests.err(tm.set_monday_based_week(.Some(56)))?.len() > 0
+        jiff_tests.ok(tm.set_monday_based_week(.Some(9)))?
+        assert jiff_tests.ok(tm.to_string(b"%W"))? == "09"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_hour (line 2848)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        // Out of range.
+        assert jiff_tests.err(tm.set_hour(.Some(24)))?.len() > 0
+        jiff_tests.ok(tm.set_hour(.Some(0)))?
+        assert jiff_tests.ok(tm.to_string(b"%H"))? == "00"
+        assert jiff_tests.ok(tm.to_string(b"%-H"))? == "0"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_minute (line 2877)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        // Out of range.
+        assert jiff_tests.err(tm.set_minute(.Some(60)))?.len() > 0
+        jiff_tests.ok(tm.set_minute(.Some(59)))?
+        assert jiff_tests.ok(tm.to_string(b"%M"))? == "59"
+        assert jiff_tests.ok(tm.to_string(b"%03M"))? == "059"
+        assert jiff_tests.ok(tm.to_string(b"%_3M"))? == " 59"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_second (line 2908)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        // Out of range.
+        assert jiff_tests.err(tm.set_second(.Some(60)))?.len() > 0
+        jiff_tests.ok(tm.set_second(.Some(59)))?
+        assert jiff_tests.ok(tm.to_string(b"%S"))? == "59"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_subsec_nanosecond (line 2934)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        // Out of range.
+        assert jiff_tests.err(tm.set_subsec_nanosecond(.Some(1_000_000_000)))?.len() > 0
+        jiff_tests.ok(tm.set_subsec_nanosecond(.Some(123_000_000)))?
+        assert jiff_tests.ok(tm.to_string(b"%f"))? == "123"
+        assert jiff_tests.ok(tm.to_string(b"%.6f"))? == ".123000"
+    }
+}
+
+// Differs: `tz.offset(0)` stands for the constant `Offset::UTC`.
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_offset (line 2974)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%Y-%m-%d at %H:%M:%S", b"1970-01-01 at 01:00:00"))?
+        defer tm.release()
+        // The input has no offset, so that this works only with one that is set.
+        tm.set_offset(.Some(jiff.tz.offset(0)))
+        assert jiff_tests.ok(tm.to_timestamp())?.to_string() == "1970-01-01T01:00:00Z"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_offset (line 2997)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 8, 28).at(14, 56, 0, 0).in_tz("America/New_York"))?
+        defer zdt.release()
+        let tm = jiff.fmt.strtime.BrokenDownTime.from_zoned_date_time(zdt)
+        defer tm.release()
+        tm.set_offset(.Some(jiff.tz.offset(12)))
+        assert jiff_tests.ok(tm.to_string(b"%Y-%m-%d at %H:%M:%S in %Q %:z"))? == "2024-08-28 at 14:56:00 in America/New_York +12:00"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_iana_time_zone (line 3032)" {
+    provide { jiff.Rust } {
+        let tm = jiff_tests.ok(jiff.fmt.strtime.BrokenDownTime.parse(b"%Y-%m-%d at %H:%M:%S", b"1970-01-01 at 01:00:00"))?
+        defer tm.release()
+        tm.set_iana_time_zone(.Some("America/New_York"))
+        // The input has no time zone, so that this works only with one that is set.
+        let zdt = jiff_tests.ok(tm.to_zoned_datetime())?
+        defer zdt.release()
+        assert zdt.to_string() == "1970-01-01T01:00:00-05:00[America/New_York]"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_iana_time_zone (line 3058)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 8, 28).at(14, 56, 0, 0).in_tz("America/New_York"))?
+        defer zdt.release()
+        let tm = jiff.fmt.strtime.BrokenDownTime.from_zoned_date_time(zdt)
+        defer tm.release()
+        tm.set_iana_time_zone(.Some("Australia/Hobart"))
+        assert jiff_tests.ok(tm.to_string(b"%Y-%m-%d at %H:%M:%S in %Q %:z"))? == "2024-08-28 at 14:56:00 in Australia/Hobart -04:00"
+
+        // It doesn't have to be the name of a time zone.
+        let tm2 = jiff.fmt.strtime.BrokenDownTime.from_zoned_date_time(zdt)
+        defer tm2.release()
+        tm2.set_iana_time_zone(.Some("Clearly/Invalid"))
+        assert jiff_tests.ok(tm2.to_string(b"%Y-%m-%d at %H:%M:%S in %Q %:z"))? == "2024-08-28 at 14:56:00 in Clearly/Invalid -04:00"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_weekday (line 3093)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        tm.set_weekday(.Some(.Saturday))
+        assert jiff_tests.ok(tm.to_string(b"%A"))? == "Saturday"
+        assert jiff_tests.ok(tm.to_string(b"%a"))? == "Sat"
+        assert jiff_tests.ok(tm.to_string(b"%^a"))? == "SAT"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_meridiem (line 3142)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        jiff_tests.ok(tm.set_hour(.Some(3)))?
+        tm.set_meridiem(.Some(.PM))
+        let at = jiff_tests.ok(tm.to_time())?
+        assert at.hour() == 15
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_meridiem (line 3156)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        jiff_tests.ok(tm.set_hour(.Some(3)))?
+        jiff_tests.ok(tm.set_minute(.Some(4)))?
+        jiff_tests.ok(tm.set_second(.Some(5)))?
+        tm.set_meridiem(.Some(.PM))
+        assert jiff_tests.ok(tm.to_string(b"%T"))? == "15:04:05"
+    }
+}
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_meridiem (line 3172)" {
+    provide { jiff.Rust } {
+        let tm = jiff.fmt.strtime.BrokenDownTime.default()
+        defer tm.release()
+        jiff_tests.ok(tm.set_hour(.Some(13)))?
+        jiff_tests.ok(tm.set_minute(.Some(4)))?
+        jiff_tests.ok(tm.set_second(.Some(5)))?
+        tm.set_meridiem(.Some(.AM))
+        assert jiff_tests.ok(tm.to_string(b"%T"))? == "01:04:05"
+    }
+}

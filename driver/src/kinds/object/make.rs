@@ -3,7 +3,7 @@
 use crate::encode::put;
 use crate::kinds::element::make as element;
 use crate::subset::{Crate, Object};
-use crate::view::{list, named, string};
+use crate::view::{Own, list, string};
 use crate::wrappers::{Argument, REGISTER_WORDS, entered, for_each_size};
 use std::fmt::Write;
 
@@ -81,9 +81,9 @@ pub fn drop_wrapper(object: &Object, krate: &Crate) -> Option<String> {
 }
 
 /// The type in the view.
-pub fn definition(object: &Object) -> String {
+pub fn definition(object: &Object, own: Own<'_>) -> String {
     let Object { name, size, align, lifetimes, drop_symbol, send, sync, elements, .. } = object;
-    let name = string(name);
+    let name = string(own.plain(name));
     let lifetimes = match lifetimes {
         0 => String::new(),
         n => format!(r#", "lifetimes": {n}"#),
@@ -105,10 +105,10 @@ pub fn definition(object: &Object) -> String {
 }
 
 /// The type where it is used.
-pub fn json(object: &Object) -> String {
+pub fn json(object: &Object, own: Own<'_>) -> String {
     if object.of.is_empty() {
-        return named(&object.name);
+        return own.named(&object.name);
     }
     let of = list(object.of.iter().map(|name| string(name)));
-    format!(r#"{{"kind": "named", "name": {}, "of": {of}}}"#, string(&object.name))
+    format!(r#"{{"kind": "named", {}, "of": {of}}}"#, own.members(&object.name))
 }

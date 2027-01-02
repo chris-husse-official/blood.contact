@@ -1,0 +1,14 @@
+// missing: type.struct.generic.public
+namespace image_tests.images
+
+test "src/images/buffer.rs - images::buffer::ImageBuffer (line 622)" { provide { image.Rust } {
+    let img = image.RgbImage.new(32, 32)
+    defer img.release()
+
+    for x in 15..=17u32 {
+        for y in 8..24u32 {
+            img.put_pixel(x, y, image.Rgb { f0: [255, 0, 0] })
+            img.put_pixel(y, x, image.Rgb { f0: [255, 0, 0] })
+        }
+    }
+} }

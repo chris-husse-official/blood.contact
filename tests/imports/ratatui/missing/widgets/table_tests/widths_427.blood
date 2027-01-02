@@ -1,0 +1,11 @@
+// missing: impl_arg.iterator.into
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/table.rs - table::Table<'a>::widths (line 427)" { provide { ratatui.Rust } {
+    ratatui.widgets.Table.default().widths([ratatui.layout.Constraint.Length(5), .Length(5)]).release()
+    ratatui.widgets.Table.default().widths([ratatui.layout.Constraint.Length(5), .Length(5)]).release()
+
+    // widths could also be computed at runtime
+    let widths = [ratatui.layout.Constraint.Length(c) for c in [10u16, 10, 20]]
+    ratatui.widgets.Table.default().widths(widths).release()
+} }

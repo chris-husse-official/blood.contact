@@ -1,0 +1,18 @@
+// missing: generics.const.open
+namespace ratatui_tests.core.layout
+
+fn layout_render_foo_bar(area: ratatui.layout.Rect, mut buf: ratatui.buffer.Buffer) needs { ratatui.Rust } {
+    let layout = ratatui.layout.Layout.vertical([.Length(5), .Fill(1)])
+    defer layout.release()
+    let areas: [ratatui.layout.Rect; 2] = layout.areas(area)
+    ratatui.prelude.Text.from_str("foo").render(areas[0], mut buf)
+    ratatui.prelude.Text.from_str("bar").render(areas[1], mut buf)
+}
+
+// Differs: Rust only compiles the function, and here it is called.
+test "ratatui-core/src/layout/layout.rs - layout::layout::Layout (line 176)" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 10, 10)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    layout_render_foo_bar(area, mut buf)
+} }

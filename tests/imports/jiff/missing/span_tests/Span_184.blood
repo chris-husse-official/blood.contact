@@ -1,0 +1,17 @@
+// missing: trait.display.options
+namespace jiff_tests
+
+test "src/span.rs - span::Span (line 184)" { provide { jiff.Rust } {
+    let span = jiff_tests.ok(jiff.Span.from_str("P2m10dT2h30m"))?
+    // By default, capital unit designator labels are used.
+    assert span.to_string() == "P2M10DT2H30M"
+
+    // Or use the "friendly" format by invoking the `Display` alternate:
+    assert span.to_string_alternate() == "2mo 10d 2h 30m"
+
+    // Parsing automatically supports both the ISO 8601 and "friendly" formats.
+    let short = jiff_tests.ok(jiff.Span.from_str("2mo 10d 2h 30m"))?
+    assert short.eq(jiff_tests.span().months(2).days(10).hours(2).minutes(30).fieldwise())
+    let long = jiff_tests.ok(jiff.Span.from_str("2 months, 10 days, 2 hours, 30 minutes"))?
+    assert long.eq(jiff_tests.span().months(2).days(10).hours(2).minutes(30).fieldwise())
+} }

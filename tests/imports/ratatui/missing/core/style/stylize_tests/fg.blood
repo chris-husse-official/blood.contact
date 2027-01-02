@@ -1,0 +1,7 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.style
+
+test "ratatui_core::style::stylize::tests::fg" { provide { ratatui.Rust } {
+    let cyan_fg = ratatui.prelude.Style.default().fg(.Cyan)
+    assert ratatui_tests.rstyle_same_span("hello".cyan(), ratatui.prelude.Span.styled("hello", cyan_fg))
+} }

@@ -1,0 +1,45 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+test "tests/lib.rs - tc39_262::span::round::largestunit_smallestunit_combinations_without_day" { provide { jiff.Rust } {
+    let sp = round_mk([0, 0, 0, 0, 125, 5, 5, 5, 5, 5])
+    let exact: Vec<(jiff.Unit, Vec<(jiff.Unit, jiff.Span)>)> = [
+        (jiff.Unit.Hour, [
+            (jiff.Unit.Hour, round_mk([0, 0, 0, 0, 125])),
+            (jiff.Unit.Minute, round_mk([0, 0, 0, 0, 125, 5])),
+            (jiff.Unit.Second, round_mk([0, 0, 0, 0, 125, 5, 5])),
+            (jiff.Unit.Millisecond, round_mk([0, 0, 0, 0, 125, 5, 5, 5])),
+            (jiff.Unit.Microsecond, round_mk([0, 0, 0, 0, 125, 5, 5, 5, 5])),
+            (jiff.Unit.Nanosecond, round_mk([0, 0, 0, 0, 125, 5, 5, 5, 5, 5])),
+        ]),
+        (jiff.Unit.Minute, [
+            (jiff.Unit.Minute, round_mk([0, 0, 0, 0, 0, 7505])),
+            (jiff.Unit.Second, round_mk([0, 0, 0, 0, 0, 7505, 5])),
+            (jiff.Unit.Millisecond, round_mk([0, 0, 0, 0, 0, 7505, 5, 5])),
+            (jiff.Unit.Microsecond, round_mk([0, 0, 0, 0, 0, 7505, 5, 5, 5])),
+            (jiff.Unit.Nanosecond, round_mk([0, 0, 0, 0, 0, 7505, 5, 5, 5, 5])),
+        ]),
+        (jiff.Unit.Second, [
+            (jiff.Unit.Second, round_mk([0, 0, 0, 0, 0, 0, 450305])),
+            (jiff.Unit.Millisecond, round_mk([0, 0, 0, 0, 0, 0, 450305, 5])),
+            (jiff.Unit.Microsecond, round_mk([0, 0, 0, 0, 0, 0, 450305, 5, 5])),
+            (jiff.Unit.Nanosecond, round_mk([0, 0, 0, 0, 0, 0, 450305, 5, 5, 5])),
+        ]),
+        (jiff.Unit.Millisecond, [
+            (jiff.Unit.Millisecond, round_mk([0, 0, 0, 0, 0, 0, 0, 450305005])),
+            (jiff.Unit.Microsecond, round_mk([0, 0, 0, 0, 0, 0, 0, 450305005, 5])),
+            (jiff.Unit.Nanosecond, round_mk([0, 0, 0, 0, 0, 0, 0, 450305005, 5, 5])),
+        ]),
+        (jiff.Unit.Microsecond, [
+            (jiff.Unit.Microsecond, round_mk([0, 0, 0, 0, 0, 0, 0, 0, 450305005005])),
+            (jiff.Unit.Nanosecond, round_mk([0, 0, 0, 0, 0, 0, 0, 0, 450305005005, 5])),
+        ]),
+        (jiff.Unit.Nanosecond, [(jiff.Unit.Nanosecond, round_mk([0, 0, 0, 0, 0, 0, 0, 0, 0, 450305005005005]))]),
+    ]
+    for (largest, entry) in exact {
+        for (smallest, expected) in entry {
+            let result = jiff_tests.ok(sp.round(jiff.SpanRound.new().largest(largest).smallest(smallest)))?
+            assert result.eq(expected.fieldwise())
+        }
+    }
+} }

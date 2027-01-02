@@ -1,0 +1,93 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+/// Tests the `Paragraph` widget against the expected `Buffer` by rendering it onto an equal area and comparing the rendered and
+/// expected content.
+priv fn paragraph_aligned(move paragraph: ratatui.widgets.Paragraph, expected: ratatui.buffer.Buffer) needs { ratatui.Rust } fails { ratatui.Infallible } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(expected.area().width, expected.area().height))?
+    defer terminal.release()
+    terminal.draw({ mut f => f.render_widget(move paragraph, f.area()) })?.release()
+    terminal.backend().assert_buffer(expected)
+}
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "tests/widgets_paragraph.rs - widgets_paragraph_can_align_spans" { provide { ratatui.Rust } {
+    let right_s = "This string will override the paragraph alignment to be right aligned."
+    let default_s = "This string will be aligned based on the alignment of the paragraph."
+
+    let text = [
+        ratatui.prelude.Line.from_str(right_s).alignment(.Right),
+        ratatui.prelude.Line.from_str(default_s),
+    ]
+    let paragraph = ratatui.widgets.Paragraph.new(text)
+        .block(ratatui.widgets.Block.bordered())
+        .wrap(ratatui.widgets.Wrap { trim: true })
+
+    let expected = ratatui_tests.widgets.chart_lines([
+        "┌──────────────────┐",
+        "│  This string will│",
+        "│      override the│",
+        "│         paragraph│",
+        "│   alignment to be│",
+        "│    right aligned.│",
+        "│This string will  │",
+        "│be aligned based  │",
+        "│on the alignment  │",
+        "└──────────────────┘",
+    ])
+    paragraph_aligned(paragraph.duplicate().alignment(.Left), expected)?
+    expected.release()
+    let expected = ratatui_tests.widgets.chart_lines([
+        "┌──────────────────┐",
+        "│  This string will│",
+        "│      override the│",
+        "│         paragraph│",
+        "│   alignment to be│",
+        "│    right aligned.│",
+        "│ This string will │",
+        "│ be aligned based │",
+        "│ on the alignment │",
+        "└──────────────────┘",
+    ])
+    paragraph_aligned(paragraph.alignment(.Center), expected)?
+    expected.release()
+
+    // The first two are `left_lines`, the others `lines`, which Rust appends to them.
+    let text = [
+        ratatui.prelude.Line.from_str("This string").alignment(.Left),
+        ratatui.prelude.Line.from_str("will override the paragraph alignment").alignment(.Left),
+        ratatui.prelude.Line.from_str("This"),
+        ratatui.prelude.Line.from_str("must be pretty long"),
+        ratatui.prelude.Line.from_str("in order to effectively show"),
+        ratatui.prelude.Line.from_str("truncation."),
+    ]
+    let paragraph = ratatui.widgets.Paragraph.new(text).block(ratatui.widgets.Block.bordered())
+
+    let expected = ratatui_tests.widgets.chart_lines([
+        "┌──────────────────┐",
+        "│This string       │",
+        "│will override the │",
+        "│              This│",
+        "│must be pretty lon│",
+        "│in order to effect│",
+        "│       truncation.│",
+        "│                  │",
+        "│                  │",
+        "└──────────────────┘",
+    ])
+    paragraph_aligned(paragraph.duplicate().alignment(.Right), expected)?
+    expected.release()
+    let expected = ratatui_tests.widgets.chart_lines([
+        "┌──────────────────┐",
+        "│This string       │",
+        "│will override the │",
+        "│This              │",
+        "│must be pretty lon│",
+        "│in order to effect│",
+        "│truncation.       │",
+        "│                  │",
+        "└──────────────────┘",
+    ])
+    paragraph_aligned(paragraph.alignment(.Left), expected)?
+    expected.release()
+} }

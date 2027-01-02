@@ -1,0 +1,15 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::SpanTotal<'a>::days_are_24_hours (line 5022)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().days(2).hours(12)
+
+    // No relative date provided, which results in an error.
+    assert jiff_tests.err(span.total(jiff.SpanTotal.from_unit(.Hour)))? == "using unit 'day' in a span or configuration requires that either a relative reference time be given or `jiff::SpanRelativeTo::days_are_24_hours()` is used to indicate invariant 24-hour days, but neither were provided"
+
+    // If we can assume all days are 24 hours, then we can assert it:
+    assert jiff_tests.ok(span.total(jiff.SpanTotal.from_unit(.Hour).days_are_24_hours()))? == 60.0
+
+    // Or provide a relative datetime, which is preferred if possible:
+    assert jiff_tests.ok(span.total(jiff.SpanTotal.from_unit_date((.Hour, jiff.civil.date(2025, 1, 26)))))? == 60.0
+} }

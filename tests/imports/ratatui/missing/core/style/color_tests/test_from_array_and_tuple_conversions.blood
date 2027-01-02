@@ -1,0 +1,9 @@
+// missing: trait.from.same_name
+namespace ratatui_tests.core.style
+
+test "ratatui_core::style::color::tests::test_from_array_and_tuple_conversions" { provide { ratatui.Rust } {
+    assert ratatui.prelude.Color.from_array([123u8, 45, 67]) == .Rgb(123, 45, 67)
+    assert ratatui.prelude.Color.from_u8_u8_u8((89, 76, 54)) == .Rgb(89, 76, 54)
+    assert ratatui.prelude.Color.from_array_4([10u8, 20, 30, 255]) == .Rgb(10, 20, 30)
+    assert ratatui.prelude.Color.from_u8_u8_u8_u8((200, 150, 100, 0)) == .Rgb(200, 150, 100)
+} }

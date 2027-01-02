@@ -1,0 +1,11 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::SpanCompare<'a>::days_are_24_hours (line 4727)" { provide { jiff.Rust } {
+    let span1 = jiff_tests.span().days(2).hours(12)
+    let span2 = jiff_tests.span().hours(60)
+    // No relative date provided, which results in an error.
+    assert jiff_tests.err(span1.compare(jiff.SpanCompare.from_span(span2)))? == "using unit 'day' in a span or configuration requires that either a relative reference time be given or `jiff::SpanRelativeTo::days_are_24_hours()` is used to indicate invariant 24-hour days, but neither were provided"
+    let ordering = jiff_tests.ok(span1.compare(jiff.SpanCompare.from_span(span2).days_are_24_hours()))?
+    assert ordering is .Equal
+} }

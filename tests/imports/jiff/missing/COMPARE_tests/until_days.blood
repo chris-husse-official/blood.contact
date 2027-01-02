@@ -1,0 +1,16 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/../COMPARE.md - _documentation::comparison (line 252)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 3, 9).at(21, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().days(1))))?
+    defer zdt2.release()
+
+    // Even though 2 o'clock didn't occur on 2024-03-10, adding 1 day returns the same civil time the next day.
+    assert zdt2.to_string() == "2024-03-10T21:00:00-04:00[America/New_York]"
+    // The span of time is 23 hours:
+    assert zdt2.sub_zoned_date_time(zdt1).eq(jiff_tests.span().hours(23).fieldwise())
+    // But if you ask for the span in units of days, you get exactly 1:
+    assert jiff_tests.ok(zdt1.until(jiff.ZonedDateTimeDifference.new(zdt2).largest(.Day)))?.eq(jiff_tests.span().days(1).fieldwise())
+} }

@@ -1,0 +1,18 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "span::tests::test_total_zero" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+
+    let d = jiff.civil.date(2023, 10, 9)
+    let dt = d.at(0, 0, 0, 0)
+    let zdt = jiff_tests.ok(dt.in_tz("America/New_York"))?
+    defer zdt.release()
+    for unit in [jiff.Unit.Year, jiff.Unit.Month, jiff.Unit.Week, jiff.Unit.Day] {
+        assert jiff_tests.ok(jiff.Span.new().total(jiff.SpanTotal.from_unit_date((unit, d))))? == 0.0
+        assert jiff_tests.ok(jiff.Span.new().total(jiff.SpanTotal.from_unit_date_time((unit, dt))))? == 0.0
+        assert jiff_tests.ok(jiff.Span.new().total(jiff.SpanTotal.from_unit_zoned_date_time((unit, zdt))))? == 0.0
+    }
+    let none = jiff_tests.ok(d.since(jiff.civil.DateDifference.from_date(d)))?
+    assert jiff_tests.ok(none.total(jiff.SpanTotal.from_unit_date((.Day, d))))? == 0.0
+} }

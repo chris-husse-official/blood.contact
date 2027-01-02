@@ -2,6 +2,7 @@
 
 use super::types::{Added, Data, DataTypes, Foreign, NotData};
 use crate::generic;
+use crate::reasons;
 use crate::subset::Collector;
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_middle::ty::{self, GenericArgsRef, Ty, TypingEnv};
@@ -9,8 +10,12 @@ use rustc_span::sym;
 use rustc_trait_selection::infer::InferCtxtExt;
 use std::collections::HashSet;
 
-pub const NO_HASHER: &str = "has a hasher with no `Default`, so Rust cannot make one from what Blood sends: take a `Vec` of \
+const NO_HASHER: &str = "has a hasher with no `Default`, so Rust cannot make one from what Blood sends: take a `Vec` of \
      pairs, or derive `Default` for the hasher";
+
+pub fn no_hasher() -> &'static str {
+    reasons::advised(NO_HASHER)
+}
 
 const NO_KEY: &str = "cannot be a key in Blood: a key is a number, a `char`, a text, or made of these";
 
@@ -49,7 +54,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         added: &mut Added<'tcx>,
     ) -> Result<Data, NotData<'tcx>> {
         if !sorted && !self.has_default(args.type_at(2)) {
-            return Err(NotData::of(ty, NO_HASHER));
+            return Err(NotData::of(ty, no_hasher()));
         }
         let key = self.key(args.type_at(0), added)?;
         Ok(Data::Map { key, value: Box::new(self.look(args.type_at(1), added)?), sorted })
@@ -64,7 +69,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         added: &mut Added<'tcx>,
     ) -> Result<Data, NotData<'tcx>> {
         if !sorted && !self.has_default(args.type_at(1)) {
-            return Err(NotData::of(ty, NO_HASHER));
+            return Err(NotData::of(ty, no_hasher()));
         }
         Ok(Data::Set { of: self.key(args.type_at(0), added)?, sorted })
     }
@@ -82,7 +87,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         let mut known = self.data.borrow_mut();
         let mut named = HashSet::new();
         if !known.can_be_key(&key, &mut named) {
-            return Err(NotData { ty, why: NO_KEY, path: Vec::new() });
+            return Err(NotData::of(ty, NO_KEY));
         }
         for (_, definition) in &mut known.definitions {
             definition.is_key |= named.contains(&definition.name);

@@ -1,0 +1,1990 @@
+/// From `src/fmt/friendly/printer.rs`.
+namespace jiff_tests.fmt.friendly
+
+test "fmt::friendly::printer::tests::print_span_designator_default" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1)) == "1s"
+        assert printer.span_to_string(jiff_tests.span().seconds(2)) == "2s"
+        assert printer.span_to_string(jiff_tests.span().seconds(10)) == "10s"
+        assert printer.span_to_string(jiff_tests.span().minutes(1).seconds(40)) == "1m 40s"
+
+        assert printer.span_to_string(jiff_tests.span().minutes(1)) == "1m"
+        assert printer.span_to_string(jiff_tests.span().minutes(2)) == "2m"
+        assert printer.span_to_string(jiff_tests.span().minutes(10)) == "10m"
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(40)) == "1h 40m"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "1h"
+        assert printer.span_to_string(jiff_tests.span().hours(2)) == "2h"
+        assert printer.span_to_string(jiff_tests.span().hours(10)) == "10h"
+        assert printer.span_to_string(jiff_tests.span().hours(100)) == "100h"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(1).seconds(1)) == "1h 1m 1s"
+        assert printer.span_to_string(jiff_tests.span().hours(2).minutes(2).seconds(2)) == "2h 2m 2s"
+        assert printer.span_to_string(jiff_tests.span().hours(10).minutes(10).seconds(10)) == "10h 10m 10s"
+        assert printer.span_to_string(jiff_tests.span().hours(100).minutes(100).seconds(100)) == "100h 100m 100s"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).neg()) == "1h ago"
+        assert printer.span_to_string(jiff_tests.span().hours(1).seconds(30).neg()) == "1h 30s ago"
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1).milliseconds(2000)) == "1s 2000ms"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_designator_padding" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().padding(2)
+        defer printer.release()
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1)) == "01s"
+        assert printer.span_to_string(jiff_tests.span().seconds(2)) == "02s"
+        assert printer.span_to_string(jiff_tests.span().seconds(10)) == "10s"
+        assert printer.span_to_string(jiff_tests.span().minutes(1).seconds(40)) == "01m 40s"
+
+        assert printer.span_to_string(jiff_tests.span().minutes(1)) == "01m"
+        assert printer.span_to_string(jiff_tests.span().minutes(2)) == "02m"
+        assert printer.span_to_string(jiff_tests.span().minutes(10)) == "10m"
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(40)) == "01h 40m"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "01h"
+        assert printer.span_to_string(jiff_tests.span().hours(2)) == "02h"
+        assert printer.span_to_string(jiff_tests.span().hours(10)) == "10h"
+        assert printer.span_to_string(jiff_tests.span().hours(100)) == "100h"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(1).seconds(1)) == "01h 01m 01s"
+        assert printer.span_to_string(jiff_tests.span().hours(2).minutes(2).seconds(2)) == "02h 02m 02s"
+        assert printer.span_to_string(jiff_tests.span().hours(10).minutes(10).seconds(10)) == "10h 10m 10s"
+        assert printer.span_to_string(jiff_tests.span().hours(100).minutes(100).seconds(100)) == "100h 100m 100s"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).neg()) == "01h ago"
+        assert printer.span_to_string(jiff_tests.span().hours(1).seconds(30).neg()) == "01h 30s ago"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_signed_duration_designator_default" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1)) == "1s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2)) == "2s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10)) == "10s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100)) == "1m 40s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60)) == "1m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60)) == "2m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60)) == "10m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60)) == "1h 40m"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60 * 60)) == "1h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60)) == "2h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60)) == "10h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60)) == "100h"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(60 * 60 + 60 + 1)) == "1h 1m 1s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60 + 2 * 60 + 2)) == "2h 2m 2s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60 + 10 * 60 + 10)) == "10h 10m 10s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60 + 100 * 60 + 100)) == "101h 41m 40s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60)) == "1h ago"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60 - 30)) == "1h 30s ago"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_signed_duration_designator_padding" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().padding(2)
+        defer printer.release()
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1)) == "01s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2)) == "02s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10)) == "10s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100)) == "01m 40s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60)) == "01m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60)) == "02m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60)) == "10m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60)) == "01h 40m"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60 * 60)) == "01h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60)) == "02h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60)) == "10h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60)) == "100h"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(60 * 60 + 60 + 1)) == "01h 01m 01s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60 + 2 * 60 + 2)) == "02h 02m 02s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60 + 10 * 60 + 10)) == "10h 10m 10s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60 + 100 * 60 + 100)) == "101h 41m 40s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60)) == "01h ago"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60 - 30)) == "01h 30s ago"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_designator_default" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1)) == "1s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2)) == "2s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10)) == "10s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100)) == "1m 40s"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60)) == "1m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60)) == "2m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60)) == "10m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60)) == "1h 40m"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60)) == "1h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60)) == "2h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60)) == "10h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60)) == "100h"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(60 * 60 + 60 + 1)) == "1h 1m 1s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60 + 2 * 60 + 2)) == "2h 2m 2s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60 + 10 * 60 + 10)) == "10h 10m 10s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60 + 100 * 60 + 100)) == "101h 41m 40s"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_designator_padding" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().padding(2)
+        defer printer.release()
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1)) == "01s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2)) == "02s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10)) == "10s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100)) == "01m 40s"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60)) == "01m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60)) == "02m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60)) == "10m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60)) == "01h 40m"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60)) == "01h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60)) == "02h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60)) == "10h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60)) == "100h"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(60 * 60 + 60 + 1)) == "01h 01m 01s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60 + 2 * 60 + 2)) == "02h 02m 02s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60 + 10 * 60 + 10)) == "10h 10m 10s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60 + 100 * 60 + 100)) == "101h 41m 40s"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_hms" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true)
+        defer printer.release()
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1)) == "00:00:01"
+        assert printer.span_to_string(jiff_tests.span().seconds(2)) == "00:00:02"
+        assert printer.span_to_string(jiff_tests.span().seconds(10)) == "00:00:10"
+        assert printer.span_to_string(jiff_tests.span().seconds(100)) == "00:00:100"
+
+        assert printer.span_to_string(jiff_tests.span().minutes(1)) == "00:01:00"
+        assert printer.span_to_string(jiff_tests.span().minutes(2)) == "00:02:00"
+        assert printer.span_to_string(jiff_tests.span().minutes(10)) == "00:10:00"
+        assert printer.span_to_string(jiff_tests.span().minutes(100)) == "00:100:00"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "01:00:00"
+        assert printer.span_to_string(jiff_tests.span().hours(2)) == "02:00:00"
+        assert printer.span_to_string(jiff_tests.span().hours(10)) == "10:00:00"
+        assert printer.span_to_string(jiff_tests.span().hours(100)) == "100:00:00"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(1).seconds(1)) == "01:01:01"
+        assert printer.span_to_string(jiff_tests.span().hours(2).minutes(2).seconds(2)) == "02:02:02"
+        assert printer.span_to_string(jiff_tests.span().hours(10).minutes(10).seconds(10)) == "10:10:10"
+        assert printer.span_to_string(jiff_tests.span().hours(100).minutes(100).seconds(100)) == "100:100:100"
+
+        assert printer.span_to_string(jiff_tests.span().days(1).hours(1).minutes(1).seconds(1)) == "1d 01:01:01"
+        assert printer.span_to_string(jiff_tests.span().days(1)) == "1d 00:00:00"
+        assert printer.span_to_string(jiff_tests.span().days(1).seconds(2)) == "1d 00:00:02"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_hms_fraction_fixed_precision" {
+    provide { jiff.Rust } {
+        let precision_3 = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).precision(.Some(3))
+        defer precision_3.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).precision(.Some(1))
+        defer precision_1.release()
+
+        assert precision_3.span_to_string(jiff_tests.span().seconds(1)) == "00:00:01.000"
+        assert precision_3.span_to_string(jiff_tests.span().seconds(1).milliseconds(1)) == "00:00:01.001"
+        assert precision_3.span_to_string(jiff_tests.span().seconds(1).milliseconds(123)) == "00:00:01.123"
+        assert precision_3.span_to_string(jiff_tests.span().seconds(1).milliseconds(100)) == "00:00:01.100"
+
+        assert precision_0.span_to_string(jiff_tests.span().seconds(1)) == "00:00:01"
+        assert precision_0.span_to_string(jiff_tests.span().seconds(1).milliseconds(1)) == "00:00:01"
+        assert precision_1.span_to_string(jiff_tests.span().seconds(1).milliseconds(999)) == "00:00:01.9"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_signed_duration_hms" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true)
+        defer printer.release()
+
+        // Note the differences with `Span`, since with a `SignedDuration`,
+        // all units are balanced.
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1)) == "00:00:01"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2)) == "00:00:02"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10)) == "00:00:10"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100)) == "00:01:40"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60)) == "00:01:00"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60)) == "00:02:00"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60)) == "00:10:00"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60)) == "01:40:00"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60 * 60)) == "01:00:00"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60)) == "02:00:00"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60)) == "10:00:00"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60)) == "100:00:00"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(60 * 60 + 60 + 1)) == "01:01:01"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60 + 2 * 60 + 2)) == "02:02:02"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60 + 10 * 60 + 10)) == "10:10:10"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60 + 100 * 60 + 100)) == "101:41:40"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_signed_duration_hms_fraction_fixed_precision" {
+    provide { jiff.Rust } {
+        let precision_3 = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).precision(.Some(3))
+        defer precision_3.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).precision(.Some(1))
+        defer precision_1.release()
+
+        assert precision_3.duration_to_string(jiff.SignedDuration.new(1, 0)) == "00:00:01.000"
+        assert precision_3.duration_to_string(jiff.SignedDuration.new(1, 1_000_000)) == "00:00:01.001"
+        assert precision_3.duration_to_string(jiff.SignedDuration.new(1, 123_000_000)) == "00:00:01.123"
+        assert precision_3.duration_to_string(jiff.SignedDuration.new(1, 100_000_000)) == "00:00:01.100"
+
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(1, 0)) == "00:00:01"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(1, 1_000_000)) == "00:00:01"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(1, 999_000_000)) == "00:00:01.9"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_hms" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true)
+        defer printer.release()
+
+        // Note the differences with `Span`, since with a `Duration`,
+        // all units are balanced.
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1)) == "00:00:01"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2)) == "00:00:02"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10)) == "00:00:10"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100)) == "00:01:40"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60)) == "00:01:00"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60)) == "00:02:00"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60)) == "00:10:00"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60)) == "01:40:00"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60)) == "01:00:00"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60)) == "02:00:00"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60)) == "10:00:00"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60)) == "100:00:00"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(60 * 60 + 60 + 1)) == "01:01:01"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60 + 2 * 60 + 2)) == "02:02:02"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60 + 10 * 60 + 10)) == "10:10:10"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60 + 100 * 60 + 100)) == "101:41:40"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_hms_fraction_fixed_precision" {
+    provide { jiff.Rust } {
+        let precision_3 = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).precision(.Some(3))
+        defer precision_3.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).precision(.Some(1))
+        defer precision_1.release()
+
+        assert precision_3.unsigned_duration_to_string(std.time.seconds(1)) == "00:00:01.000"
+        assert precision_3.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 1_000_000)) == "00:00:01.001"
+        assert precision_3.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 123_000_000)) == "00:00:01.123"
+        assert precision_3.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 100_000_000)) == "00:00:01.100"
+
+        assert precision_0.unsigned_duration_to_string(std.time.seconds(1)) == "00:00:01"
+        assert precision_0.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 1_000_000)) == "00:00:01"
+        assert precision_1.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 999_000_000)) == "00:00:01.9"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter (line 472)" {
+    provide { jiff.Rust } {
+        let span = jiff_tests.span().years(1).months(2).hours(15).seconds(30).nanoseconds(1).neg()
+
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+        assert printer.span_to_string(span) == "1y 2mo 15h 30s 1ns ago"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::hours_minutes_seconds (line 804)" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true)
+        defer printer.release()
+
+        let span = jiff_tests.span().hours(2).minutes(59).seconds(15).milliseconds(123)
+        assert printer.span_to_string(span) == "02:59:15.123"
+        assert printer.span_to_string(span.neg()) == "-02:59:15.123"
+
+        // This shows what happens with calendar units.
+        let span = jiff_tests.span().days(15).hours(2).minutes(59).seconds(15).milliseconds(123)
+        assert printer.span_to_string(span) == "15d 02:59:15.123"
+        // Notice that because calendar units are specified and the sign
+        // setting is set to "auto" by default, it has switched to a suffix.
+        assert printer.span_to_string(span.neg()) == "15d 02:59:15.123 ago"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::hours_minutes_seconds (line 824)" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true)
+        defer printer.release()
+
+        let duration = jiff.SignedDuration.new(2 * 60 * 60 + 59 * 60 + 15, 123_000_000)
+        assert printer.duration_to_string(duration) == "02:59:15.123"
+        assert printer.duration_to_string(duration.neg()) == "-02:59:15.123"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::hours_minutes_seconds (line 846)" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true)
+        defer printer.release()
+
+        let span = jiff_tests.span().minutes(120)
+        assert printer.span_to_string(span) == "00:120:00"
+
+        let duration = jiff.SignedDuration.from_mins(120)
+        assert printer.duration_to_string(duration) == "02:00:00"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::padding (line 885)" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "1h"
+        let padded = jiff.fmt.friendly.SpanPrinter.new().padding(3)
+        defer padded.release()
+        assert padded.span_to_string(jiff_tests.span().hours(1)) == "001h"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::padding (line 897)" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true)
+        defer printer.release()
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "01:00:00"
+        let bare = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).padding(0)
+        defer bare.release()
+        assert bare.span_to_string(jiff_tests.span().hours(1)) == "1:0:0"
+
+        // In this case, under the default configuration, the padding
+        // for calendar units is 0 but the padding for time units is 2.
+        let again = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true)
+        defer again.release()
+        assert again.span_to_string(jiff_tests.span().days(1).hours(1)) == "1d 01:00:00"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::span_to_string (line 1037)" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+
+        let span = jiff_tests.span().years(3).months(5)
+        assert printer.span_to_string(span) == "3y 5mo"
+    }
+}
+
+// Differs: `SignedDuration.new(0, 0)` stands for the constant `SignedDuration::ZERO`.
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::zero_unit (line 1014)" {
+    provide { jiff.Rust } {
+        // The default just always uses seconds.
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+        assert printer.duration_to_string(jiff.SignedDuration.new(0, 0)) == "0s"
+
+        // We can set our own unit.
+        let minutes = jiff.fmt.friendly.SpanPrinter.new().zero_unit(.Minute)
+        defer minutes.release()
+        assert minutes.duration_to_string(jiff.SignedDuration.new(0, 0)) == "0m"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::comma_after_designator (line 744)" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Verbose).spacing(jiff.fmt.friendly.Spacing.BetweenUnitsAndDesignators).comma_after_designator(true)
+        defer printer.release()
+
+        let span = jiff_tests.span().years(5).months(3).milliseconds(123)
+        assert printer.span_to_string(span) == "5 years, 3 months, 123 milliseconds"
+    }
+}
+
+// Regression test for <https://github.com/BurntSushi/jiff/issues/759>.
+test "fmt::friendly::printer::tests::comma_with_spacing_none" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().comma_after_designator(true).spacing(jiff.fmt.friendly.Spacing.None)
+        defer printer.release()
+        let span = printer.span_to_string(jiff_tests.span().hours(1).minutes(1))
+        assert span == "1h, 1m"
+        let _ = jiff_tests.ok(jiff.Span.from_str(span))?
+        let duration = printer.duration_to_string(jiff.SignedDuration.from_secs(3660))
+        assert duration == "1h, 1m"
+        let _ = jiff_tests.ok(jiff.SignedDuration.from_str(duration))?
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::designator (line 561)" {
+    provide { jiff.Rust } {
+        let span = jiff_tests.span().years(1).months(2)
+
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+        assert printer.span_to_string(span) == "1y 2mo"
+
+        let short = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Short)
+        defer short.release()
+        assert short.span_to_string(span) == "1yr 2mos"
+
+        let verbose = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Verbose)
+        defer verbose.release()
+        assert verbose.span_to_string(span) == "1year 2months"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::Designator (line 65)" {
+    provide { jiff.Rust } {
+        let span = jiff_tests.span().years(1).months(2)
+
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+        assert printer.span_to_string(span) == "1y 2mo"
+
+        let short = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Short)
+        defer short.release()
+        assert short.span_to_string(span) == "1yr 2mos"
+
+        let verbose = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Verbose)
+        defer verbose.release()
+        assert verbose.span_to_string(span) == "1year 2months"
+
+        let human_time = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.HumanTime)
+        defer human_time.release()
+        assert human_time.span_to_string(span) == "1y 2months"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::direction (line 665)" {
+    provide { jiff.Rust } {
+        let duration = jiff.SignedDuration.from_secs(-1)
+
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+        assert printer.duration_to_string(duration) == "1s ago"
+
+        let sign = jiff.fmt.friendly.SpanPrinter.new().direction(jiff.fmt.friendly.Direction.Sign)
+        defer sign.release()
+        assert sign.duration_to_string(duration) == "-1s"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::Direction (line 222)" {
+    provide { jiff.Rust } {
+        let duration = jiff.SignedDuration.from_secs(-1)
+
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+        assert printer.duration_to_string(duration) == "1s ago"
+
+        let sign = jiff.fmt.friendly.SpanPrinter.new().direction(jiff.fmt.friendly.Direction.Sign)
+        defer sign.release()
+        assert sign.duration_to_string(duration) == "-1s"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::duration_to_string (line 1063)" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+
+        let dur = jiff.SignedDuration.new(86_525, 123_000_789)
+        assert printer.duration_to_string(dur) == "24h 2m 5s 123ms 789ns"
+        assert printer.duration_to_string(dur.neg()) == "24h 2m 5s 123ms 789ns ago"
+
+        // Or, if you prefer fractional seconds:
+        let fractional = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second))
+        defer fractional.release()
+        assert fractional.duration_to_string(dur.neg()) == "24h 2m 5.123000789s ago"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::fractional (line 692)" {
+    provide { jiff.Rust } {
+        let duration = jiff.SignedDuration.from_secs(3663)
+
+        let hour = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Hour))
+        defer hour.release()
+        assert hour.duration_to_string(duration) == "1.0175h"
+
+        let minute = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Minute))
+        defer minute.release()
+        assert minute.duration_to_string(duration) == "1h 1.05m"
+
+        let second = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second))
+        defer second.release()
+        assert second.duration_to_string(duration) == "1h 1m 3s"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::fractional (line 716)" {
+    provide { jiff.Rust } {
+        // one nanosecond
+        let duration = jiff.SignedDuration.new(0, 1)
+
+        let hour = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Hour))
+        defer hour.release()
+        assert hour.duration_to_string(duration) == "0h"
+
+        let minute = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Minute))
+        defer minute.release()
+        assert minute.duration_to_string(duration) == "0m"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::FractionalUnit (line 344)" {
+    provide { jiff.Rust } {
+        let duration = jiff.SignedDuration.from_secs(3663)
+
+        let hour = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Hour))
+        defer hour.release()
+        assert hour.duration_to_string(duration) == "1.0175h"
+
+        let minute = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Minute))
+        defer minute.release()
+        assert minute.duration_to_string(duration) == "1h 1.05m"
+
+        let second = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second))
+        defer second.release()
+        assert second.duration_to_string(duration) == "1h 1m 3s"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::precision (line 934)" {
+    provide { jiff.Rust } {
+        // No effect, because fractions aren't enabled.
+        let whole = jiff.fmt.friendly.SpanPrinter.new().precision(.Some(2))
+        defer whole.release()
+        assert whole.span_to_string(jiff_tests.span().hours(1)) == "1h"
+
+        // Precision setting takes effect!
+        let hour = jiff.fmt.friendly.SpanPrinter.new().precision(.Some(2)).fractional(.Some(jiff.fmt.friendly.FractionalUnit.Hour))
+        defer hour.release()
+        assert hour.span_to_string(jiff_tests.span().hours(1)) == "1.00h"
+
+        // The HH:MM:SS format automatically enables fractional
+        // second values.
+        // Truncate to millisecond precision.
+        let hms = jiff.fmt.friendly.SpanPrinter.new().precision(.Some(3)).hours_minutes_seconds(true)
+        defer hms.release()
+        let span = jiff_tests.span().seconds(1).milliseconds(1).microseconds(1).nanoseconds(1)
+        assert hms.span_to_string(span) == "00:00:01.001"
+
+        // Same as above, but with the designator or "expanded"
+        // format. This requires explicitly enabling fractional
+        // units.
+        // Truncate to millisecond precision.
+        let second = jiff.fmt.friendly.SpanPrinter.new().precision(.Some(3)).fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second))
+        defer second.release()
+        let span = jiff_tests.span().seconds(1).milliseconds(1).microseconds(1).nanoseconds(1)
+        assert second.span_to_string(span) == "1.001s"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_signed_duration_designator_compact" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Compact)
+        defer printer.release()
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1)) == "1s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2)) == "2s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10)) == "10s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100)) == "1m 40s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60)) == "1m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60)) == "2m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60)) == "10m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60)) == "1h 40m"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60 * 60)) == "1h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60)) == "2h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60)) == "10h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60)) == "100h"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(60 * 60 + 60 + 1)) == "1h 1m 1s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60 + 2 * 60 + 2)) == "2h 2m 2s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60 + 10 * 60 + 10)) == "10h 10m 10s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60 + 100 * 60 + 100)) == "101h 41m 40s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60)) == "1h ago"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60 - 30)) == "1h 30s ago"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_signed_duration_designator_direction_force" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().direction(jiff.fmt.friendly.Direction.ForceSign)
+        defer printer.release()
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1)) == "+1s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2)) == "+2s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10)) == "+10s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100)) == "+1m 40s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60)) == "+1m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60)) == "+2m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60)) == "+10m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60)) == "+1h 40m"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60 * 60)) == "+1h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60)) == "+2h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60)) == "+10h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60)) == "+100h"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(60 * 60 + 60 + 1)) == "+1h 1m 1s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60 + 2 * 60 + 2)) == "+2h 2m 2s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60 + 10 * 60 + 10)) == "+10h 10m 10s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60 + 100 * 60 + 100)) == "+101h 41m 40s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60)) == "-1h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60 - 30)) == "-1h 30s"
+    }
+}
+
+// Differs: `SignedDuration.new` with its two parts stands for the constant `SignedDuration::MIN`.
+test "fmt::friendly::printer::tests::print_signed_duration_designator_fractional_hour" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Hour))
+        defer printer.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Hour)).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Hour)).precision(.Some(1))
+        defer precision_1.release()
+        let precision_2 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Hour)).precision(.Some(2))
+        defer precision_2.release()
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60, 0)) == "1h"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60, 0)) == "1h"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60, 0)) == "1.0h"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60, 0)) == "1.00h"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60 + 30 * 60, 0)) == "1.5h"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60 + 30 * 60, 0)) == "1h"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60 + 30 * 60, 0)) == "1.5h"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60 + 30 * 60, 0)) == "1.50h"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60 + 3 * 60, 0)) == "1.05h"
+        assert printer.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60 + 3 * 60, 1)) == "1.05h"
+        assert printer.duration_to_string(jiff.SignedDuration.new(1, 0)) == "0.000277777h"
+        // precision loss!
+        assert printer.duration_to_string(jiff.SignedDuration.new(1, 1)) == "0.000277777h"
+        assert printer.duration_to_string(jiff.SignedDuration.new(0, 0)) == "0h"
+        // precision loss!
+        assert printer.duration_to_string(jiff.SignedDuration.new(0, 1)) == "0h"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(std.i64.MIN, -999_999_999)) == "2562047788015215.502499999h ago"
+    }
+}
+
+// Differs: `SignedDuration.new` with its two parts stands for the constant `SignedDuration::MIN`.
+test "fmt::friendly::printer::tests::print_signed_duration_designator_fractional_microsecond" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Microsecond))
+        defer printer.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Microsecond)).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Microsecond)).precision(.Some(1))
+        defer precision_1.release()
+        let precision_2 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Microsecond)).precision(.Some(2))
+        defer precision_2.release()
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60, 0)) == "1h"
+        assert printer.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60 + 30 * 60, 0)) == "1h 30m"
+        assert printer.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60 + 30 * 60 + 10, 0)) == "1h 30m 10s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1s"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1s"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1s 0.0µs"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1s 0.00µs"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(1, 500_000_000)) == "1s 500ms"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(1, 1_500_000)) == "1s 1ms 500µs"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(1, 1_500_000)) == "1s 1ms 500.0µs"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(1, 1_500_000)) == "1s 1ms 500.00µs"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(0, 1_000_001)) == "1ms 0.001µs"
+        assert printer.duration_to_string(jiff.SignedDuration.new(0, 1)) == "0.001µs"
+        assert printer.duration_to_string(jiff.SignedDuration.new(0, 0)) == "0µs"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(std.i64.MIN, -999_999_999)) == "2562047788015215h 30m 8s 999ms 999.999µs ago"
+    }
+}
+
+// Differs: `SignedDuration.new` with its two parts stands for the constant `SignedDuration::MIN`.
+test "fmt::friendly::printer::tests::print_signed_duration_designator_fractional_millisecond" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Millisecond))
+        defer printer.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Millisecond)).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Millisecond)).precision(.Some(1))
+        defer precision_1.release()
+        let precision_2 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Millisecond)).precision(.Some(2))
+        defer precision_2.release()
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60, 0)) == "1h"
+        assert printer.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60 + 30 * 60, 0)) == "1h 30m"
+        assert printer.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60 + 30 * 60 + 10, 0)) == "1h 30m 10s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1s"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1s"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1s 0.0ms"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1s 0.00ms"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(1, 500_000_000)) == "1s 500ms"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(1, 1_500_000)) == "1s 1ms"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(1, 1_500_000)) == "1s 1.5ms"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(1, 1_500_000)) == "1s 1.50ms"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(0, 1_000_001)) == "1.000001ms"
+        assert printer.duration_to_string(jiff.SignedDuration.new(0, 1)) == "0.000001ms"
+        assert printer.duration_to_string(jiff.SignedDuration.new(0, 0)) == "0ms"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(std.i64.MIN, -999_999_999)) == "2562047788015215h 30m 8s 999.999999ms ago"
+    }
+}
+
+// Differs: `SignedDuration.new` with its two parts stands for the constant `SignedDuration::MIN`.
+test "fmt::friendly::printer::tests::print_signed_duration_designator_fractional_minute" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Minute))
+        defer printer.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Minute)).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Minute)).precision(.Some(1))
+        defer precision_1.release()
+        let precision_2 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Minute)).precision(.Some(2))
+        defer precision_2.release()
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60, 0)) == "1h"
+        assert printer.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60 + 30 * 60, 0)) == "1h 30m"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(60, 0)) == "1m"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(60, 0)) == "1m"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(60, 0)) == "1.0m"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(60, 0)) == "1.00m"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(90, 0)) == "1.5m"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(90, 0)) == "1m"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(90, 0)) == "1.5m"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(90, 0)) == "1.50m"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60, 1)) == "1h"
+        assert printer.duration_to_string(jiff.SignedDuration.new(63, 0)) == "1.05m"
+        assert printer.duration_to_string(jiff.SignedDuration.new(63, 1)) == "1.05m"
+        assert printer.duration_to_string(jiff.SignedDuration.new(1, 0)) == "0.016666666m"
+        // precision loss!
+        assert printer.duration_to_string(jiff.SignedDuration.new(1, 1)) == "0.016666666m"
+        assert printer.duration_to_string(jiff.SignedDuration.new(0, 0)) == "0m"
+        // precision loss!
+        assert printer.duration_to_string(jiff.SignedDuration.new(0, 1)) == "0m"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(std.i64.MIN, -999_999_999)) == "2562047788015215h 30.149999999m ago"
+    }
+}
+
+// Differs: `SignedDuration.new` with its two parts stands for the constant `SignedDuration::MIN`.
+test "fmt::friendly::printer::tests::print_signed_duration_designator_fractional_second" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second))
+        defer printer.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second)).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second)).precision(.Some(1))
+        defer precision_1.release()
+        let precision_2 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second)).precision(.Some(2))
+        defer precision_2.release()
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60, 0)) == "1h"
+        assert printer.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60 + 30 * 60, 0)) == "1h 30m"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1s"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1s"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1.0s"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1.00s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(1, 500_000_000)) == "1.5s"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(1, 500_000_000)) == "1s"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(1, 500_000_000)) == "1.5s"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(1, 500_000_000)) == "1.50s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(1, 1)) == "1.000000001s"
+        assert printer.duration_to_string(jiff.SignedDuration.new(0, 1)) == "0.000000001s"
+        assert printer.duration_to_string(jiff.SignedDuration.new(0, 0)) == "0s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(std.i64.MIN, -999_999_999)) == "2562047788015215h 30m 8.999999999s ago"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_signed_duration_designator_short" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Short)
+        defer printer.release()
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1)) == "1sec"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2)) == "2secs"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10)) == "10secs"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100)) == "1min 40secs"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60)) == "1min"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60)) == "2mins"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60)) == "10mins"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60)) == "1hr 40mins"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60 * 60)) == "1hr"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60)) == "2hrs"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60)) == "10hrs"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60)) == "100hrs"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(60 * 60 + 60 + 1)) == "1hr 1min 1sec"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60 + 2 * 60 + 2)) == "2hrs 2mins 2secs"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60 + 10 * 60 + 10)) == "10hrs 10mins 10secs"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60 + 100 * 60 + 100)) == "101hrs 41mins 40secs"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60)) == "1hr ago"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60 - 30)) == "1hr 30secs ago"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_signed_duration_designator_spacing_comma" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().comma_after_designator(true).spacing(jiff.fmt.friendly.Spacing.BetweenUnitsAndDesignators)
+        defer printer.release()
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1)) == "1 s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2)) == "2 s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10)) == "10 s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100)) == "1 m, 40 s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60)) == "1 m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60)) == "2 m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60)) == "10 m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60)) == "1 h, 40 m"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60 * 60)) == "1 h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60)) == "2 h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60)) == "10 h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60)) == "100 h"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(60 * 60 + 60 + 1)) == "1 h, 1 m, 1 s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60 + 2 * 60 + 2)) == "2 h, 2 m, 2 s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60 + 10 * 60 + 10)) == "10 h, 10 m, 10 s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60 + 100 * 60 + 100)) == "101 h, 41 m, 40 s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60)) == "1 h ago"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60 - 30)) == "1 h, 30 s ago"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_signed_duration_designator_spacing_more" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().spacing(jiff.fmt.friendly.Spacing.BetweenUnitsAndDesignators)
+        defer printer.release()
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1)) == "1 s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2)) == "2 s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10)) == "10 s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100)) == "1 m 40 s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60)) == "1 m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60)) == "2 m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60)) == "10 m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60)) == "1 h 40 m"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60 * 60)) == "1 h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60)) == "2 h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60)) == "10 h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60)) == "100 h"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(60 * 60 + 60 + 1)) == "1 h 1 m 1 s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60 + 2 * 60 + 2)) == "2 h 2 m 2 s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60 + 10 * 60 + 10)) == "10 h 10 m 10 s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60 + 100 * 60 + 100)) == "101 h 41 m 40 s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60)) == "1 h ago"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60 - 30)) == "1 h 30 s ago"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_signed_duration_designator_spacing_none" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().spacing(jiff.fmt.friendly.Spacing.None)
+        defer printer.release()
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1)) == "1s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2)) == "2s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10)) == "10s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100)) == "1m40s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60)) == "1m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60)) == "2m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60)) == "10m"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60)) == "1h40m"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60 * 60)) == "1h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60)) == "2h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60)) == "10h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60)) == "100h"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(60 * 60 + 60 + 1)) == "1h1m1s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60 + 2 * 60 + 2)) == "2h2m2s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60 + 10 * 60 + 10)) == "10h10m10s"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60 + 100 * 60 + 100)) == "101h41m40s"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60)) == "-1h"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60 - 30)) == "-1h30s"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_signed_duration_designator_verbose" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Verbose)
+        defer printer.release()
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1)) == "1second"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2)) == "2seconds"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10)) == "10seconds"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100)) == "1minute 40seconds"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60)) == "1minute"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60)) == "2minutes"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60)) == "10minutes"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60)) == "1hour 40minutes"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(1 * 60 * 60)) == "1hour"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60)) == "2hours"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60)) == "10hours"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60)) == "100hours"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(60 * 60 + 60 + 1)) == "1hour 1minute 1second"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(2 * 60 * 60 + 2 * 60 + 2)) == "2hours 2minutes 2seconds"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(10 * 60 * 60 + 10 * 60 + 10)) == "10hours 10minutes 10seconds"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(100 * 60 * 60 + 100 * 60 + 100)) == "101hours 41minutes 40seconds"
+
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60)) == "1hour ago"
+        assert printer.duration_to_string(jiff.SignedDuration.from_secs(-1 * 60 * 60 - 30)) == "1hour 30seconds ago"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_signed_duration_hms_fraction_auto" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true)
+        defer printer.release()
+        let force_sign = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).direction(jiff.fmt.friendly.Direction.ForceSign)
+        defer force_sign.release()
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(0, 1)) == "00:00:00.000000001"
+        assert printer.duration_to_string(jiff.SignedDuration.new(0, -1)) == "-00:00:00.000000001"
+        assert force_sign.duration_to_string(jiff.SignedDuration.new(0, 1)) == "+00:00:00.000000001"
+
+        assert printer.duration_to_string(jiff.SignedDuration.new(1, 123)) == "00:00:01.000000123"
+        assert printer.duration_to_string(jiff.SignedDuration.new(1, 123_000_000)) == "00:00:01.123"
+        assert printer.duration_to_string(jiff.SignedDuration.new(1, 1_123_000_000)) == "00:00:02.123"
+        assert printer.duration_to_string(jiff.SignedDuration.new(61, 1_123_000_000)) == "00:01:02.123"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_signed_duration_hms_sign" {
+    provide { jiff.Rust } {
+        let auto = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).direction(jiff.fmt.friendly.Direction.Auto)
+        defer auto.release()
+        let sign = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).direction(jiff.fmt.friendly.Direction.Sign)
+        defer sign.release()
+        let force_sign = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).direction(jiff.fmt.friendly.Direction.ForceSign)
+        defer force_sign.release()
+        let suffix = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).direction(jiff.fmt.friendly.Direction.Suffix)
+        defer suffix.release()
+
+        assert auto.duration_to_string(jiff.SignedDuration.from_secs(1)) == "00:00:01"
+        assert sign.duration_to_string(jiff.SignedDuration.from_secs(1)) == "00:00:01"
+        assert force_sign.duration_to_string(jiff.SignedDuration.from_secs(1)) == "+00:00:01"
+        assert suffix.duration_to_string(jiff.SignedDuration.from_secs(1)) == "00:00:01"
+
+        assert auto.duration_to_string(jiff.SignedDuration.from_secs(-1)) == "-00:00:01"
+        assert sign.duration_to_string(jiff.SignedDuration.from_secs(-1)) == "-00:00:01"
+        assert force_sign.duration_to_string(jiff.SignedDuration.from_secs(-1)) == "-00:00:01"
+        assert suffix.duration_to_string(jiff.SignedDuration.from_secs(-1)) == "00:00:01 ago"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_designator_compact" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Compact)
+        defer printer.release()
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1)) == "1s"
+        assert printer.span_to_string(jiff_tests.span().seconds(2)) == "2s"
+        assert printer.span_to_string(jiff_tests.span().seconds(10)) == "10s"
+        assert printer.span_to_string(jiff_tests.span().minutes(1).seconds(40)) == "1m 40s"
+
+        assert printer.span_to_string(jiff_tests.span().minutes(1)) == "1m"
+        assert printer.span_to_string(jiff_tests.span().minutes(2)) == "2m"
+        assert printer.span_to_string(jiff_tests.span().minutes(10)) == "10m"
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(40)) == "1h 40m"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "1h"
+        assert printer.span_to_string(jiff_tests.span().hours(2)) == "2h"
+        assert printer.span_to_string(jiff_tests.span().hours(10)) == "10h"
+        assert printer.span_to_string(jiff_tests.span().hours(100)) == "100h"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(1).seconds(1)) == "1h 1m 1s"
+        assert printer.span_to_string(jiff_tests.span().hours(2).minutes(2).seconds(2)) == "2h 2m 2s"
+        assert printer.span_to_string(jiff_tests.span().hours(10).minutes(10).seconds(10)) == "10h 10m 10s"
+        assert printer.span_to_string(jiff_tests.span().hours(100).minutes(100).seconds(100)) == "100h 100m 100s"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).neg()) == "1h ago"
+        assert printer.span_to_string(jiff_tests.span().hours(1).seconds(30).neg()) == "1h 30s ago"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_designator_direction_force" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().direction(jiff.fmt.friendly.Direction.ForceSign)
+        defer printer.release()
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1)) == "+1s"
+        assert printer.span_to_string(jiff_tests.span().seconds(2)) == "+2s"
+        assert printer.span_to_string(jiff_tests.span().seconds(10)) == "+10s"
+        assert printer.span_to_string(jiff_tests.span().minutes(1).seconds(40)) == "+1m 40s"
+
+        assert printer.span_to_string(jiff_tests.span().minutes(1)) == "+1m"
+        assert printer.span_to_string(jiff_tests.span().minutes(2)) == "+2m"
+        assert printer.span_to_string(jiff_tests.span().minutes(10)) == "+10m"
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(40)) == "+1h 40m"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "+1h"
+        assert printer.span_to_string(jiff_tests.span().hours(2)) == "+2h"
+        assert printer.span_to_string(jiff_tests.span().hours(10)) == "+10h"
+        assert printer.span_to_string(jiff_tests.span().hours(100)) == "+100h"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(1).seconds(1)) == "+1h 1m 1s"
+        assert printer.span_to_string(jiff_tests.span().hours(2).minutes(2).seconds(2)) == "+2h 2m 2s"
+        assert printer.span_to_string(jiff_tests.span().hours(10).minutes(10).seconds(10)) == "+10h 10m 10s"
+        assert printer.span_to_string(jiff_tests.span().hours(100).minutes(100).seconds(100)) == "+100h 100m 100s"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).neg()) == "-1h"
+        assert printer.span_to_string(jiff_tests.span().hours(1).seconds(30).neg()) == "-1h 30s"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_designator_fractional_hour" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Hour))
+        defer printer.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Hour)).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Hour)).precision(.Some(1))
+        defer precision_1.release()
+        let precision_2 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Hour)).precision(.Some(2))
+        defer precision_2.release()
+
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "1h"
+        assert precision_0.span_to_string(jiff_tests.span().hours(1)) == "1h"
+        assert precision_1.span_to_string(jiff_tests.span().hours(1)) == "1.0h"
+        assert precision_2.span_to_string(jiff_tests.span().hours(1)) == "1.00h"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(30)) == "1.5h"
+        assert precision_0.span_to_string(jiff_tests.span().hours(1).minutes(30)) == "1h"
+        assert precision_1.span_to_string(jiff_tests.span().hours(1).minutes(30)) == "1.5h"
+        assert precision_2.span_to_string(jiff_tests.span().hours(1).minutes(30)) == "1.50h"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(3)) == "1.05h"
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(3).nanoseconds(1)) == "1.05h"
+        assert printer.span_to_string(jiff_tests.span().seconds(1)) == "0.000277777h"
+        // precision loss!
+        assert printer.span_to_string(jiff_tests.span().seconds(1).nanoseconds(1)) == "0.000277777h"
+        assert printer.span_to_string(jiff_tests.span().seconds(0)) == "0h"
+        // precision loss!
+        assert printer.span_to_string(jiff_tests.span().nanoseconds(1)) == "0h"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_designator_fractional_microsecond" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Microsecond))
+        defer printer.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Microsecond)).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Microsecond)).precision(.Some(1))
+        defer precision_1.release()
+        let precision_2 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Microsecond)).precision(.Some(2))
+        defer precision_2.release()
+
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "1h"
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(30)) == "1h 30m"
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(30).seconds(10)) == "1h 30m 10s"
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1)) == "1s"
+        assert precision_0.span_to_string(jiff_tests.span().seconds(1)) == "1s"
+        assert precision_1.span_to_string(jiff_tests.span().seconds(1)) == "1s 0.0µs"
+        assert precision_2.span_to_string(jiff_tests.span().seconds(1)) == "1s 0.00µs"
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1).milliseconds(500)) == "1s 500ms"
+        assert precision_0.span_to_string(jiff_tests.span().seconds(1).milliseconds(1).microseconds(500)) == "1s 1ms 500µs"
+        assert precision_1.span_to_string(jiff_tests.span().seconds(1).milliseconds(1).microseconds(500)) == "1s 1ms 500.0µs"
+        assert precision_2.span_to_string(jiff_tests.span().seconds(1).milliseconds(1).microseconds(500)) == "1s 1ms 500.00µs"
+
+        assert printer.span_to_string(jiff_tests.span().milliseconds(1).nanoseconds(1)) == "1ms 0.001µs"
+        assert printer.span_to_string(jiff_tests.span().nanoseconds(1)) == "0.001µs"
+        assert printer.span_to_string(jiff_tests.span().seconds(0)) == "0µs"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_designator_fractional_millisecond" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Millisecond))
+        defer printer.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Millisecond)).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Millisecond)).precision(.Some(1))
+        defer precision_1.release()
+        let precision_2 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Millisecond)).precision(.Some(2))
+        defer precision_2.release()
+
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "1h"
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(30)) == "1h 30m"
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(30).seconds(10)) == "1h 30m 10s"
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1)) == "1s"
+        assert precision_0.span_to_string(jiff_tests.span().seconds(1)) == "1s"
+        assert precision_1.span_to_string(jiff_tests.span().seconds(1)) == "1s 0.0ms"
+        assert precision_2.span_to_string(jiff_tests.span().seconds(1)) == "1s 0.00ms"
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1).milliseconds(500)) == "1s 500ms"
+        assert precision_0.span_to_string(jiff_tests.span().seconds(1).milliseconds(1).microseconds(500)) == "1s 1ms"
+        assert precision_1.span_to_string(jiff_tests.span().seconds(1).milliseconds(1).microseconds(500)) == "1s 1.5ms"
+        assert precision_2.span_to_string(jiff_tests.span().seconds(1).milliseconds(1).microseconds(500)) == "1s 1.50ms"
+
+        assert printer.span_to_string(jiff_tests.span().milliseconds(1).nanoseconds(1)) == "1.000001ms"
+        assert printer.span_to_string(jiff_tests.span().nanoseconds(1)) == "0.000001ms"
+        assert printer.span_to_string(jiff_tests.span().seconds(0)) == "0ms"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_designator_fractional_minute" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Minute))
+        defer printer.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Minute)).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Minute)).precision(.Some(1))
+        defer precision_1.release()
+        let precision_2 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Minute)).precision(.Some(2))
+        defer precision_2.release()
+
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "1h"
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(30)) == "1h 30m"
+
+        assert printer.span_to_string(jiff_tests.span().minutes(1)) == "1m"
+        assert precision_0.span_to_string(jiff_tests.span().minutes(1)) == "1m"
+        assert precision_1.span_to_string(jiff_tests.span().minutes(1)) == "1.0m"
+        assert precision_2.span_to_string(jiff_tests.span().minutes(1)) == "1.00m"
+
+        assert printer.span_to_string(jiff_tests.span().minutes(1).seconds(30)) == "1.5m"
+        assert precision_0.span_to_string(jiff_tests.span().minutes(1).seconds(30)) == "1m"
+        assert precision_1.span_to_string(jiff_tests.span().minutes(1).seconds(30)) == "1.5m"
+        assert precision_2.span_to_string(jiff_tests.span().minutes(1).seconds(30)) == "1.50m"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).nanoseconds(1)) == "1h"
+        assert printer.span_to_string(jiff_tests.span().minutes(1).seconds(3)) == "1.05m"
+        assert printer.span_to_string(jiff_tests.span().minutes(1).seconds(3).nanoseconds(1)) == "1.05m"
+        assert printer.span_to_string(jiff_tests.span().seconds(1)) == "0.016666666m"
+        // precision loss!
+        assert printer.span_to_string(jiff_tests.span().seconds(1).nanoseconds(1)) == "0.016666666m"
+        assert printer.span_to_string(jiff_tests.span().seconds(0)) == "0m"
+        // precision loss!
+        assert printer.span_to_string(jiff_tests.span().nanoseconds(1)) == "0m"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_designator_fractional_second" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second))
+        defer printer.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second)).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second)).precision(.Some(1))
+        defer precision_1.release()
+        let precision_2 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second)).precision(.Some(2))
+        defer precision_2.release()
+
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "1h"
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(30)) == "1h 30m"
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1)) == "1s"
+        assert precision_0.span_to_string(jiff_tests.span().seconds(1)) == "1s"
+        assert precision_1.span_to_string(jiff_tests.span().seconds(1)) == "1.0s"
+        assert precision_2.span_to_string(jiff_tests.span().seconds(1)) == "1.00s"
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1).milliseconds(500)) == "1.5s"
+        assert precision_0.span_to_string(jiff_tests.span().seconds(1).milliseconds(500)) == "1s"
+        assert precision_1.span_to_string(jiff_tests.span().seconds(1).milliseconds(500)) == "1.5s"
+        assert precision_2.span_to_string(jiff_tests.span().seconds(1).milliseconds(500)) == "1.50s"
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1).nanoseconds(1)) == "1.000000001s"
+        assert printer.span_to_string(jiff_tests.span().nanoseconds(1)) == "0.000000001s"
+        assert printer.span_to_string(jiff_tests.span().seconds(0)) == "0s"
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1).milliseconds(2000)) == "3s"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_designator_short" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Short)
+        defer printer.release()
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1)) == "1sec"
+        assert printer.span_to_string(jiff_tests.span().seconds(2)) == "2secs"
+        assert printer.span_to_string(jiff_tests.span().seconds(10)) == "10secs"
+        assert printer.span_to_string(jiff_tests.span().minutes(1).seconds(40)) == "1min 40secs"
+
+        assert printer.span_to_string(jiff_tests.span().minutes(1)) == "1min"
+        assert printer.span_to_string(jiff_tests.span().minutes(2)) == "2mins"
+        assert printer.span_to_string(jiff_tests.span().minutes(10)) == "10mins"
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(40)) == "1hr 40mins"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "1hr"
+        assert printer.span_to_string(jiff_tests.span().hours(2)) == "2hrs"
+        assert printer.span_to_string(jiff_tests.span().hours(10)) == "10hrs"
+        assert printer.span_to_string(jiff_tests.span().hours(100)) == "100hrs"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(1).seconds(1)) == "1hr 1min 1sec"
+        assert printer.span_to_string(jiff_tests.span().hours(2).minutes(2).seconds(2)) == "2hrs 2mins 2secs"
+        assert printer.span_to_string(jiff_tests.span().hours(10).minutes(10).seconds(10)) == "10hrs 10mins 10secs"
+        assert printer.span_to_string(jiff_tests.span().hours(100).minutes(100).seconds(100)) == "100hrs 100mins 100secs"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).neg()) == "1hr ago"
+        assert printer.span_to_string(jiff_tests.span().hours(1).seconds(30).neg()) == "1hr 30secs ago"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_designator_spacing_comma" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().comma_after_designator(true).spacing(jiff.fmt.friendly.Spacing.BetweenUnitsAndDesignators)
+        defer printer.release()
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1)) == "1 s"
+        assert printer.span_to_string(jiff_tests.span().seconds(2)) == "2 s"
+        assert printer.span_to_string(jiff_tests.span().seconds(10)) == "10 s"
+        assert printer.span_to_string(jiff_tests.span().minutes(1).seconds(40)) == "1 m, 40 s"
+
+        assert printer.span_to_string(jiff_tests.span().minutes(1)) == "1 m"
+        assert printer.span_to_string(jiff_tests.span().minutes(2)) == "2 m"
+        assert printer.span_to_string(jiff_tests.span().minutes(10)) == "10 m"
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(40)) == "1 h, 40 m"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "1 h"
+        assert printer.span_to_string(jiff_tests.span().hours(2)) == "2 h"
+        assert printer.span_to_string(jiff_tests.span().hours(10)) == "10 h"
+        assert printer.span_to_string(jiff_tests.span().hours(100)) == "100 h"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(1).seconds(1)) == "1 h, 1 m, 1 s"
+        assert printer.span_to_string(jiff_tests.span().hours(2).minutes(2).seconds(2)) == "2 h, 2 m, 2 s"
+        assert printer.span_to_string(jiff_tests.span().hours(10).minutes(10).seconds(10)) == "10 h, 10 m, 10 s"
+        assert printer.span_to_string(jiff_tests.span().hours(100).minutes(100).seconds(100)) == "100 h, 100 m, 100 s"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).neg()) == "1 h ago"
+        assert printer.span_to_string(jiff_tests.span().hours(1).seconds(30).neg()) == "1 h, 30 s ago"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_designator_spacing_more" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().spacing(jiff.fmt.friendly.Spacing.BetweenUnitsAndDesignators)
+        defer printer.release()
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1)) == "1 s"
+        assert printer.span_to_string(jiff_tests.span().seconds(2)) == "2 s"
+        assert printer.span_to_string(jiff_tests.span().seconds(10)) == "10 s"
+        assert printer.span_to_string(jiff_tests.span().minutes(1).seconds(40)) == "1 m 40 s"
+
+        assert printer.span_to_string(jiff_tests.span().minutes(1)) == "1 m"
+        assert printer.span_to_string(jiff_tests.span().minutes(2)) == "2 m"
+        assert printer.span_to_string(jiff_tests.span().minutes(10)) == "10 m"
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(40)) == "1 h 40 m"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "1 h"
+        assert printer.span_to_string(jiff_tests.span().hours(2)) == "2 h"
+        assert printer.span_to_string(jiff_tests.span().hours(10)) == "10 h"
+        assert printer.span_to_string(jiff_tests.span().hours(100)) == "100 h"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(1).seconds(1)) == "1 h 1 m 1 s"
+        assert printer.span_to_string(jiff_tests.span().hours(2).minutes(2).seconds(2)) == "2 h 2 m 2 s"
+        assert printer.span_to_string(jiff_tests.span().hours(10).minutes(10).seconds(10)) == "10 h 10 m 10 s"
+        assert printer.span_to_string(jiff_tests.span().hours(100).minutes(100).seconds(100)) == "100 h 100 m 100 s"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).neg()) == "1 h ago"
+        assert printer.span_to_string(jiff_tests.span().hours(1).seconds(30).neg()) == "1 h 30 s ago"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_designator_spacing_none" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().spacing(jiff.fmt.friendly.Spacing.None)
+        defer printer.release()
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1)) == "1s"
+        assert printer.span_to_string(jiff_tests.span().seconds(2)) == "2s"
+        assert printer.span_to_string(jiff_tests.span().seconds(10)) == "10s"
+        assert printer.span_to_string(jiff_tests.span().minutes(1).seconds(40)) == "1m40s"
+
+        assert printer.span_to_string(jiff_tests.span().minutes(1)) == "1m"
+        assert printer.span_to_string(jiff_tests.span().minutes(2)) == "2m"
+        assert printer.span_to_string(jiff_tests.span().minutes(10)) == "10m"
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(40)) == "1h40m"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "1h"
+        assert printer.span_to_string(jiff_tests.span().hours(2)) == "2h"
+        assert printer.span_to_string(jiff_tests.span().hours(10)) == "10h"
+        assert printer.span_to_string(jiff_tests.span().hours(100)) == "100h"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(1).seconds(1)) == "1h1m1s"
+        assert printer.span_to_string(jiff_tests.span().hours(2).minutes(2).seconds(2)) == "2h2m2s"
+        assert printer.span_to_string(jiff_tests.span().hours(10).minutes(10).seconds(10)) == "10h10m10s"
+        assert printer.span_to_string(jiff_tests.span().hours(100).minutes(100).seconds(100)) == "100h100m100s"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).neg()) == "-1h"
+        assert printer.span_to_string(jiff_tests.span().hours(1).seconds(30).neg()) == "-1h30s"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_designator_verbose" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Verbose)
+        defer printer.release()
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1)) == "1second"
+        assert printer.span_to_string(jiff_tests.span().seconds(2)) == "2seconds"
+        assert printer.span_to_string(jiff_tests.span().seconds(10)) == "10seconds"
+        assert printer.span_to_string(jiff_tests.span().minutes(1).seconds(40)) == "1minute 40seconds"
+
+        assert printer.span_to_string(jiff_tests.span().minutes(1)) == "1minute"
+        assert printer.span_to_string(jiff_tests.span().minutes(2)) == "2minutes"
+        assert printer.span_to_string(jiff_tests.span().minutes(10)) == "10minutes"
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(40)) == "1hour 40minutes"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1)) == "1hour"
+        assert printer.span_to_string(jiff_tests.span().hours(2)) == "2hours"
+        assert printer.span_to_string(jiff_tests.span().hours(10)) == "10hours"
+        assert printer.span_to_string(jiff_tests.span().hours(100)) == "100hours"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).minutes(1).seconds(1)) == "1hour 1minute 1second"
+        assert printer.span_to_string(jiff_tests.span().hours(2).minutes(2).seconds(2)) == "2hours 2minutes 2seconds"
+        assert printer.span_to_string(jiff_tests.span().hours(10).minutes(10).seconds(10)) == "10hours 10minutes 10seconds"
+        assert printer.span_to_string(jiff_tests.span().hours(100).minutes(100).seconds(100)) == "100hours 100minutes 100seconds"
+
+        assert printer.span_to_string(jiff_tests.span().hours(1).neg()) == "1hour ago"
+        assert printer.span_to_string(jiff_tests.span().hours(1).seconds(30).neg()) == "1hour 30seconds ago"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_hms_fmt" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).comma_after_designator(true).spacing(jiff.fmt.friendly.Spacing.BetweenUnitsAndDesignators)
+        defer printer.release()
+
+        assert printer.span_to_string(jiff_tests.span().days(1).hours(1).minutes(1).seconds(1)) == "1 d, 01:01:01"
+        assert printer.span_to_string(jiff_tests.span().years(1).months(1).weeks(1).days(1).hours(1).minutes(1).seconds(1)) == "1 y, 1 mo, 1 w, 1 d, 01:01:01"
+        assert printer.span_to_string(jiff_tests.span().days(1).hours(1).minutes(1).seconds(1).nanoseconds(1)) == "1 d, 01:01:01.000000001"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_hms_fraction_auto" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true)
+        defer printer.release()
+        let force_sign = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).direction(jiff.fmt.friendly.Direction.ForceSign)
+        defer force_sign.release()
+
+        assert printer.span_to_string(jiff_tests.span().nanoseconds(1)) == "00:00:00.000000001"
+        assert printer.span_to_string(jiff_tests.span().nanoseconds(1).neg()) == "-00:00:00.000000001"
+        assert force_sign.span_to_string(jiff_tests.span().nanoseconds(1)) == "+00:00:00.000000001"
+
+        assert printer.span_to_string(jiff_tests.span().seconds(1).nanoseconds(123)) == "00:00:01.000000123"
+        assert printer.span_to_string(jiff_tests.span().seconds(1).milliseconds(123)) == "00:00:01.123"
+        assert printer.span_to_string(jiff_tests.span().seconds(1).milliseconds(1_123)) == "00:00:02.123"
+        assert printer.span_to_string(jiff_tests.span().seconds(1).milliseconds(61_123)) == "00:00:62.123"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_span_hms_sign" {
+    provide { jiff.Rust } {
+        let auto = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).direction(jiff.fmt.friendly.Direction.Auto)
+        defer auto.release()
+        let sign = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).direction(jiff.fmt.friendly.Direction.Sign)
+        defer sign.release()
+        let force_sign = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).direction(jiff.fmt.friendly.Direction.ForceSign)
+        defer force_sign.release()
+        let suffix = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).direction(jiff.fmt.friendly.Direction.Suffix)
+        defer suffix.release()
+
+        assert auto.span_to_string(jiff_tests.span().hours(1)) == "01:00:00"
+        assert sign.span_to_string(jiff_tests.span().hours(1)) == "01:00:00"
+        assert force_sign.span_to_string(jiff_tests.span().hours(1)) == "+01:00:00"
+        assert suffix.span_to_string(jiff_tests.span().hours(1)) == "01:00:00"
+        assert auto.span_to_string(jiff_tests.span().hours(1).neg()) == "-01:00:00"
+        assert sign.span_to_string(jiff_tests.span().hours(1).neg()) == "-01:00:00"
+        assert force_sign.span_to_string(jiff_tests.span().hours(1).neg()) == "-01:00:00"
+        assert suffix.span_to_string(jiff_tests.span().hours(1).neg()) == "01:00:00 ago"
+
+        assert auto.span_to_string(jiff_tests.span().days(1).hours(1)) == "1d 01:00:00"
+        assert sign.span_to_string(jiff_tests.span().days(1).hours(1)) == "1d 01:00:00"
+        assert force_sign.span_to_string(jiff_tests.span().days(1).hours(1)) == "+1d 01:00:00"
+        assert suffix.span_to_string(jiff_tests.span().days(1).hours(1)) == "1d 01:00:00"
+        // This is the main change from above. With non-zero
+        // calendar units, the default for expressing a negative
+        // sign switches to a suffix in the HH:MM:SS format.
+        assert auto.span_to_string(jiff_tests.span().days(1).hours(1).neg()) == "1d 01:00:00 ago"
+        assert sign.span_to_string(jiff_tests.span().days(1).hours(1).neg()) == "-1d 01:00:00"
+        assert force_sign.span_to_string(jiff_tests.span().days(1).hours(1).neg()) == "-1d 01:00:00"
+        assert suffix.span_to_string(jiff_tests.span().days(1).hours(1).neg()) == "1d 01:00:00 ago"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_designator_compact" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Compact)
+        defer printer.release()
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1)) == "1s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2)) == "2s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10)) == "10s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100)) == "1m 40s"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60)) == "1m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60)) == "2m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60)) == "10m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60)) == "1h 40m"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60)) == "1h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60)) == "2h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60)) == "10h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60)) == "100h"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(60 * 60 + 60 + 1)) == "1h 1m 1s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60 + 2 * 60 + 2)) == "2h 2m 2s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60 + 10 * 60 + 10)) == "10h 10m 10s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60 + 100 * 60 + 100)) == "101h 41m 40s"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_designator_direction_force" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().direction(jiff.fmt.friendly.Direction.ForceSign)
+        defer printer.release()
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1)) == "+1s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2)) == "+2s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10)) == "+10s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100)) == "+1m 40s"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60)) == "+1m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60)) == "+2m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60)) == "+10m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60)) == "+1h 40m"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60)) == "+1h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60)) == "+2h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60)) == "+10h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60)) == "+100h"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(60 * 60 + 60 + 1)) == "+1h 1m 1s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60 + 2 * 60 + 2)) == "+2h 2m 2s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60 + 10 * 60 + 10)) == "+10h 10m 10s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60 + 100 * 60 + 100)) == "+101h 41m 40s"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_designator_fractional_hour" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Hour))
+        defer printer.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Hour)).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Hour)).precision(.Some(1))
+        defer precision_1.release()
+        let precision_2 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Hour)).precision(.Some(2))
+        defer precision_2.release()
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60)) == "1h"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60, 0)) == "1h"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60, 0)) == "1.0h"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60, 0)) == "1.00h"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60 + 30 * 60)) == "1.5h"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60 + 30 * 60, 0)) == "1h"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60 + 30 * 60, 0)) == "1.5h"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(1 * 60 * 60 + 30 * 60, 0)) == "1.50h"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60 + 3 * 60)) == "1.05h"
+        assert printer.unsigned_duration_to_string(std.time.nanos((1 * 60 * 60 + 3 * 60) * 1_000_000_000 + 1)) == "1.05h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(1)) == "0.000277777h"
+        // precision loss!
+        assert printer.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 1)) == "0.000277777h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(0)) == "0h"
+        // precision loss!
+        assert printer.unsigned_duration_to_string(std.time.nanos(1)) == "0h"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_designator_fractional_microsecond" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Microsecond))
+        defer printer.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Microsecond)).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Microsecond)).precision(.Some(1))
+        defer precision_1.release()
+        let precision_2 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Microsecond)).precision(.Some(2))
+        defer precision_2.release()
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60)) == "1h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60 + 30 * 60)) == "1h 30m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60 + 30 * 60 + 10)) == "1h 30m 10s"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1)) == "1s"
+        assert precision_0.unsigned_duration_to_string(std.time.seconds(1)) == "1s"
+        assert precision_1.unsigned_duration_to_string(std.time.seconds(1)) == "1s 0.0µs"
+        assert precision_2.unsigned_duration_to_string(std.time.seconds(1)) == "1s 0.00µs"
+
+        assert printer.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 500_000_000)) == "1s 500ms"
+        assert precision_0.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 1_500_000)) == "1s 1ms 500µs"
+        assert precision_1.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 1_500_000)) == "1s 1ms 500.0µs"
+        assert precision_2.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 1_500_000)) == "1s 1ms 500.00µs"
+
+        assert printer.unsigned_duration_to_string(std.time.nanos(1_000_001)) == "1ms 0.001µs"
+        assert printer.unsigned_duration_to_string(std.time.nanos(1)) == "0.001µs"
+        assert printer.unsigned_duration_to_string(std.time.seconds(0)) == "0µs"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_designator_fractional_millisecond" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Millisecond))
+        defer printer.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Millisecond)).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Millisecond)).precision(.Some(1))
+        defer precision_1.release()
+        let precision_2 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Millisecond)).precision(.Some(2))
+        defer precision_2.release()
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60)) == "1h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60 + 30 * 60)) == "1h 30m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60 + 30 * 60 + 10)) == "1h 30m 10s"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1)) == "1s"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1s"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1s 0.0ms"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1s 0.00ms"
+
+        assert printer.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 500_000_000)) == "1s 500ms"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(1, 1_500_000)) == "1s 1ms"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(1, 1_500_000)) == "1s 1.5ms"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(1, 1_500_000)) == "1s 1.50ms"
+
+        assert printer.unsigned_duration_to_string(std.time.nanos(1_000_001)) == "1.000001ms"
+        assert printer.unsigned_duration_to_string(std.time.nanos(1)) == "0.000001ms"
+        assert printer.unsigned_duration_to_string(std.time.seconds(0)) == "0ms"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_designator_fractional_minute" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Minute))
+        defer printer.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Minute)).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Minute)).precision(.Some(1))
+        defer precision_1.release()
+        let precision_2 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Minute)).precision(.Some(2))
+        defer precision_2.release()
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60)) == "1h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60 + 30 * 60)) == "1h 30m"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(60)) == "1m"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(60, 0)) == "1m"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(60, 0)) == "1.0m"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(60, 0)) == "1.00m"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(90)) == "1.5m"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(90, 0)) == "1m"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(90, 0)) == "1.5m"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(90, 0)) == "1.50m"
+
+        assert printer.unsigned_duration_to_string(std.time.nanos((1 * 60 * 60) * 1_000_000_000 + 1)) == "1h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(63)) == "1.05m"
+        assert printer.unsigned_duration_to_string(std.time.nanos(63 * 1_000_000_000 + 1)) == "1.05m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(1)) == "0.016666666m"
+        // precision loss!
+        assert printer.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 1)) == "0.016666666m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(0)) == "0m"
+        // precision loss!
+        assert printer.unsigned_duration_to_string(std.time.nanos(1)) == "0m"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_designator_fractional_second" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second))
+        defer printer.release()
+        let precision_0 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second)).precision(.Some(0))
+        defer precision_0.release()
+        let precision_1 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second)).precision(.Some(1))
+        defer precision_1.release()
+        let precision_2 = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second)).precision(.Some(2))
+        defer precision_2.release()
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60)) == "1h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60 + 30 * 60)) == "1h 30m"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1)) == "1s"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1s"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1.0s"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(1, 0)) == "1.00s"
+
+        assert printer.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 500_000_000)) == "1.5s"
+        assert precision_0.duration_to_string(jiff.SignedDuration.new(1, 500_000_000)) == "1s"
+        assert precision_1.duration_to_string(jiff.SignedDuration.new(1, 500_000_000)) == "1.5s"
+        assert precision_2.duration_to_string(jiff.SignedDuration.new(1, 500_000_000)) == "1.50s"
+
+        assert printer.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 1)) == "1.000000001s"
+        assert printer.unsigned_duration_to_string(std.time.nanos(1)) == "0.000000001s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(0)) == "0s"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_designator_short" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Short)
+        defer printer.release()
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1)) == "1sec"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2)) == "2secs"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10)) == "10secs"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100)) == "1min 40secs"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60)) == "1min"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60)) == "2mins"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60)) == "10mins"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60)) == "1hr 40mins"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60)) == "1hr"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60)) == "2hrs"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60)) == "10hrs"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60)) == "100hrs"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(60 * 60 + 60 + 1)) == "1hr 1min 1sec"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60 + 2 * 60 + 2)) == "2hrs 2mins 2secs"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60 + 10 * 60 + 10)) == "10hrs 10mins 10secs"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60 + 100 * 60 + 100)) == "101hrs 41mins 40secs"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_designator_spacing_comma" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().comma_after_designator(true).spacing(jiff.fmt.friendly.Spacing.BetweenUnitsAndDesignators)
+        defer printer.release()
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1)) == "1 s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2)) == "2 s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10)) == "10 s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100)) == "1 m, 40 s"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60)) == "1 m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60)) == "2 m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60)) == "10 m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60)) == "1 h, 40 m"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60)) == "1 h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60)) == "2 h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60)) == "10 h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60)) == "100 h"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(60 * 60 + 60 + 1)) == "1 h, 1 m, 1 s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60 + 2 * 60 + 2)) == "2 h, 2 m, 2 s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60 + 10 * 60 + 10)) == "10 h, 10 m, 10 s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60 + 100 * 60 + 100)) == "101 h, 41 m, 40 s"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_designator_spacing_more" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().spacing(jiff.fmt.friendly.Spacing.BetweenUnitsAndDesignators)
+        defer printer.release()
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1)) == "1 s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2)) == "2 s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10)) == "10 s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100)) == "1 m 40 s"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60)) == "1 m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60)) == "2 m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60)) == "10 m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60)) == "1 h 40 m"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60)) == "1 h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60)) == "2 h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60)) == "10 h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60)) == "100 h"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(60 * 60 + 60 + 1)) == "1 h 1 m 1 s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60 + 2 * 60 + 2)) == "2 h 2 m 2 s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60 + 10 * 60 + 10)) == "10 h 10 m 10 s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60 + 100 * 60 + 100)) == "101 h 41 m 40 s"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_designator_spacing_none" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().spacing(jiff.fmt.friendly.Spacing.None)
+        defer printer.release()
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1)) == "1s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2)) == "2s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10)) == "10s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100)) == "1m40s"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60)) == "1m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60)) == "2m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60)) == "10m"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60)) == "1h40m"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60)) == "1h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60)) == "2h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60)) == "10h"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60)) == "100h"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(60 * 60 + 60 + 1)) == "1h1m1s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60 + 2 * 60 + 2)) == "2h2m2s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60 + 10 * 60 + 10)) == "10h10m10s"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60 + 100 * 60 + 100)) == "101h41m40s"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_designator_verbose" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Verbose)
+        defer printer.release()
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1)) == "1second"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2)) == "2seconds"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10)) == "10seconds"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100)) == "1minute 40seconds"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60)) == "1minute"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60)) == "2minutes"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60)) == "10minutes"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60)) == "1hour 40minutes"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(1 * 60 * 60)) == "1hour"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60)) == "2hours"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60)) == "10hours"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60)) == "100hours"
+
+        assert printer.unsigned_duration_to_string(std.time.seconds(60 * 60 + 60 + 1)) == "1hour 1minute 1second"
+        assert printer.unsigned_duration_to_string(std.time.seconds(2 * 60 * 60 + 2 * 60 + 2)) == "2hours 2minutes 2seconds"
+        assert printer.unsigned_duration_to_string(std.time.seconds(10 * 60 * 60 + 10 * 60 + 10)) == "10hours 10minutes 10seconds"
+        assert printer.unsigned_duration_to_string(std.time.seconds(100 * 60 * 60 + 100 * 60 + 100)) == "101hours 41minutes 40seconds"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_hms_fraction_auto" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true)
+        defer printer.release()
+        let force_sign = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).direction(jiff.fmt.friendly.Direction.ForceSign)
+        defer force_sign.release()
+
+        assert printer.unsigned_duration_to_string(std.time.nanos(1)) == "00:00:00.000000001"
+        assert force_sign.duration_to_string(jiff.SignedDuration.new(0, 1)) == "+00:00:00.000000001"
+
+        assert printer.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 123)) == "00:00:01.000000123"
+        assert printer.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 123_000_000)) == "00:00:01.123"
+        assert printer.unsigned_duration_to_string(std.time.nanos(1 * 1_000_000_000 + 1_123_000_000)) == "00:00:02.123"
+        assert printer.unsigned_duration_to_string(std.time.nanos(61 * 1_000_000_000 + 1_123_000_000)) == "00:01:02.123"
+    }
+}
+
+test "fmt::friendly::printer::tests::print_unsigned_duration_hms_sign" {
+    provide { jiff.Rust } {
+        let auto = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).direction(jiff.fmt.friendly.Direction.Auto)
+        defer auto.release()
+        let sign = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).direction(jiff.fmt.friendly.Direction.Sign)
+        defer sign.release()
+        let force_sign = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).direction(jiff.fmt.friendly.Direction.ForceSign)
+        defer force_sign.release()
+        let suffix = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).direction(jiff.fmt.friendly.Direction.Suffix)
+        defer suffix.release()
+
+        assert auto.unsigned_duration_to_string(std.time.seconds(1)) == "00:00:01"
+        assert sign.unsigned_duration_to_string(std.time.seconds(1)) == "00:00:01"
+        assert force_sign.unsigned_duration_to_string(std.time.seconds(1)) == "+00:00:01"
+        assert suffix.unsigned_duration_to_string(std.time.seconds(1)) == "00:00:01"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::spacing (line 591)" {
+    provide { jiff.Rust } {
+        let span = jiff_tests.span().years(1).months(2)
+
+        // The default tries to balance spacing with compact
+        // unit designators.
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+        assert printer.span_to_string(span) == "1y 2mo"
+
+        // But you can use slightly more descriptive
+        // designators without being too verbose.
+        let short = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Short)
+        defer short.release()
+        assert short.span_to_string(span) == "1yr 2mos"
+
+        // When spacing is removed, it usually looks nicer
+        // to use compact unit designators.
+        let compact = jiff.fmt.friendly.SpanPrinter.new().spacing(jiff.fmt.friendly.Spacing.None).designator(jiff.fmt.friendly.Designator.Compact)
+        defer compact.release()
+        assert compact.span_to_string(span) == "1y2mo"
+
+        // Conversely, when using more spacing, it usually
+        // looks nicer to use verbose unit designators.
+        let verbose = jiff.fmt.friendly.SpanPrinter.new().spacing(jiff.fmt.friendly.Spacing.BetweenUnitsAndDesignators).designator(jiff.fmt.friendly.Designator.Verbose)
+        defer verbose.release()
+        assert verbose.span_to_string(span) == "1 year 2 months"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::spacing (line 632)" {
+    provide { jiff.Rust } {
+        let span = jiff_tests.span().years(1).months(2).hours(15)
+
+        let printer = jiff.fmt.friendly.SpanPrinter.new().spacing(jiff.fmt.friendly.Spacing.None).hours_minutes_seconds(true)
+        defer printer.release()
+        assert printer.span_to_string(span) == "1y2mo 15:00:00"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::Spacing (line 134)" {
+    provide { jiff.Rust } {
+        let span = jiff_tests.span().years(1).months(2)
+
+        // The default tries to balance spacing with compact
+        // unit designators.
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+        assert printer.span_to_string(span) == "1y 2mo"
+
+        // But you can use slightly more descriptive
+        // designators without being too verbose.
+        let short = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Short)
+        defer short.release()
+        assert short.span_to_string(span) == "1yr 2mos"
+
+        // When spacing is removed, it usually looks nicer
+        // to use compact unit designators.
+        let compact = jiff.fmt.friendly.SpanPrinter.new().spacing(jiff.fmt.friendly.Spacing.None).designator(jiff.fmt.friendly.Designator.Compact)
+        defer compact.release()
+        assert compact.span_to_string(span) == "1y2mo"
+
+        // Conversely, when using more spacing, it usually
+        // looks nicer to use verbose unit designators.
+        let verbose = jiff.fmt.friendly.SpanPrinter.new().spacing(jiff.fmt.friendly.Spacing.BetweenUnitsAndDesignators).designator(jiff.fmt.friendly.Designator.Verbose)
+        defer verbose.release()
+        assert verbose.span_to_string(span) == "1 year 2 months"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter (line 419)" {
+    provide { jiff.Rust } {
+        let span = jiff_tests.span().years(1).months(2).hours(15).seconds(30).nanoseconds(1)
+
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+        assert printer.span_to_string(span) == "1y 2mo 15h 30s 1ns"
+
+        let short = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.Short)
+        defer short.release()
+        assert short.span_to_string(span) == "1yr 2mos 15hrs 30secs 1nsec"
+
+        let compact = jiff.fmt.friendly.SpanPrinter.new().spacing(jiff.fmt.friendly.Spacing.None).designator(jiff.fmt.friendly.Designator.Compact)
+        defer compact.release()
+        assert compact.span_to_string(span) == "1y2mo15h30s1ns"
+
+        let verbose = jiff.fmt.friendly.SpanPrinter.new().spacing(jiff.fmt.friendly.Spacing.BetweenUnitsAndDesignators).comma_after_designator(true).designator(jiff.fmt.friendly.Designator.Verbose)
+        defer verbose.release()
+        assert verbose.span_to_string(span) == "1 year, 2 months, 15 hours, 30 seconds, 1 nanosecond"
+
+        let hms = jiff.fmt.friendly.SpanPrinter.new().hours_minutes_seconds(true).spacing(jiff.fmt.friendly.Spacing.BetweenUnitsAndDesignators).comma_after_designator(true).designator(jiff.fmt.friendly.Designator.Verbose)
+        defer hms.release()
+        assert hms.span_to_string(span) == "1 year, 2 months, 15:00:30.000000001"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter (line 487)" {
+    provide { jiff.Rust } {
+        let span = jiff_tests.span().years(1).months(2).hours(15).seconds(30).nanoseconds(1).neg()
+
+        let printer = jiff.fmt.friendly.SpanPrinter.new().spacing(jiff.fmt.friendly.Spacing.None).designator(jiff.fmt.friendly.Designator.Compact)
+        defer printer.release()
+        assert printer.span_to_string(span) == "-1y2mo15h30s1ns"
+    }
+}
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::unsigned_duration_to_string (line 1108)" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+
+        let dur = std.time.nanos(86_525 * 1_000_000_000 + 123_000_789)
+        assert printer.unsigned_duration_to_string(dur) == "24h 2m 5s 123ms 789ns"
+
+        // Or, if you prefer fractional seconds:
+        let fractional = jiff.fmt.friendly.SpanPrinter.new().fractional(.Some(jiff.fmt.friendly.FractionalUnit.Second))
+        defer fractional.release()
+        assert fractional.unsigned_duration_to_string(dur) == "24h 2m 5.123000789s"
+    }
+}

@@ -1,0 +1,11 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `Span.styled` stands for `"..".red()`: Blood has no methods of `Stylize` at a text.
+test "ratatui-widgets/src/paragraph.rs - paragraph::Paragraph<'a>::new (line 138)" { provide { ratatui.Rust } {
+    ratatui.widgets.Paragraph.new("Hello, world!").release()
+    ratatui.widgets.Paragraph.new("Hello, world!".clone()).release()
+    ratatui.widgets.Paragraph.new(ratatui.prelude.Text.raw("Hello, world!")).release()
+    ratatui.widgets.Paragraph.new(ratatui.prelude.Text.styled("Hello, world!", ratatui.prelude.Style.default())).release()
+    ratatui.widgets.Paragraph.new(ratatui.prelude.Line.from_vec([ratatui.prelude.Span.raw("Hello, "), ratatui.prelude.Span.styled("world!", ratatui.prelude.Style.new().red())])).release()
+} }

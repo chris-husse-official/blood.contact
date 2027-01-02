@@ -1,0 +1,7 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span::round (line 2301)" { provide { jiff.Rust } {
+    let span = jiff_tests.ok(jiff.Span.from_str("PT23h50m3.123s"))?
+    assert jiff_tests.ok(span.round(jiff.SpanRound.from_unit_i64((.Minute, 30))))?.eq(jiff_tests.span().hours(24).fieldwise())
+} }

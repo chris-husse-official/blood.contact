@@ -1,0 +1,14 @@
+// missing: impl_arg.iterator.bound
+namespace url_tests
+
+test "src/path_segments.rs - path_segments::PathSegmentsMut<'_>::extend (line 195)" { provide { url.Rust } {
+    let u = url.Url.parse("https://github.com/")?
+    defer u.release()
+    let org = "servo"
+    let repo = "rust-url"
+    let issue_number = "188"
+    let assert .Ok(segments) = u.path_segments_mut()
+    segments.extend([org, repo, "issues", issue_number]).release()
+    segments.release()
+    assert u.as_str() == "https://github.com/servo/rust-url/issues/188"
+} }

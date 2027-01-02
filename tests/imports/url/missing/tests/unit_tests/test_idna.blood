@@ -1,0 +1,10 @@
+// missing: type.enum.generic
+namespace url_tests.tests
+
+test "tests/unit.rs - test_idna" { provide { url.Rust } {
+    assert !url_tests.lib_is_err(try url.Url.from_str("http://goșu.ro"))
+    let u = url.Url.parse("http://☃.net/")?
+    defer u.release()
+    assert u.host() is .Some(host) && host.variant() is .Domain("xn--n3h.net")
+    assert !url_tests.lib_is_err(try url.Url.from_str("https://r2---sn-huoa-cvhl.googlevideo.com/crossdomain.xml"))
+} }

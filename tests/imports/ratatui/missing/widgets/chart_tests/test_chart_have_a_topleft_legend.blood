@@ -1,0 +1,34 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "ratatui_widgets::chart::tests::test_chart_have_a_topleft_legend" { provide { ratatui.Rust } {
+    let chart = ratatui.widgets.Chart.new([ratatui.widgets.Dataset.default().name("Ds1")]).legend_position(.Some(.TopLeft))
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 30, 20))
+    defer buffer.release()
+    chart.render(buffer.area(), mut buffer)
+    let expected = chart_lines([
+        "┌───┐                         ",
+        "│Ds1│                         ",
+        "└───┘                         ",
+        "                              ",
+        "                              ",
+        "                              ",
+        "                              ",
+        "                              ",
+        "                              ",
+        "                              ",
+        "                              ",
+        "                              ",
+        "                              ",
+        "                              ",
+        "                              ",
+        "                              ",
+        "                              ",
+        "                              ",
+        "                              ",
+        "                              ",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

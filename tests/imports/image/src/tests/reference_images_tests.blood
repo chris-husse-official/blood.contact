@@ -1,0 +1,42 @@
+namespace image_tests.tests
+
+/// The files in `dir` and in all folders below it that end with `.png`, in the order of their names.
+pub fn reference_images_in(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let found: Vec<str> = []
+    for entry in std.fs_ops.walk_dir(dir)? {
+        if !entry.is_dir && entry.path.ends_with(".png") { found.push(entry.path.clone()) }
+    }
+    found
+}
+
+// Differs: of the folders of images only `png` is there, as the others are of formats that are not imported. The results go into a
+// folder that is removed again, and not into `tests/output`.
+test "tests/reference_images.rs - render_images" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, image.Rust } {
+        let output = std.r#test.TempDir.with_prefix("image-render-images-")?
+        defer std.r#test.TempDir.close_quiet(move output)
+        let base: str = std.r#test.TempDir.path(output)
+        for path in reference_images_in("data/images/png")? {
+            let img = match image.open(path) {
+                .Ok(img) => img
+                // Do not fail on unsupported error. This might happen because the testsuite contains unsupported images.
+                .Err(error) => {
+                    let said = error.to_string()
+                    std.test.assert_msg(regression_variant(move error) == "Unsupported", "decoding of $path failed with: $said")
+                    continue
+                }
+            }
+            defer img.release()
+            if img.color() is .Rgb32F | .Rgba32F { continue }
+            let crc = std.hash.crc32(img.as_bytes())
+
+            let parts = std.text.split(path, "/")
+            let filename = parts[parts.len() - 1].clone()
+            let testsuite = parts[parts.len() - 2].clone()
+            let out_path = "$base/png/$testsuite"
+            std.sys.Fs.make_dir_all(out_path)?
+            let hex = std.text.fmt_hex_u64(crc.to_u64(), 1)
+            image_tests.ok(img.save("$out_path/$filename.$hex.png"))?
+        }
+    }
+}

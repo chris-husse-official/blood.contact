@@ -1,0 +1,12 @@
+// missing: lifetime.links_params
+namespace ratatui_tests.core.text
+
+// Differs: `from_str` stands for `raw`; the expected text is made with `Line.add_line`, not written out.
+test "ratatui_core::text::text::tests::add_assign_line" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Red").red()
+    defer text.release()
+    text.add_assign_line(ratatui.prelude.Line.from_str("Blue").blue())
+    let expected = ratatui.prelude.Line.from_str("Red").add_line(ratatui.prelude.Line.from_str("Blue").blue()).style(ratatui.prelude.Style.new().red())
+    defer expected.release()
+    assert text.eq(expected)
+} }

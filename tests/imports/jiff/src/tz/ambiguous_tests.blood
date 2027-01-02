@@ -1,0 +1,425 @@
+/// From `src/tz/ambiguous.rs`, and what the tests of this folder need to compare an `AmbiguousOffset`.
+namespace jiff_tests.tz
+
+/// An `AmbiguousOffset` that a test expects. One that is unambiguous has its offset twice.
+priv struct AmbiguousKind { what: str, before: jiff.tz.Offset, after: jiff.tz.Offset }
+
+priv fn ambiguous_one(offset: jiff.tz.Offset) -> AmbiguousKind { AmbiguousKind { what: "unambiguous", before: offset, after: offset } }
+
+priv fn ambiguous_gap(before: jiff.tz.Offset, after: jiff.tz.Offset) -> AmbiguousKind { AmbiguousKind { what: "gap", before, after } }
+
+priv fn ambiguous_fold(before: jiff.tz.Offset, after: jiff.tz.Offset) -> AmbiguousKind { AmbiguousKind { what: "fold", before, after } }
+
+/// `got == want`
+priv fn ambiguous_is(got: jiff.tz.AmbiguousOffset, want: AmbiguousKind) -> bool needs { jiff.Rust } {
+    match got.variant() {
+        .Unambiguous(offset) => want.what == "unambiguous" && offset.eq(want.before)
+        .Gap { before, after } => want.what == "gap" && before.eq(want.before) && after.eq(want.after)
+        .Fold { before, after } => want.what == "fold" && before.eq(want.before) && after.eq(want.after)
+    }
+}
+
+/// `result?.to_string()`
+priv fn ambiguous_text(move result: std.Result<jiff.ZonedDateTime, jiff.Error>) -> str needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    let zdt = jiff_tests.ok(move result)?
+    defer zdt.release()
+    zdt.to_string()
+}
+
+/// `result.unwrap_err().to_string()`
+priv fn ambiguous_err(move result: std.Result<jiff.ZonedDateTime, jiff.Error>) -> str needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    jiff_tests.err_of(move result, { move zdt => zdt.release() })?
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousOffset (line 140)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+        let dt = jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0)
+        let offset = match tz.to_ambiguous_timestamp(dt).offset().variant() {
+            .Unambiguous(offset) => offset
+            // To get the civil datetime after the gap, the offset from before the gap is the one.
+            .Gap { before, .. } => before
+            .Fold { before, .. } => before
+        }
+        assert jiff_tests.ok(offset.to_timestamp(dt))?.to_string() == "2024-03-10T07:30:00Z"
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp (line 286)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+        let dt = jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0)
+        let offset = match tz.to_ambiguous_timestamp(dt).offset().variant() {
+            .Unambiguous(offset) => offset
+            // To get the civil datetime after the gap, the offset from before the gap is the one.
+            .Gap { before, .. } => before
+            .Fold { before, .. } => before
+        }
+        assert jiff_tests.ok(offset.to_timestamp(dt))?.to_string() == "2024-03-10T07:30:00Z"
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::compatible (line 454)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+
+        // Not ambiguous.
+        let dt0 = jiff.civil.date(2024, 7, 15).at(17, 30, 0, 0)
+        assert jiff_tests.ok(tz.to_ambiguous_timestamp(dt0).compatible())?.to_string() == "2024-07-15T21:30:00Z"
+
+        // Ambiguous because of a gap.
+        let dt1 = jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0)
+        assert jiff_tests.ok(tz.to_ambiguous_timestamp(dt1).compatible())?.to_string() == "2024-03-10T07:30:00Z"
+
+        // Ambiguous because of a fold.
+        let dt2 = jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0)
+        assert jiff_tests.ok(tz.to_ambiguous_timestamp(dt2).compatible())?.to_string() == "2024-11-03T05:30:00Z"
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::datetime (line 324)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+        let dt = jiff.civil.date(2024, 7, 10).at(17, 15, 0, 0)
+        let ts = tz.to_ambiguous_timestamp(dt)
+        assert ts.datetime().eq(dt)
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::earlier (line 514)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+
+        // Not ambiguous.
+        let dt0 = jiff.civil.date(2024, 7, 15).at(17, 30, 0, 0)
+        assert jiff_tests.ok(tz.to_ambiguous_timestamp(dt0).earlier())?.to_string() == "2024-07-15T21:30:00Z"
+
+        // Ambiguous because of a gap.
+        let dt1 = jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0)
+        assert jiff_tests.ok(tz.to_ambiguous_timestamp(dt1).earlier())?.to_string() == "2024-03-10T06:30:00Z"
+
+        // Ambiguous because of a fold.
+        let dt2 = jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0)
+        assert jiff_tests.ok(tz.to_ambiguous_timestamp(dt2).earlier())?.to_string() == "2024-11-03T05:30:00Z"
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::is_ambiguous (line 406)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+
+        // Not ambiguous.
+        let ambiguous0 = tz.to_ambiguous_timestamp(jiff.civil.date(2024, 7, 15).at(17, 30, 0, 0))
+        assert !ambiguous0.is_ambiguous()
+
+        // Ambiguous because of a gap.
+        let ambiguous1 = tz.to_ambiguous_timestamp(jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0))
+        assert ambiguous1.is_ambiguous()
+
+        // Ambiguous because of a fold.
+        let ambiguous2 = tz.to_ambiguous_timestamp(jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0))
+        assert ambiguous2.is_ambiguous()
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::later (line 574)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+
+        // Not ambiguous.
+        let dt0 = jiff.civil.date(2024, 7, 15).at(17, 30, 0, 0)
+        assert jiff_tests.ok(tz.to_ambiguous_timestamp(dt0).later())?.to_string() == "2024-07-15T21:30:00Z"
+
+        // Ambiguous because of a gap.
+        let dt1 = jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0)
+        assert jiff_tests.ok(tz.to_ambiguous_timestamp(dt1).later())?.to_string() == "2024-03-10T07:30:00Z"
+
+        // Ambiguous because of a fold.
+        let dt2 = jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0)
+        assert jiff_tests.ok(tz.to_ambiguous_timestamp(dt2).later())?.to_string() == "2024-11-03T06:30:00Z"
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::offset (line 363)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+
+        // Not ambiguous.
+        let ambiguous0 = tz.to_ambiguous_timestamp(jiff.civil.date(2024, 7, 15).at(17, 30, 0, 0))
+        assert ambiguous_is(ambiguous0.offset(), ambiguous_one(jiff.tz.offset(-4)))
+
+        // Ambiguous because of a gap.
+        let ambiguous1 = tz.to_ambiguous_timestamp(jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0))
+        assert ambiguous_is(ambiguous1.offset(), ambiguous_gap(jiff.tz.offset(-5), jiff.tz.offset(-4)))
+
+        // Ambiguous because of a fold.
+        let ambiguous2 = tz.to_ambiguous_timestamp(jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0))
+        assert ambiguous_is(ambiguous2.offset(), ambiguous_fold(jiff.tz.offset(-4), jiff.tz.offset(-5)))
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::unambiguous (line 635)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+
+        // Not ambiguous.
+        let dt0 = jiff.civil.date(2024, 7, 15).at(17, 30, 0, 0)
+        assert jiff_tests.ok(tz.to_ambiguous_timestamp(dt0).later())?.to_string() == "2024-07-15T21:30:00Z"
+
+        // Ambiguous because of a gap.
+        let dt1 = jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0)
+        assert jiff_tests.err(tz.to_ambiguous_timestamp(dt1).unambiguous())?.len() > 0
+
+        // Ambiguous because of a fold.
+        let dt2 = jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0)
+        assert jiff_tests.err(tz.to_ambiguous_timestamp(dt2).unambiguous())?.len() > 0
+    }
+}
+
+// Differs: the time zone is a copy. `to_timestamp` can fail after it has been taken out, and then it has to be released.
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime (line 803)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+        let dt = jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0)
+        let ambiguous = tz.to_ambiguous_zoned_datetime(dt)
+        let offset = match ambiguous.offset().variant() {
+            .Unambiguous(offset) => offset
+            // To get the civil datetime after the gap, the offset from before the gap is the one.
+            .Gap { before, .. } => before
+            .Fold { before, .. } => before
+        }
+        let zone = ambiguous.into_time_zone()
+        defer zone.release()
+        let zdt = jiff_tests.ok(offset.to_timestamp(dt))?.to_zoned_datetime(zone.duplicate())
+        defer zdt.release()
+        assert zdt.to_string() == "2024-03-10T03:30:00-04:00[America/New_York]"
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::compatible (line 1014)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+
+        // Not ambiguous.
+        let dt0 = jiff.civil.date(2024, 7, 15).at(17, 30, 0, 0)
+        assert ambiguous_text(tz.to_ambiguous_zoned_datetime(dt0).compatible())? == "2024-07-15T17:30:00-04:00[America/New_York]"
+
+        // Ambiguous because of a gap.
+        let dt1 = jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0)
+        assert ambiguous_text(tz.to_ambiguous_zoned_datetime(dt1).compatible())? == "2024-03-10T03:30:00-04:00[America/New_York]"
+
+        // Ambiguous because of a fold.
+        let dt2 = jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0)
+        assert ambiguous_text(tz.to_ambiguous_zoned_datetime(dt2).compatible())? == "2024-11-03T01:30:00-04:00[America/New_York]"
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::datetime (line 884)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+        let dt = jiff.civil.date(2024, 7, 10).at(17, 15, 0, 0)
+        let zdt = tz.to_ambiguous_zoned_datetime(dt)
+        defer zdt.release()
+        assert zdt.datetime().eq(dt)
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::earlier (line 1073)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+
+        // Not ambiguous.
+        let dt0 = jiff.civil.date(2024, 7, 15).at(17, 30, 0, 0)
+        assert ambiguous_text(tz.to_ambiguous_zoned_datetime(dt0).earlier())? == "2024-07-15T17:30:00-04:00[America/New_York]"
+
+        // Ambiguous because of a gap.
+        let dt1 = jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0)
+        assert ambiguous_text(tz.to_ambiguous_zoned_datetime(dt1).earlier())? == "2024-03-10T01:30:00-05:00[America/New_York]"
+
+        // Ambiguous because of a fold.
+        let dt2 = jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0)
+        assert ambiguous_text(tz.to_ambiguous_zoned_datetime(dt2).earlier())? == "2024-11-03T01:30:00-04:00[America/New_York]"
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::into_time_zone (line 864)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+        let dt = jiff.civil.date(2024, 7, 10).at(17, 15, 0, 0)
+        let zone = tz.to_ambiguous_zoned_datetime(dt).into_time_zone()
+        defer zone.release()
+        assert tz.eq(zone)
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::is_ambiguous (line 966)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+
+        // Not ambiguous.
+        let ambiguous0 = tz.to_ambiguous_zoned_datetime(jiff.civil.date(2024, 7, 15).at(17, 30, 0, 0))
+        defer ambiguous0.release()
+        assert !ambiguous0.is_ambiguous()
+
+        // Ambiguous because of a gap.
+        let ambiguous1 = tz.to_ambiguous_zoned_datetime(jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0))
+        defer ambiguous1.release()
+        assert ambiguous1.is_ambiguous()
+
+        // Ambiguous because of a fold.
+        let ambiguous2 = tz.to_ambiguous_zoned_datetime(jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0))
+        defer ambiguous2.release()
+        assert ambiguous2.is_ambiguous()
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::later (line 1132)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+
+        // Not ambiguous.
+        let dt0 = jiff.civil.date(2024, 7, 15).at(17, 30, 0, 0)
+        assert ambiguous_text(tz.to_ambiguous_zoned_datetime(dt0).later())? == "2024-07-15T17:30:00-04:00[America/New_York]"
+
+        // Ambiguous because of a gap.
+        let dt1 = jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0)
+        assert ambiguous_text(tz.to_ambiguous_zoned_datetime(dt1).later())? == "2024-03-10T03:30:00-04:00[America/New_York]"
+
+        // Ambiguous because of a fold.
+        let dt2 = jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0)
+        assert ambiguous_text(tz.to_ambiguous_zoned_datetime(dt2).later())? == "2024-11-03T01:30:00-05:00[America/New_York]"
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::offset (line 923)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+
+        // Not ambiguous.
+        let ambiguous0 = tz.to_ambiguous_zoned_datetime(jiff.civil.date(2024, 7, 15).at(17, 30, 0, 0))
+        defer ambiguous0.release()
+        assert ambiguous_is(ambiguous0.offset(), ambiguous_one(jiff.tz.offset(-4)))
+
+        // Ambiguous because of a gap.
+        let ambiguous1 = tz.to_ambiguous_zoned_datetime(jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0))
+        defer ambiguous1.release()
+        assert ambiguous_is(ambiguous1.offset(), ambiguous_gap(jiff.tz.offset(-5), jiff.tz.offset(-4)))
+
+        // Ambiguous because of a fold.
+        let ambiguous2 = tz.to_ambiguous_zoned_datetime(jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0))
+        defer ambiguous2.release()
+        assert ambiguous_is(ambiguous2.offset(), ambiguous_fold(jiff.tz.offset(-4), jiff.tz.offset(-5)))
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::time_zone (line 842)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+        let dt = jiff.civil.date(2024, 7, 10).at(17, 15, 0, 0)
+        let zdt = tz.to_ambiguous_zoned_datetime(dt)
+        defer zdt.release()
+        assert tz.eq(zdt.time_zone())
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::unambiguous (line 1192)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer tz.release()
+
+        // Not ambiguous.
+        let dt0 = jiff.civil.date(2024, 7, 15).at(17, 30, 0, 0)
+        assert ambiguous_text(tz.to_ambiguous_zoned_datetime(dt0).later())? == "2024-07-15T17:30:00-04:00[America/New_York]"
+
+        // Ambiguous because of a gap.
+        let dt1 = jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0)
+        assert ambiguous_err(tz.to_ambiguous_zoned_datetime(dt1).unambiguous())?.len() > 0
+
+        // Ambiguous because of a fold.
+        let dt2 = jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0)
+        assert ambiguous_err(tz.to_ambiguous_zoned_datetime(dt2).unambiguous())?.len() > 0
+    }
+}
+
+// Differs: `Disambiguation.default()` stands for `Disambiguation::Compatible`, which it is.
+test "src/tz/ambiguous.rs - tz::ambiguous::Disambiguation (line 39)" {
+    provide { jiff.Rust } {
+        let newyork = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer newyork.release()
+        let ambiguous = newyork.to_ambiguous_zoned_datetime(jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0))
+
+        // The same as `ambiguous.compatible()`.
+        let zdt = jiff_tests.ok(ambiguous.disambiguate(jiff.tz.Disambiguation.default()))?
+        defer zdt.release()
+        assert zdt.datetime().eq(jiff.civil.date(2024, 3, 10).at(3, 30, 0, 0))
+        // In compatible mode, forward transitions select the later time. In the EST->EDT transition, that's the -04 (EDT) offset.
+        assert zdt.offset().eq(jiff.tz.offset(-4))
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::Disambiguation (line 62)" {
+    provide { jiff.Rust } {
+        let parser = jiff.fmt.temporal.DateTimeParser.new().disambiguation(.Earlier)
+        defer parser.release()
+        let zdt = jiff_tests.ok(parser.parse_zoned_datetime(b"2024-03-10T02:30[America/New_York]"))?
+        defer zdt.release()
+        // In earlier mode, forward transitions select the earlier time, unlike in compatible mode. Here that's the offset before DST, -05.
+        assert zdt.datetime().eq(jiff.civil.date(2024, 3, 10).at(1, 30, 0, 0))
+        assert zdt.offset().eq(jiff.tz.offset(-5))
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::disambiguate (line 695)" {
+    provide { jiff.Rust } {
+        let newyork = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer newyork.release()
+        let dt = jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0)
+        let ambiguous = newyork.to_ambiguous_timestamp(dt)
+
+        // In compatible mode, backward transitions select the earlier time. In the EDT->EST transition, that's the -04 (EDT) offset.
+        assert jiff_tests.ok(ambiguous.disambiguate(.Compatible))?.to_string() == "2024-11-03T05:30:00Z"
+        // The earlier time in the EDT->EST transition is the -04 (EDT) offset.
+        assert jiff_tests.ok(ambiguous.disambiguate(.Earlier))?.to_string() == "2024-11-03T05:30:00Z"
+        // The later time in the EDT->EST transition is the -05 (EST) offset.
+        assert jiff_tests.ok(ambiguous.disambiguate(.Later))?.to_string() == "2024-11-03T06:30:00Z"
+        // The datetime is ambiguous, so the 'reject' strategy gives an error.
+        assert jiff_tests.err(ambiguous.disambiguate(.Reject))?.len() > 0
+    }
+}
+
+test "src/tz/ambiguous.rs - tz::ambiguous::AmbiguousZonedDateTime::disambiguate (line 1247)" {
+    provide { jiff.Rust } {
+        let newyork = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer newyork.release()
+        let dt = jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0)
+        let ambiguous = newyork.to_ambiguous_zoned_datetime(dt)
+        defer ambiguous.release()
+
+        // In compatible mode, backward transitions select the earlier time. In the EDT->EST transition, that's the -04 (EDT) offset.
+        assert ambiguous_text(ambiguous.duplicate().disambiguate(.Compatible))? == "2024-11-03T01:30:00-04:00[America/New_York]"
+        // The earlier time in the EDT->EST transition is the -04 (EDT) offset.
+        assert ambiguous_text(ambiguous.duplicate().disambiguate(.Earlier))? == "2024-11-03T01:30:00-04:00[America/New_York]"
+        // The later time in the EDT->EST transition is the -05 (EST) offset.
+        assert ambiguous_text(ambiguous.duplicate().disambiguate(.Later))? == "2024-11-03T01:30:00-05:00[America/New_York]"
+        // The datetime is ambiguous, so the 'reject' strategy gives an error.
+        assert ambiguous_err(ambiguous.duplicate().disambiguate(.Reject))?.len() > 0
+    }
+}

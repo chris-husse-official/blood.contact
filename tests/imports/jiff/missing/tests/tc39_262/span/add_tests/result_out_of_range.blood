@@ -1,0 +1,9 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/add/result-out-of-range-1.js
+test "tests/lib.rs - tc39_262::span::add::result_out_of_range" { provide { jiff.Rust } {
+    let max_span_seconds: i64 = 631107417600
+    let sp = jiff_tests.span().seconds(max_span_seconds)
+    assert jiff_tests.err(sp.checked_add(jiff.SpanArithmetic.from_span(sp)))? == "parameter 'seconds' is not in the required range of -631107417600..=631107417600"
+} }

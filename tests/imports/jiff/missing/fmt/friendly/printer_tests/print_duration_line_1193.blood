@@ -1,0 +1,21 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt.friendly
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::print_duration (line 1193)" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+
+        let dur = jiff.SignedDuration.new(86_525, 123_000_789)
+
+        let buf = ""
+        // Printing to a `String` can never fail.
+        jiff_tests.ok(printer.print_duration(dur, mut buf))?
+        assert buf == "24h 2m 5s 123ms 789ns"
+
+        // Negative durations are supported.
+        buf.clear()
+        jiff_tests.ok(printer.print_duration(dur.neg(), mut buf))?
+        assert buf == "24h 2m 5s 123ms 789ns ago"
+    }
+}

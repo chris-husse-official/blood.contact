@@ -1,0 +1,28 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::barchart::tests::max" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    let without_max = ratatui.widgets.BarChart.default().data(ratatui.widgets.BarGroup.from_array([("foo", 1), ("bar", 2), ("baz", 100)]))
+    without_max.render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "    █     ",
+        "    █     ",
+        "f b b     ",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+    let with_max = ratatui.widgets.BarChart.default()
+        .data(ratatui.widgets.BarGroup.from_array([("foo", 1), ("bar", 2), ("baz", 100)]))
+        .max(2)
+    with_max.render(buffer.area(), mut buffer)
+    let expected_2 = drawn_lines([
+        "  █ █     ",
+        "1 2 █     ",
+        "f b b     ",
+    ])
+    defer expected_2.release()
+    assert buffer.eq(expected_2)
+} }

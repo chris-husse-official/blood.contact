@@ -1278,12 +1278,44 @@ test = "driver/tests/generics.rs: parameters_that_need_no_choice"
 driver = "driver/src/subset/fills.rs"
 blood = "blood-fork/compiler/rustimport/call.blood"
 
+[impl_arg.into.lifetime]
+rust = "x: impl Into<Args<'a>>"
+status = "no"
+why = "A candidate for a type parameter has no lifetime. With one, the view has to say what the value borrows from."
+test = "rust/missing/impl_arg.into.lifetime.rs"
+driver = "driver/src/subset/fills.rs"
+blood = "blood-fork/compiler/rustimport/render.blood"
+
 [impl_arg.iterator]
 rust = "all: impl IntoIterator<Item = T>"
 why = "A list stands for it."
 driver = "driver/src/subset/fills.rs"
 blood = "blood-fork/compiler/rustimport/call.blood"
 crates = ["smallvec"]
+
+[impl_arg.iterator.bound]
+rust = "x: impl IntoIterator<Item: AsRef<str>>"
+part_of = "impl_arg.iterator"
+status = "no"
+why = "The type of the items is known by its bound only. A list of texts would do."
+test = "rust/missing/impl_arg.iterator.bound.rs"
+driver = "driver/src/subset/fills.rs"
+
+[impl_arg.iterator.into]
+rust = "x: impl IntoIterator<Item: Into<Width>>"
+part_of = "impl_arg.iterator"
+status = "no"
+why = "`Into` is filled for a parameter, not for what an iterator gives. A list of the type itself would do."
+test = "rust/missing/impl_arg.iterator.into.rs"
+driver = "driver/src/subset/fills.rs"
+
+[impl_arg.iterator.into_lifetime]
+rust = "x: impl IntoIterator<Item: Into<Word<'a>>>"
+part_of = "impl_arg.iterator"
+status = "no"
+why = "As `impl_arg.iterator.into`, and as `impl_arg.into.lifetime`: a list of objects that borrow, or of texts."
+test = "rust/missing/impl_arg.iterator.into_lifetime.rs"
+driver = "driver/src/subset/fills.rs"
 
 [impl_arg.iterator.lazy]
 rust = "an iterator of Blood, asked one by one"
@@ -1302,6 +1334,14 @@ status = "yes"
 test = "driver/tests/generics.rs: parameters_that_are_any_range_or_any_list"
 driver = "driver/src/subset/fills.rs"
 blood = "blood-fork/compiler/rustimport/call.blood"
+
+[impl_arg.iterator.object]
+rust = "x: impl IntoIterator<Item = Row>, for an object"
+part_of = "impl_arg.iterator"
+status = "no"
+why = "A list of objects that are given away has no form yet."
+test = "rust/missing/impl_arg.iterator.object.rs"
+driver = "driver/src/subset/fills.rs"
 
 [impl_arg.library_trait]
 rust = "addr: impl ToSocketAddrs, url: impl IntoUrl"
@@ -1405,6 +1445,13 @@ test = "driver/tests/refusals.rs: lifetimes_that_cannot_cross"
 driver = "driver/src/borrows.rs"
 blood = "blood-fork/compiler/rustimport/lent.blood"
 crates = ["arrayvec", "lru", "petgraph", "smallvec", "tantivy"]
+
+[lifetime.bound_sized]
+rust = "fn count(self) where Self: Sized, for a type with a lifetime"
+status = "no"
+why = "`Self` names the type and with it the lifetime, so this is taken for a bound on that. `Sized` says nothing about lifetimes: to look past it would do. Most methods of `Iterator` have it."
+test = "rust/missing/lifetime.bound_sized.rs"
+driver = "driver/src/borrows.rs"
 
 [lifetime.elided]
 rust = "fn first(&self) -> &str"
@@ -1771,6 +1818,13 @@ driver = "driver/src/wrappers/runtime.rs"
 blood = "blood-fork/compiler/rustimport/call.blood"
 
 # ---- result
+
+[result.error.arc_of_element]
+rust = "fn get_with<E>(f: impl FnOnce() -> Result<u64, E>) -> Result<u64, Arc<E>>"
+status = "no"
+why = "Rust would need the text of an error of Blood. The error could be given back as the value that it is."
+test = "rust/missing/result.error.arc_of_element.rs"
+driver = "driver/src/subset.rs"
 
 [result.error.borrowing_value]
 rust = "Result<(), Full<&'a str>>"
@@ -2226,6 +2280,14 @@ driver = "driver/src/traits.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 crates = ["arrayvec", "petgraph", "regex"]
 
+[trait.display.options]
+rust = "format!(\"{x:#} {x:.3}\")"
+status = "no"
+why = "`to_string()` is `{}`. Nothing in Blood says how many digits or which form; `to_string_alternate()` and a parameter would do."
+test = "driver/tests/imports.rs: one_text_of_a_display"
+driver = "driver/src/traits.rs"
+blood = "blood-fork/compiler/rustimport/render.blood"
+
 [trait.drop]
 rust = "impl Drop for X"
 status = "yes"
@@ -2242,6 +2304,13 @@ why = "Impls are looked for on the exposed type and a borrow of it; these are on
 driver = "driver/src/subset/instances.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 crates = ["ropey", "smallvec"]
+
+[trait.from.same_name]
+rust = "impl From<[u8; 3]> for Color, and impl From<[u8; 4]> for Color"
+status = "no"
+why = "Both would be `from_array`. The name could have the length."
+test = "driver/tests/imports.rs: two_from_with_one_name"
+driver = "driver/src/subset/instances.rs"
 
 [trait.gat]
 rust = "trait Lend { type Item<'a>; fn next<'a>(&'a mut self) -> Self::Item<'a>; }"
@@ -2736,7 +2805,7 @@ driver = "driver/src/kinds/object/take.rs"
 rust = "pub type Part<'a, T> = &'a Slice<T>; also &mut, Box"
 part_of = "type.dst"
 status = "yes"
-why = "docs/status.md still says it does not work"
+why = "A borrow of a type without a size crosses under a name. The type itself has no size."
 test = "rust/src/forms/slices_tests.blood: a borrow reads"
 driver = "driver/src/marks.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
@@ -2780,6 +2849,14 @@ why = "Data with a type parameter. gaps.toml: generic-data. With an object in it
 test = "rust/missing/type.enum.generic.rs"
 driver = "driver/src/kinds/plain/take.rs"
 crates = ["crossbeam-channel", "petgraph", "quick_cache"]
+
+[type.enum.non_exhaustive.imported]
+rust = "#[non_exhaustive] enum E in a crate that is imported"
+part_of = "type.enum"
+status = "yes"
+test = "rust/imports/app/src/names_tests.blood: an enum that may get more variants"
+driver = "driver/src/subset.rs"
+blood = "blood-fork/compiler/rustimport/render.blood"
 
 [type.enum.non_exhaustive.marked]
 rust = "#[non_exhaustive] enum inside visible(data)"
@@ -3333,6 +3410,14 @@ why = "A Rust.Place<u64> is there for a slice of them, not for one."
 test = "driver/tests/refusals.rs: types_that_cannot_cross"
 driver = "driver/src/kinds/place/take.rs"
 
+[type.ref_mut.option.result]
+rust = "fn selected_mut(&mut self) -> &mut Option<usize>"
+part_of = "type.ref_mut"
+status = "no"
+why = "Blood can change an object in place, and the elements of a slice."
+test = "rust/missing/type.ref_mut.option.result.rs"
+driver = "driver/src/subset.rs"
+
 [type.slice]
 rust = "&[T], &mut [T]"
 why = "The element decides."
@@ -3560,6 +3645,14 @@ why = "Refused to make the author add repr(C). A copy would do, as for &[(u8, u6
 test = "driver/tests/refusals.rs: slices_need_the_c_layout"
 driver = "driver/src/kinds/slice/take.rs"
 
+[type.slice.str.result]
+rust = "fn names() -> &'static [&'static str]"
+part_of = "type.slice"
+status = "no"
+why = "The elements are addresses of Rust. A copy as a list of texts would do."
+test = "rust/missing/type.slice.str.result.rs"
+driver = "driver/src/subset.rs"
+
 [type.slice.tuple.param]
 rust = "fn f(x: &[(u8, u64)], y: &[char])"
 part_of = "type.slice"
@@ -3760,6 +3853,14 @@ test = "rust/src/calls/calls_tests.blood: tuples and characters"
 driver = "driver/src/kinds/closure/take.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
 
+[type.std.cow.str.param.lends]
+rust = "fn shown<'a>(x: Cow<'a, str>) -> Shown<'a>"
+part_of = "type.std.cow"
+status = "no"
+why = "A `Cow` is given as a copy, which ends with the call. Given as the borrowed form, the result could lend from the text."
+test = "rust/missing/type.std.cow.str.param.lends.rs"
+driver = "driver/src/subset.rs"
+
 [type.std.duration]
 rust = "fn f(x: Duration, all: Vec<Duration>) -> Duration"
 status = "yes"
@@ -3767,6 +3868,20 @@ test = "e2e/aio/src/sync_tests.blood: durations in both directions"
 driver = "driver/src/kinds/scalar/take.rs"
 blood = "blood-fork/compiler/rustimport/scalar.blood"
 crates = ["crossbeam-channel", "quick_cache", "typst"]
+
+[type.std.duration.long]
+rust = "Duration::MAX"
+status = "no"
+why = "Blood counts nanoseconds in an `i64`, 292 years. A longer one of Rust arrives as the longest of Blood, without a word, and Blood cannot make one."
+test = "rust/src/items/items_tests.blood: a duration that is too long for Blood"
+driver = "driver/src/wrappers.rs"
+
+[type.std.fmt_arguments]
+rust = "fn f(x: fmt::Arguments<'_>)"
+status = "no"
+why = "`format_args!` makes one in Rust only. A text would do for a parameter."
+test = "rust/missing/type.std.fmt_arguments.rs"
+driver = "driver/src/subset.rs"
 
 [type.std.future.boxed]
 rust = "fn f(&self) -> Pin<Box<dyn Future<Output = u32>>>"
@@ -4140,6 +4255,13 @@ part_of = "type.std.set"
 status = "yes"
 test = "rust/src/items/items_tests.blood: a set as an object"
 driver = "driver/src/kinds/object/take.rs"
+
+[type.std.str_split.result]
+rust = "fn parts(x: &str) -> Option<std::str::Split<'_, char>>"
+status = "no"
+why = "Iterators of std with a type parameter have no name in Blood. `Chars` is the same without one."
+test = "rust/missing/type.std.str_split.result.rs"
+driver = "driver/src/subset.rs"
 
 [type.std.system_time]
 rust = "fn modified(&self) -> SystemTime"

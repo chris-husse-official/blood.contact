@@ -1,0 +1,3 @@
+Package { name: "image_tests", src: "src", ffi: Ffi { rust: Rust { crates: [
+    Crate { name: "image", version: "=0.25.10", features: ["png", "jpeg"], default_features: false },
+] } } }

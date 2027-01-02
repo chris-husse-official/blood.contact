@@ -1,0 +1,33 @@
+// missing: type.enum.empty
+namespace ratatui_tests.core.backend
+
+// Differs: `assert_buffer` with the lines as a buffer, which is all that `assert_buffer_lines` does.
+test "ratatui_core::backend::test::tests::append_multiple_lines_not_at_last_line" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.with_lines([
+        "aaaaaaaaaa",
+        "bbbbbbbbbb",
+        "cccccccccc",
+        "dddddddddd",
+        "eeeeeeeeee",
+    ])
+    defer backend.release()
+    backend.set_cursor_position(ratatui.layout.Position { x: 0, y: 0 })?
+
+    // If the cursor is not at the last line in the terminal the addition of multiple
+    // newlines simply moves the cursor n lines down and to the right by 1
+
+    backend.append_lines(4)?
+    backend.assert_cursor_position(ratatui.layout.Position { x: 1, y: 4 })
+
+    // As such the buffer should remain unchanged
+    let expected = ratatui_tests.term_lines([
+        "aaaaaaaaaa",
+        "bbbbbbbbbb",
+        "cccccccccc",
+        "dddddddddd",
+        "eeeeeeeeee",
+    ])
+    defer expected.release()
+    backend.assert_buffer(expected)
+    backend.assert_scrollback_empty()
+} }

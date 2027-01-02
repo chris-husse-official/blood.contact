@@ -1,0 +1,6 @@
+// missing: lifetime.impl_for_some
+namespace ratatui_tests.widgets.table
+
+test "ratatui-widgets/src/table/row.rs - table::row::Row (line 54)" { provide { ratatui.Rust } {
+    ratatui.widgets.Row.from_iter(["$i" for i in 0..10]).release()
+} }

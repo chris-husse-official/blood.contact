@@ -1,0 +1,6 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/barchart.rs - barchart::BarChart<'a>::horizontal (line 162)" { provide { ratatui.Rust } {
+    ratatui.widgets.BarChart.horizontal([ratatui.widgets.Bar.with_label(ratatui.prelude.Line.from_str("A"), 10), ratatui.widgets.Bar.with_label(ratatui.prelude.Line.from_str("B"), 20)]).release()
+} }

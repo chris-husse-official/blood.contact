@@ -1,0 +1,26 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+/// Tests the `Paragraph` widget against the expected `Buffer` by rendering it onto an equal area and comparing the rendered and
+/// expected content.
+priv fn paragraph_nbsp(move paragraph: ratatui.widgets.Paragraph, expected: ratatui.buffer.Buffer) needs { ratatui.Rust } fails { ratatui.Infallible } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(expected.area().width, expected.area().height))?
+    defer terminal.release()
+    terminal.draw({ mut f => f.render_widget(move paragraph, f.area()) })?.release()
+    terminal.backend().assert_buffer(expected)
+}
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "tests/widgets_paragraph.rs - widgets_paragraph_can_wrap_with_a_trailing_nbsp" { provide { ratatui.Rust } {
+    let nbsp = "\u{00a0}"
+    let line = ratatui.prelude.Line.from_vec([ratatui.prelude.Span.raw("NBSP"), ratatui.prelude.Span.raw(nbsp)])
+    let paragraph = ratatui.widgets.Paragraph.new(line).block(ratatui.widgets.Block.bordered())
+
+    let expected = ratatui_tests.widgets.chart_lines([
+        "┌──────────────────┐",
+        "│NBSP\u{00a0}             │",
+        "└──────────────────┘",
+    ])
+    paragraph_nbsp(paragraph, expected)?
+    expected.release()
+} }

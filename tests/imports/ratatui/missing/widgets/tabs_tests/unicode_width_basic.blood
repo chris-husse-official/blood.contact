@@ -1,0 +1,11 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `width` of a `Line` with the text stands for the one of `str`, which is a type of Rust itself.
+test "ratatui_widgets::tabs::tests::unicode_width_basic" { provide { ratatui.Rust } {
+    let tabs = ratatui.widgets.Tabs.new(["A", "BB", "CCC"])
+    defer tabs.release()
+    let rendered = ratatui.prelude.Line.from_str(" A │ BB │ CCC ")
+    defer rendered.release()
+    assert tabs.width() == rendered.width()
+} }

@@ -1,0 +1,14 @@
+namespace ratatui_tests.widgets.table
+
+test "ratatui_widgets::table::highlight_spacing::tests::to_string" { provide { ratatui.Rust } {
+    assert ratatui.widgets.HighlightSpacing.Always.to_string() == "Always"
+    assert ratatui.widgets.HighlightSpacing.WhenSelected.to_string() == "WhenSelected"
+    assert ratatui.widgets.HighlightSpacing.Never.to_string() == "Never"
+} }
+
+test "ratatui_widgets::table::highlight_spacing::tests::from_str" { provide { ratatui.Rust } {
+    assert (try ratatui.widgets.HighlightSpacing.from_str("Always")) == .Ok(.Always)
+    assert (try ratatui.widgets.HighlightSpacing.from_str("WhenSelected")) == .Ok(.WhenSelected)
+    assert (try ratatui.widgets.HighlightSpacing.from_str("Never")) == .Ok(.Never)
+    assert (try ratatui.widgets.HighlightSpacing.from_str("")) == .Err(.VariantNotFound)
+} }

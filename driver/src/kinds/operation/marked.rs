@@ -13,6 +13,7 @@
 //! need it. With it, an operation has begun when Blood gets it: see [`super::runtime`].
 
 use crate::marks::Marked;
+use crate::reasons;
 use crate::subset::Collector;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
@@ -100,9 +101,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         if !self.tcx.sess.edition().at_least_rust_2018() {
             return Err("it returns a future, which needs edition 2018 or later".into());
         }
-        let why = "it is `async` or returns a future, and the crate does not say how to run one: mark a function \
-                   `#[blood::block_on] fn block_on<F: Future>(future: F) -> F::Output` that hands it to your runtime";
-        self.runtime.block_on.clone().ok_or(why.into())
+        self.runtime.block_on.clone().ok_or(reasons::no_runtime().into())
     }
 }
 

@@ -1,0 +1,28 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt.temporal
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::print_time_zone (line 1920)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+
+    // IANA time zone
+    let iana = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+    defer iana.release()
+    let iana_text = ""
+    jiff_tests.ok(printer.print_time_zone(iana, mut iana_text))?
+    assert iana_text == "America/New_York"
+
+    // Fixed offset
+    let fixed = jiff.tz.TimeZone.fixed(jiff.tz.offset(-5))
+    defer fixed.release()
+    let fixed_text = ""
+    jiff_tests.ok(printer.print_time_zone(fixed, mut fixed_text))?
+    assert fixed_text == "-05:00"
+
+    // POSIX time zone
+    let posix = jiff_tests.ok(jiff.tz.TimeZone.posix("EST5EDT,M3.2.0,M11.1.0"))?
+    defer posix.release()
+    let posix_text = ""
+    jiff_tests.ok(printer.print_time_zone(posix, mut posix_text))?
+    assert posix_text == "EST5EDT,M3.2.0,M11.1.0"
+} }

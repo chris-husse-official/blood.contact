@@ -1,0 +1,32 @@
+namespace ratatui_tests.widgets.block
+
+test "ratatui-widgets/src/block/shadow.rs - block::shadow::Shadow::block (line 174)" { provide { ratatui.Rust } {
+    let block = ratatui.widgets.Block.bordered().shadow(ratatui.widgets.Shadow.block())
+    block.release()
+} }
+
+test "ratatui-widgets/src/block/shadow.rs - block::shadow::Shadow::dark_shade (line 213)" { provide { ratatui.Rust } {
+    let block = ratatui.widgets.Block.bordered().shadow(
+        ratatui.widgets.Shadow.dark_shade()
+            .black()
+            .on_white()
+            .offset(ratatui.layout.Offset.new(2, 1)),
+    )
+    block.release()
+} }
+
+test "ratatui-widgets/src/block/shadow.rs - block::shadow::Shadow::light_shade (line 187)" { provide { ratatui.Rust } {
+    let block = ratatui.widgets.Block.bordered().shadow(ratatui.widgets.Shadow.light_shade())
+    block.release()
+} }
+
+test "ratatui-widgets/src/block/shadow.rs - block::shadow::Shadow::medium_shade (line 200)" { provide { ratatui.Rust } {
+    let block = ratatui.widgets.Block.bordered().shadow(ratatui.widgets.Shadow.medium_shade())
+    block.release()
+} }
+
+test "ratatui-widgets/src/block/shadow.rs - block::shadow::Shadow::overlay (line 155)" { provide { ratatui.Rust } {
+    let shadow = ratatui.widgets.Shadow.overlay().black().on_white()
+    let block = ratatui.widgets.Block.bordered().shadow(move shadow)
+    block.release()
+} }

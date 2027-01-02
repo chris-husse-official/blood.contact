@@ -1,0 +1,8 @@
+// missing: type.struct.generic.public
+namespace image_tests
+
+test "color::tests::accuracy_conversion" { provide { image.Rust } {
+    let pixel = image.Rgb { f0: [13u8, 13, 13] }
+    let luma = pixel.to_luma()
+    assert luma.f0[0] == 13
+} }

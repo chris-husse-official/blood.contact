@@ -1,0 +1,10 @@
+// missing: type.closure.param.option
+namespace url_tests
+
+test "src/lib.rs - ParseOptions<'a>::syntax_violation_callback (line 283)" { provide { url.Rust } {
+    let violations: Vec<url.SyntaxViolation> = []
+    let u = url.Url.options().syntax_violation_callback(.Some({ v => violations.push(v) })).parse("https:////example.com")?
+    defer u.release()
+    assert u.as_str() == "https://example.com/"
+    assert violations == [url.SyntaxViolation.ExpectedDoubleSlash]
+} }

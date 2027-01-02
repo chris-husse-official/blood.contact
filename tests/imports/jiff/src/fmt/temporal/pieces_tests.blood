@@ -1,0 +1,425 @@
+namespace jiff_tests.fmt.temporal
+
+/// `pieces.to_time_zone()? == Some(expected)`
+priv fn pieces_zone_is(pieces: jiff.fmt.temporal.Pieces, move expected: jiff.tz.TimeZone) -> bool needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    defer expected.release()
+    match jiff_tests.ok(pieces.to_time_zone())? {
+        .Some(tz) => { let same = tz.eq(expected); tz.release(); same }
+        .None => false
+    }
+}
+
+/// `pieces.to_time_zone()? == None`
+priv fn pieces_no_zone(pieces: jiff.fmt.temporal.Pieces) -> bool needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    match jiff_tests.ok(pieces.to_time_zone())? {
+        .Some(tz) => { tz.release(); false }
+        .None => true
+    }
+}
+
+/// `zdt == text.parse()?`, where a text that is none is not equal.
+priv fn pieces_is_zoned(zdt: jiff.ZonedDateTime, text: str) -> bool needs { jiff.Rust } {
+    match jiff.ZonedDateTime.from_str(text) {
+        .Ok(other) => { let same = zdt.eq(other); other.release(); same }
+        .Err(error) => { error.release(); false }
+    }
+}
+
+// Differs: `offset(0)` stands for the constant `Offset::UTC`.
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces (line 60)" { provide { jiff.Rust } {
+    let zulu = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"1970-01-01T00:00:00Z"))?
+    defer zulu.release()
+    let assert .Some(zulu_offset) = zulu.offset()
+    // Parsed as Zulu.
+    assert zulu_offset.variant() is .Zulu
+    // Gets converted from Zulu to UTC, i.e., just zero.
+    assert zulu_offset.to_numeric_offset().eq(jiff.tz.offset(0))
+
+    let minus = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"1970-01-01T00:00:00-00:00"))?
+    defer minus.release()
+    let assert .Some(minus_offset) = minus.offset()
+    // Parsed as a negative zero.
+    assert minus_offset.eq(jiff.fmt.temporal.PiecesOffset.from_pieces_numeric_offset(jiff.fmt.temporal.PiecesNumericOffset.from(jiff.tz.offset(0)).with_negative_zero()))
+    assert minus_offset.to_numeric_offset().eq(jiff.tz.offset(0))
+
+    let plus = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"1970-01-01T00:00:00+00:00"))?
+    defer plus.release()
+    let assert .Some(plus_offset) = plus.offset()
+    // Parsed as a positive zero.
+    assert plus_offset.eq(jiff.fmt.temporal.PiecesOffset.from_pieces_numeric_offset(jiff.fmt.temporal.PiecesNumericOffset.from(jiff.tz.offset(0))))
+    assert plus_offset.to_numeric_offset().eq(jiff.tz.offset(0))
+} }
+
+// Differs: `PiecesOffset.from_offset` is what Rust does itself, with `Into`.
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces (line 103)" { provide { jiff.Rust } {
+    let parsed = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-03T07:55+02[Africa/Cairo]"))?
+    let pieces = parsed.with_offset(jiff.fmt.temporal.PiecesOffset.from_offset(jiff.tz.offset(-10)))
+    defer pieces.release()
+    assert pieces.to_string() == "2025-01-03T07:55:00-10:00[Africa/Cairo]"
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces (line 120)" { provide { jiff.Rust } {
+    let pieces = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-03T07:55:00-10:00[Africa/Cairo]"))?
+    defer pieces.release()
+    assert pieces.date().eq(jiff.civil.date(2025, 1, 3))
+    assert pieces.time() is .Some(t) && t.eq(jiff.civil.time(7, 55, 0, 0))
+    assert pieces.to_numeric_offset() is .Some(offset) && offset.eq(jiff.tz.offset(-10))
+    assert pieces_zone_is(pieces, jiff_tests.ok(jiff.tz.TimeZone.get("Africa/Cairo"))?)?
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces (line 144)" { provide { jiff.Rust } {
+    assert jiff_tests.err_of(jiff.ZonedDateTime.from_str("2025-01-03T17:28-05"), { move zdt => zdt.release() })? == "failed to find time zone annotation in square brackets, which is required for parsing a zoned datetime"
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces (line 166)" { provide { jiff.Rust } {
+    let pieces = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-03T17:28-05"))?
+    defer pieces.release()
+    let time = pieces.time() ?? jiff.civil.Time.midnight()
+    let dt = pieces.date().to_datetime(time)
+    let assert .Some(offset) = pieces.to_numeric_offset()
+    let tz = jiff.tz.TimeZone.fixed(offset)
+    defer tz.release()
+    let zdt = jiff_tests.ok(tz.to_zoned_datetime(dt))?
+    defer zdt.release()
+    assert zdt.to_string() == "2025-01-03T17:28:00-05:00[-05:00]"
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces (line 190)" { provide { jiff.Rust } {
+    let pieces = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-02T15:13-05"))?
+    defer pieces.release()
+    let time = pieces.time() ?? jiff.civil.Time.midnight()
+    let dt = pieces.date().to_datetime(time)
+    let tz = match jiff_tests.ok(pieces.to_time_zone())? {
+        .Some(tz) => tz
+        .None => {
+            let assert .Some(offset) = pieces.to_numeric_offset()
+            jiff.tz.TimeZone.fixed(offset)
+        }
+    }
+    defer tz.release()
+    // No resolution of conflicts between offset and time zone. Where the time is ambiguous, this is "compatible".
+    let zdt = jiff_tests.ok(tz.to_zoned_datetime(dt))?
+    defer zdt.release()
+    assert zdt.to_string() == "2025-01-02T15:13:00-05:00[-05:00]"
+} }
+
+// Differs: `OffsetConflict.default()` stands for the variant `OffsetConflict::Reject`, which it is. Each answer is compared in the loop, and not all of them at the end, as objects are not `==`.
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces (line 329)" { provide { jiff.Rust } {
+    // The time zones we're allowed to choose from.
+    let new_york = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+    defer new_york.release()
+    let chicago = jiff_tests.ok(jiff.tz.TimeZone.get("America/Chicago"))?
+    defer chicago.release()
+
+    // Data that lacks time zones, and what each has to become. `.None` is for what fits to none or to several.
+    let data: Vec<(str, Option<str>)> = [
+        ("2024-01-13T10:33-05", .Some("2024-01-13T10:33-05[America/New_York]")),
+        ("2024-01-25T12:15-06", .Some("2024-01-25T12:15-06[America/Chicago]")),
+        // The clock time falls in a gap in the transition to daylight saving time.
+        ("2024-03-10T02:30-05", .None),
+        ("2024-06-08T14:01-05", .Some("2024-06-08T14:01-05[America/Chicago]")),
+        ("2024-06-12T11:46-04", .Some("2024-06-12T11:46-04[America/New_York]")),
+        // The clock time falls in a fold in the transition out of daylight saving time.
+        ("2024-11-03T01:30-05", .None),
+    ]
+    for (string, expected) in data {
+        let pieces = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(std.bytes.of_str(string).view_of()))?
+        defer pieces.release()
+        let time = pieces.time() ?? jiff.civil.Time.midnight()
+        let dt = pieces.date().to_datetime(time)
+        let assert .Some(offset) = pieces.to_numeric_offset()
+        // All time zones that are valid for this timestamp.
+        let candidates = std.Vec.new_linear<jiff.ZonedDateTime>()
+        for tz in [new_york.as_ref(), chicago.as_ref()] {
+            match jiff.tz.OffsetConflict.default().resolve(dt, offset, tz.duplicate()) {
+                // Never ambiguous, since the offset is valid.
+                .Ok(ambiguous) => match ambiguous.unambiguous() {
+                    .Ok(zdt) => candidates.push_linear(move zdt)
+                    .Err(error) => { error.release(); std.test.fail_msg("ambiguous") }
+                }
+                // The parsed offset isn't valid for this time zone.
+                .Err(error) => error.release()
+            }
+        }
+        let count = candidates.len()
+        let fits = count != 1 && expected is .None
+        std.Vec.drain_with(move candidates) { move zdt =>
+            if count == 1 && expected is .Some(text) { fits = pieces_is_zoned(zdt, text) }
+            zdt.release()
+        }
+        std.test.assert_msg(fits, "$string has $count candidates")
+    }
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::parse (line 438)" { provide { jiff.Rust } {
+    let pieces = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-03T16:42[America/Whitehorse]"))?
+    defer pieces.release()
+    assert pieces.date().eq(jiff.civil.date(2025, 1, 3))
+    assert pieces.time() is .Some(t) && t.eq(jiff.civil.time(16, 42, 0, 0))
+    assert pieces.to_numeric_offset() is .None
+    assert pieces_zone_is(pieces, jiff_tests.ok(jiff.tz.TimeZone.get("America/Whitehorse"))?)?
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::date (line 466)" { provide { jiff.Rust } {
+    let pieces = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-03"))?
+    defer pieces.release()
+    assert pieces.date().eq(jiff.civil.date(2025, 1, 3))
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::time (line 489)" { provide { jiff.Rust } {
+    let pieces = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-03T14:49:01"))?
+    defer pieces.release()
+    assert pieces.date().eq(jiff.civil.date(2025, 1, 3))
+    assert pieces.time() is .Some(t) && t.eq(jiff.civil.time(14, 49, 1, 0))
+
+    // The first instant of 2015-10-18 in Sao Paulo is not midnight! Pieces are just the component parts, so no time:
+    let day = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2015-10-18[America/Sao_Paulo]"))?
+    defer day.release()
+    assert day.time() is .None
+
+    // A `ZonedDateTime` has the first instant of the day:
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2015-10-18[America/Sao_Paulo]"))?
+    defer zdt.release()
+    assert zdt.time().eq(jiff.civil.time(1, 0, 0, 0))
+} }
+
+// Differs: `offset(0)` stands for the constant `Offset::UTC`.
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::offset (line 528)" { provide { jiff.Rust } {
+    let zulu = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"1970-01-01T00:00:00Z"))?
+    defer zulu.release()
+    let assert .Some(zulu_offset) = zulu.offset()
+    // Parsed as Zulu.
+    assert zulu_offset.variant() is .Zulu
+    // Gets converted from Zulu to UTC, i.e., just zero.
+    assert zulu_offset.to_numeric_offset().eq(jiff.tz.offset(0))
+
+    let minus = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"1970-01-01T00:00:00-00:00"))?
+    defer minus.release()
+    let assert .Some(minus_offset) = minus.offset()
+    // Parsed as a negative zero.
+    assert minus_offset.eq(jiff.fmt.temporal.PiecesOffset.from_pieces_numeric_offset(jiff.fmt.temporal.PiecesNumericOffset.from(jiff.tz.offset(0)).with_negative_zero()))
+    assert minus_offset.to_numeric_offset().eq(jiff.tz.offset(0))
+
+    let plus = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"1970-01-01T00:00:00+00:00"))?
+    defer plus.release()
+    let assert .Some(plus_offset) = plus.offset()
+    // Parsed as a positive zero.
+    assert plus_offset.eq(jiff.fmt.temporal.PiecesOffset.from_pieces_numeric_offset(jiff.fmt.temporal.PiecesNumericOffset.from(jiff.tz.offset(0))))
+    assert plus_offset.to_numeric_offset().eq(jiff.tz.offset(0))
+} }
+
+// Differs: `offset(0)` stands for the constant `Offset::UTC`.
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::to_numeric_offset (line 613)" { provide { jiff.Rust } {
+    let zulu = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"1970-01-01T00:00:00Z"))?
+    defer zulu.release()
+    assert zulu.to_numeric_offset() is .Some(zulu_offset) && zulu_offset.eq(jiff.tz.offset(0))
+
+    let minus = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"1970-01-01T00:00:00-00:00"))?
+    defer minus.release()
+    assert minus.to_numeric_offset() is .Some(minus_offset) && minus_offset.eq(jiff.tz.offset(0))
+
+    let plus = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"1970-01-01T00:00:00+00:00"))?
+    defer plus.release()
+    assert plus.to_numeric_offset() is .Some(plus_offset) && plus_offset.eq(jiff.tz.offset(0))
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::to_time_zone (line 642)" { provide { jiff.Rust } {
+    // No time zone annotations means there is none:
+    let without = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-03T17:13-05"))?
+    defer without.release()
+    assert pieces_no_zone(without)?
+
+    // An offset gets you a fixed offset:
+    let fixed = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-03T17:13-05[-05]"))?
+    defer fixed.release()
+    assert pieces_zone_is(fixed, jiff.tz.TimeZone.fixed(jiff.tz.offset(-5)))?
+
+    // A name gets you a IANA time zone:
+    let named = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-03T17:13-05[America/New_York]"))?
+    defer named.release()
+    assert pieces_zone_is(named, jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?)?
+
+    // A name that doesn't exist gives you an error:
+    let unknown = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-03T17:13-05[Australia/Bluey]"))?
+    defer unknown.release()
+    let said = jiff_tests.err_of(unknown.to_time_zone(), { move found => match move found { .Some(tz) => tz.release(), .None => () } })?
+    assert said == "failed to find time zone `Australia/Bluey` in time zone database"
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::to_time_zone_with (line 681)" { provide { jiff.Rust } {
+    let pieces = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-03T17:13-05[America/New_York]"))?
+    defer pieces.release()
+    let expected = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+    defer expected.release()
+    let same = match jiff_tests.ok(pieces.to_time_zone_with(jiff.tz.db()))? {
+        .Some(tz) => { let same = tz.eq(expected); tz.release(); same }
+        .None => false
+    }
+    assert same
+} }
+
+// Differs: `PiecesOffset.from_offset` is what Rust does itself, with `Into`.
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_offset (line 781)" { provide { jiff.Rust } {
+    let parsed = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-03T07:55+02[+02]"))?
+    let pieces = parsed.with_offset(jiff.fmt.temporal.PiecesOffset.from_offset(jiff.tz.offset(-10)))
+    defer pieces.release()
+    assert pieces.to_string() == "2025-01-03T07:55:00-10:00[+02:00]"
+} }
+
+// Differs: `Timestamp.default()` stands for the constant `Timestamp::UNIX_EPOCH`, and `TimestampDifference` with `largest` for the tuple `(Unit::Hour, ..)`.
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_offset (line 814)" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.from_str("1970-01-01T00:00:00-05:00"))?
+    let since = jiff_tests.ok(ts.since(jiff.TimestampDifference.from_timestamp(jiff.Timestamp.default()).largest(.Hour)))?
+    assert since.eq(jiff_tests.span().hours(5).fieldwise())
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_offset (line 864)" { provide { jiff.Rust } {
+    let cairo = jiff_tests.ok(jiff.ZonedDateTime.from_str("2025-01-03[Africa/Cairo]"))?
+    defer cairo.release()
+    assert cairo.time().eq(jiff.civil.Time.midnight())
+
+    // The first instant of 2015-10-18 in Sao Paulo is not midnight!
+    let first = jiff_tests.ok(jiff.ZonedDateTime.from_str("2015-10-18[America/Sao_Paulo]"))?
+    defer first.release()
+    assert first.time().eq(jiff.civil.time(1, 0, 0, 0))
+    // Midnight didn't appear on the clocks there, so the time after the gap is chosen:
+    let midnight = jiff_tests.ok(jiff.ZonedDateTime.from_str("2015-10-18T00:00:00[America/Sao_Paulo]"))?
+    defer midnight.release()
+    assert midnight.time().eq(jiff.civil.time(1, 0, 0, 0))
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_time_zone_name (line 949)" { provide { jiff.Rust } {
+    let parsed = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-03T07:55+02[Africa/Cairo]"))?
+    let pieces = parsed.with_time_zone_name("Australia/Bluey")
+    defer pieces.release()
+    assert pieces.to_string() == "2025-01-03T07:55:00+02:00[Australia/Bluey]"
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_time_zone_offset (line 988)" { provide { jiff.Rust } {
+    let parsed = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-03T07:55+02[Africa/Cairo]"))?
+    let pieces = parsed.with_time_zone_offset(jiff.tz.offset(-7))
+    defer pieces.release()
+    assert pieces.to_string() == "2025-01-03T07:55:00+02:00[-07:00]"
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_time_zone_annotation (line 1018)" { provide { jiff.Rust } {
+    let parsed = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-03T07:55+02[Africa/Cairo]"))?
+    let pieces = parsed.with_time_zone_annotation(jiff.fmt.temporal.TimeZoneAnnotation.from("Canada/Yukon"))
+    defer pieces.release()
+    assert pieces.to_string() == "2025-01-03T07:55:00+02:00[Canada/Yukon]"
+} }
+
+// Differs: `offset(0)` stands for the constant `Offset::UTC`.
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::PiecesOffset::to_numeric_offset (line 1222)" { provide { jiff.Rust } {
+    let zulu = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"1970-01-01T00:00:00Z"))?
+    defer zulu.release()
+    let assert .Some(zulu_offset) = zulu.offset()
+    // Parsed as Zulu.
+    assert zulu_offset.variant() is .Zulu
+    // Gets converted from Zulu to UTC, i.e., just zero.
+    assert zulu_offset.to_numeric_offset().eq(jiff.tz.offset(0))
+
+    let minus = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"1970-01-01T00:00:00-00:00"))?
+    defer minus.release()
+    let assert .Some(minus_offset) = minus.offset()
+    // Parsed as a negative zero.
+    assert minus_offset.eq(jiff.fmt.temporal.PiecesOffset.from_pieces_numeric_offset(jiff.fmt.temporal.PiecesNumericOffset.from(jiff.tz.offset(0)).with_negative_zero()))
+    assert minus_offset.to_numeric_offset().eq(jiff.tz.offset(0))
+
+    let plus = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"1970-01-01T00:00:00+00:00"))?
+    defer plus.release()
+    let assert .Some(plus_offset) = plus.offset()
+    // Parsed as a positive zero.
+    assert plus_offset.eq(jiff.fmt.temporal.PiecesOffset.from_pieces_numeric_offset(jiff.fmt.temporal.PiecesNumericOffset.from(jiff.tz.offset(0))))
+    assert plus_offset.to_numeric_offset().eq(jiff.tz.offset(0))
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::PiecesNumericOffset::offset (line 1303)" { provide { jiff.Rust } {
+    let pieces = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"1970-01-01T00:00:00-05:30"))?
+    defer pieces.release()
+    let assert .Some(found) = pieces.offset()
+    let assert .Numeric(off) = found.variant()
+    let expected = jiff_tests.ok(jiff.tz.Offset.from_seconds(-5 * 60 * 60 - 30 * 60))?
+    assert off.offset().eq(expected)
+} }
+
+// Differs: `offset(0)` stands for the constant `Offset::UTC`.
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::PiecesNumericOffset::is_negative (line 1341)" { provide { jiff.Rust } {
+    let pieces = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"1970-01-01T00:00:00-00:00"))?
+    defer pieces.release()
+    let assert .Some(found) = pieces.offset()
+    let assert .Numeric(off) = found.variant()
+    // An `Offset` has one zero only:
+    assert off.offset().eq(jiff.tz.offset(0))
+    // This is where `is_negative` comes in handy:
+    assert off.is_negative() == true
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::TimeZoneAnnotation<'n>::kind (line 1480)" { provide { jiff.Rust } {
+    // It doesn't have to be the name of a valid time zone.
+    let pieces = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-02T16:47-05[Australia/Bluey]"))?
+    defer pieces.release()
+    let pieces_expected = jiff.fmt.temporal.TimeZoneAnnotation.from("Australia/Bluey")
+    defer pieces_expected.release()
+    assert pieces.time_zone_annotation() is .Some(pieces_found) && pieces_found.eq(pieces_expected)
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::TimeZoneAnnotation<'n>::is_critical (line 1511)" { provide { jiff.Rust } {
+    let pieces = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-02T16:47-05[Australia/Bluey]"))?
+    defer pieces.release()
+    assert pieces.time_zone_annotation() is .Some(a) && a.is_critical() == false
+
+    let critical = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-02T16:47-05[!Australia/Bluey]"))?
+    defer critical.release()
+    assert critical.time_zone_annotation() is .Some(b) && b.is_critical() == true
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::TimeZoneAnnotation<'n>::to_time_zone (line 1547)" { provide { jiff.Rust } {
+    let pieces = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-02T16:47-05[Australia/Hobart]"))?
+    defer pieces.release()
+    let assert .Some(ann) = pieces.time_zone_annotation()
+    let found = jiff_tests.ok(ann.to_time_zone())?
+    defer found.release()
+    let expected = jiff_tests.ok(jiff.tz.TimeZone.get("Australia/Hobart"))?
+    defer expected.release()
+    assert found.eq(expected)
+
+    let unknown = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-02T16:47-05[Australia/Bluey]"))?
+    defer unknown.release()
+    let assert .Some(unknown_ann) = unknown.time_zone_annotation()
+    assert jiff_tests.err_of(unknown_ann.to_time_zone(), { move tz => tz.release() })? == "failed to find time zone `Australia/Bluey` in time zone database"
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::TimeZoneAnnotation<'n>::to_time_zone_with (line 1584)" { provide { jiff.Rust } {
+    let pieces = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-02T16:47-05[Australia/Hobart]"))?
+    defer pieces.release()
+    let assert .Some(ann) = pieces.time_zone_annotation()
+    let found = jiff_tests.ok(ann.to_time_zone_with(jiff.tz.db()))?
+    defer found.release()
+    let expected = jiff_tests.ok(jiff.tz.TimeZone.get("Australia/Hobart"))?
+    defer expected.release()
+    assert found.eq(expected)
+} }
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces (line 242)" { provide { jiff.Rust } {
+    let conflict_resolution: jiff.tz.OffsetConflict = .AlwaysOffset
+    let pieces = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2024-06-14T17:30-05[America/New_York]"))?
+    defer pieces.release()
+    let time = pieces.time() ?? jiff.civil.Time.midnight()
+    let dt = pieces.date().to_datetime(time)
+    let ambiguous = match jiff_tests.ok(pieces.to_time_zone())? {
+        .Some(tz) => match pieces.to_numeric_offset() {
+            .None => tz.into_ambiguous_zoned_datetime(dt)
+            .Some(offset) => jiff_tests.ok(conflict_resolution.resolve(dt, offset, move tz))?
+        }
+        .None => {
+            let assert .Some(offset) = pieces.to_numeric_offset()
+            // Won't even be ambiguous, but gets us the same type as the branch above.
+            jiff.tz.TimeZone.fixed(offset).into_ambiguous_zoned_datetime(dt)
+        }
+    }
+    let zdt = jiff_tests.ok(ambiguous.compatible())?
+    defer zdt.release()
+    // Another civil time and offset, but the same instant as the one we started with.
+    assert zdt.to_string() == "2024-06-14T18:30:00-04:00[America/New_York]"
+} }

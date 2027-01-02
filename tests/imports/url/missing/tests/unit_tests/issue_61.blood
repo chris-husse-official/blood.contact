@@ -1,0 +1,12 @@
+// missing: fn.hidden.beside_all
+namespace url_tests.tests
+
+// https://github.com/servo/rust-url/issues/61
+test "tests/unit.rs - issue_61" { provide { url.Rust } {
+    let u = url.Url.parse("http://mozilla.org")?
+    defer u.release()
+    let assert .Ok(_) = u.set_scheme("https")
+    assert u.port() is .None
+    assert u.port_or_known_default() is .Some(443u16)
+    let assert .Ok(_) = u.check_invariants()
+} }

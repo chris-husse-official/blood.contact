@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/barchart.rs - barchart::BarChart<'a>::data (line 215)" { provide { ratatui.Rust } {
+    ratatui.widgets.BarChart.default()
+        .data(ratatui.widgets.BarGroup.from_array([("B0", 0), ("B1", 2), ("B2", 4), ("B3", 3)]))
+        .data(ratatui.widgets.BarGroup.new([
+            ratatui.widgets.Bar.with_label(ratatui.prelude.Line.from_str("A"), 10),
+            ratatui.widgets.Bar.with_label(ratatui.prelude.Line.from_str("B"), 20),
+        ]))
+        .release()
+} }

@@ -1,0 +1,10 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `BarGroup.from_array` stands for a list of pairs.
+test "ratatui-widgets/src/barchart.rs - barchart::BarChart<'a>::bar_gap (line 313)" { provide { ratatui.Rust } {
+    ratatui.widgets.BarChart.default()
+        .data(ratatui.widgets.BarGroup.from_array([("foo", 1), ("bar", 2)]))
+        .bar_gap(3)
+        .release()
+} }

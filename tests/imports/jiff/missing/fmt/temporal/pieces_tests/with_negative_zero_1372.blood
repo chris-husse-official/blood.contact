@@ -1,0 +1,17 @@
+// missing: lifetime.impl_for_some
+namespace jiff_tests.fmt.temporal
+
+// Differs: `Timestamp.default()` stands for the constant `Timestamp::UNIX_EPOCH`, and `offset(0)` for `Offset::UTC`.
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::PiecesNumericOffset::with_negative_zero (line 1372)" { provide { jiff.Rust } {
+    let known = jiff.fmt.temporal.Pieces.from_timestamp_offset(jiff.Timestamp.default(), jiff.tz.offset(0))
+    defer known.release()
+    assert known.to_string() == "1970-01-01T00:00:00+00:00"
+
+    let zulu = jiff.fmt.temporal.Pieces.from_timestamp(jiff.Timestamp.default())
+    defer zulu.release()
+    assert zulu.to_string() == "1970-01-01T00:00:00Z"
+
+    let minus = jiff.fmt.temporal.Pieces.from_timestamp(jiff.Timestamp.default()).with_offset(jiff.fmt.temporal.PiecesOffset.from_pieces_numeric_offset(jiff.fmt.temporal.PiecesNumericOffset.from(jiff.tz.offset(0)).with_negative_zero()))
+    defer minus.release()
+    assert minus.to_string() == "1970-01-01T00:00:00-00:00"
+} }

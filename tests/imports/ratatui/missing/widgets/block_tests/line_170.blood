@@ -1,0 +1,11 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/block.rs - block::Block (line 170)" { provide { ratatui.Rust } {
+    let block = ratatui.widgets.Block.bordered()
+        .title(ratatui.prelude.Line.from_str("Styled Block"))
+        .border_type(.Rounded)
+        .border_style(ratatui.prelude.Style.new().cyan())
+        .style(ratatui.prelude.Style.new().on_black())
+    block.release()
+} }

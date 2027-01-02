@@ -1,0 +1,32 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/terminal.rs - terminal_insert_before_moves_viewport" { provide { ratatui.Rust } {
+    // When we have a terminal with 5 lines, and a single line viewport, if we insert a number of lines less than the
+    // `terminal height - viewport height` it should move viewport down to accommodate the new lines.
+    let terminal = ratatui.Terminal.with_options(ratatui.backend.TestBackend.new(20, 5), ratatui.TerminalOptions { viewport: .Inline(1) })?
+    defer terminal.release()
+
+    // insert_before cannot guarantee the contents of the viewport remain unharmed by potential scrolling as such it is
+    // necessary to call draw afterwards to redraw the contents of the viewport over the newly designated area.
+    terminal.insert_before(2, { mut buf =>
+        ratatui.widgets.Paragraph.new([
+            ratatui.prelude.Line.from_str("------ Line 1 ------"),
+            ratatui.prelude.Line.from_str("------ Line 2 ------"),
+        ]).render(buf.area(), mut buf)
+    })?
+
+    terminal.draw({ mut f =>
+        let paragraph = ratatui.widgets.Paragraph.new("[---- Viewport ----]")
+        f.render_widget(paragraph, f.area())
+    })?.release()
+
+    terminal.backend().assert_buffer_lines([
+        "------ Line 1 ------",
+        "------ Line 2 ------",
+        "[---- Viewport ----]",
+        "                    ",
+        "                    ",
+    ])
+    terminal.backend().assert_scrollback_empty()
+} }

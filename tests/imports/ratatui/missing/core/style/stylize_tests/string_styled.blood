@@ -1,0 +1,13 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.style
+
+test "ratatui_core::style::stylize::tests::string_styled" { provide { ratatui.Rust } {
+    let s = "hello".clone()
+    assert s.style().eq(ratatui.prelude.Style.default())
+    assert ratatui_tests.rstyle_same_span(s.clone().set_style(ratatui.prelude.Style.new().cyan()), ratatui.prelude.Span.styled("hello", ratatui.prelude.Style.new().cyan()))
+    assert ratatui_tests.rstyle_same_span(s.clone().black(), ratatui.prelude.Span.from("hello").black())
+    assert ratatui_tests.rstyle_same_span(s.clone().on_black(), ratatui.prelude.Span.from("hello").on_black())
+    assert ratatui_tests.rstyle_same_span(s.clone().bold(), ratatui.prelude.Span.from("hello").bold())
+    assert ratatui_tests.rstyle_same_span(s.clone().not_bold(), ratatui.prelude.Span.from("hello").not_bold())
+    assert ratatui_tests.rstyle_same_span(s.clone().reset(), ratatui.prelude.Span.from("hello").reset())
+} }

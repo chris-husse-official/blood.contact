@@ -4,9 +4,9 @@
 use crate::erased;
 use crate::marks::ExposedType;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
-use rustc_infer::infer::TyCtxtInferExt;
+use rustc_infer::infer::{RegionVariableOrigin, TyCtxtInferExt};
 use rustc_middle::ty::{
-    self, GenericArg, GenericArgs, GenericArgsRef, ParamEnv, Region, TraitRef, Ty, TyCtxt, TypeFoldable,
+    self, GenericArg, GenericArgs, GenericArgsRef, Mutability, ParamEnv, Region, TraitRef, Ty, TyCtxt, TypeFoldable,
     TypeVisitableExt, TypingEnv, TypingMode,
 };
 use rustc_span::DUMMY_SP;
@@ -37,6 +37,29 @@ pub fn holds<'tcx>(tcx: TyCtxt<'tcx>, env: TypingEnv<'tcx>, bound: TraitRef<'tcx
     ocx.register_obligation(bound);
     ocx.evaluate_obligations_error_on_ambiguity().is_empty()
         && ocx.resolve_regions(CRATE_DEF_ID, env, []).is_empty()
+}
+
+/// Whether the type `t` has the trait at all, for some parameters and lifetimes of both.
+pub fn holds_for_some(tcx: TyCtxt<'_>, t: &ExposedType, trait_: DefId) -> bool {
+    may_hold(tcx, t, trait_, None)
+}
+
+/// The same for a borrow of it.
+pub fn holds_for_some_borrow(tcx: TyCtxt<'_>, t: &ExposedType, trait_: DefId) -> bool {
+    [Mutability::Not, Mutability::Mut].into_iter().any(|by| may_hold(tcx, t, trait_, Some(by)))
+}
+
+fn may_hold(tcx: TyCtxt<'_>, t: &ExposedType, trait_: DefId, by: Option<Mutability>) -> bool {
+    let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(without_bounds());
+    let of_type = infcx.fresh_args_for_item(DUMMY_SP, t.named());
+    let ty = tcx.type_of(t.named()).instantiate(tcx, of_type);
+    let ty = by.map_or(ty, |by| Ty::new_ref(tcx, infcx.next_region_var(RegionVariableOrigin::Misc(DUMMY_SP)), ty, by));
+    let args = GenericArgs::for_item(tcx, trait_, |p, _| match p.index {
+        0 => ty.into(),
+        _ => infcx.var_for_def(DUMMY_SP, p),
+    });
+    let bound = Obligation::new(tcx, ObligationCause::dummy(), env, TraitRef::new_from_args(tcx, trait_, args));
+    infcx.evaluate_obligation(&bound).is_ok_and(|said| said.may_apply())
 }
 
 pub const FOR_SOME: &str = "its `impl` holds for some lifetimes only";

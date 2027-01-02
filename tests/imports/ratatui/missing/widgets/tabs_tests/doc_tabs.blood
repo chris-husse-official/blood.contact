@@ -1,0 +1,14 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+// Differs: "•" stands for the constant `symbols::DOT`.
+test "ratatui-widgets/src/tabs.rs - tabs::Tabs (line 28)" { provide { ratatui.Rust } {
+    ratatui.widgets.Tabs.new(["Tab1", "Tab2", "Tab3", "Tab4"])
+        .block(ratatui.widgets.Block.bordered().title("Tabs"))
+        .style(ratatui.prelude.Style.new().white())
+        .highlight_style(ratatui.prelude.Style.new().yellow())
+        .select(.Some(2))
+        .divider("•")
+        .padding("->", "<-")
+        .release()
+} }

@@ -1,0 +1,9 @@
+// missing: generics.rust_type
+namespace scraper_tests.html
+
+test "src/html/mod.rs - html::Html::parse_document (line 65)" { provide { scraper.Rust, html5ever.Rust } {
+    let document = ""
+    let parser = html5ever.parse_document(scraper.HtmlTreeSink.new(scraper.Html.new_document()), html5ever.ParseOpts.default())
+    let parsed = parser.one(document)
+    parsed.release()
+} }

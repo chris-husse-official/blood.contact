@@ -1,0 +1,9 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.style
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui_core::style::stylize::tests::all_chained" { provide { ratatui.Rust } {
+    let modifiers = ratatui_tests.rstyle_modifier("UNDERLINED").bitor(ratatui_tests.rstyle_modifier("BOLD")).bitor(ratatui_tests.rstyle_modifier("DIM")).bitor(ratatui_tests.rstyle_modifier("SLOW_BLINK")).bitor(ratatui_tests.rstyle_modifier("REVERSED")).bitor(ratatui_tests.rstyle_modifier("CROSSED_OUT"))
+    let all_modifier_black = ratatui.prelude.Style.default().bg(.Black).fg(.Black).add_modifier(modifiers)
+    assert ratatui_tests.rstyle_same_span("hello".on_black().black().bold().underlined().dim().slow_blink().crossed_out().reversed(), ratatui.prelude.Span.styled("hello", all_modifier_black))
+} }

@@ -1,0 +1,43 @@
+namespace jiff_tests.error
+
+/// `unwrap_err().is_range()`: whether the error is of this kind.
+priv fn mod_is_range<T>(move result: std.Result<T, jiff.Error>) -> bool needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    match move result {
+        .Ok(_) => fail jiff_tests.Unexpected { said: "no error" }
+        .Err(error) => {
+            let is_it = error.is_range()
+            error.release()
+            is_it
+        }
+    }
+}
+
+/// `unwrap_err().is_invalid_parameter()`: whether the error is of this kind.
+priv fn mod_is_invalid_parameter<T>(move result: std.Result<T, jiff.Error>) -> bool needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    match move result {
+        .Ok(_) => fail jiff_tests.Unexpected { said: "no error" }
+        .Err(error) => {
+            let is_it = error.is_invalid_parameter()
+            error.release()
+            is_it
+        }
+    }
+}
+
+test "src/error/mod.rs - error::Error::is_range (line 108)" { provide { jiff.Rust } {
+    assert mod_is_range(jiff.civil.Date.new(2025, 2, 29))?
+    assert mod_is_range(jiff.civil.Date.from_str("2025-02-29"))?
+    assert mod_is_range(jiff.civil.Date.strptime(b"%Y-%m-%d", b"2025-02-29"))?
+} }
+
+test "src/error/mod.rs - error::Error::is_invalid_parameter (line 148)" { provide { jiff.Rust } {
+    let date1 = jiff.civil.date(2025, 3, 18)
+    let date2 = jiff.civil.date(2025, 12, 21)
+    assert mod_is_invalid_parameter(date1.until(jiff.civil.DateDifference.from_date(date2).largest(.Hour)))?
+} }
+
+test "src/error/mod.rs - error::Error::is_invalid_parameter (line 160)" { provide { jiff.Rust } {
+    let time1 = jiff.civil.time(9, 39, 0, 0)
+    let time2 = jiff.civil.time(17, 0, 0, 0)
+    assert mod_is_invalid_parameter(time1.until(jiff.civil.TimeDifference.from_time(time2).largest(.Day)))?
+} }

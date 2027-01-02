@@ -1,0 +1,10 @@
+// missing: generics.rust_type
+namespace image_tests.imageops
+
+test "imageops::tests::test_fast_blur_empty" { provide { image.Rust } {
+    for (width, height) in [(0u32, 0u32), (20, 0), (0, 20)] {
+        let img = image.RgbaImage.new(width, height)
+        defer img.release()
+        image.imageops.fast_blur(img, 1.0).release()
+    }
+} }

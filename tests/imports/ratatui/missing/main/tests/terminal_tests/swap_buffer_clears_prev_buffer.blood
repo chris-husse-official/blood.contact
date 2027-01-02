@@ -1,0 +1,15 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/terminal.rs - swap_buffer_clears_prev_buffer" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(100, 50))?
+    defer terminal.release()
+    let current = terminal.current_buffer_mut()
+    current.set_string(0, 0, "Hello", ratatui.prelude.Style.reset())
+    assert current.content()[0].symbol() == "H"
+    current.release()
+    terminal.swap_buffers()
+    let current = terminal.current_buffer_mut()
+    assert current.content()[0].symbol() == " "
+    current.release()
+} }

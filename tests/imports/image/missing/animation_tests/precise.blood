@@ -1,0 +1,10 @@
+// missing: trait.for_std_type
+namespace image_tests
+
+// Differs: `std.time.nanos` for the sum of seconds and nanoseconds.
+test "animation::tests::precise" { provide { image.Rust } {
+    // The ratio has only 32 bits in the numerator, too imprecise to get more than 11 digits correct. But it may be expressed as 1_000_000/3 instead.
+    let exceed = std.time.nanos(333 * 1_000_000_000 + 333_333_333)
+    let delay = image.Delay.from_saturating_duration(exceed)
+    assert std.time.Duration.from_delay(delay) == exceed
+} }

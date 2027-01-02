@@ -1,0 +1,16 @@
+// missing: generics.rust_type
+namespace ratatui_tests.core.terminal
+
+// Differs: `assert_buffer` with the lines as a buffer, which is all that `assert_buffer_lines` does.
+test "ratatui_core::terminal::backend::tests::backend_mut_allows_mutating_backend_state" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(3, 2)
+    let terminal = ratatui.Terminal.new(move backend)?
+    defer terminal.release()
+    let changed = terminal.backend_mut()
+    changed.resize(4, 3)
+    changed.release()
+    assert terminal.size()? == ratatui.layout.Size.new(4, 3)
+    let expected = ratatui_tests.term_lines(["    ", "    ", "    "])
+    defer expected.release()
+    terminal.backend().assert_buffer(expected)
+} }

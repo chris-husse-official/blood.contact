@@ -1,0 +1,25 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+// Differs: `TimeZone.get("UTC")` stands for the constant `TimeZone::UTC`.
+test "span::tests::test_round_relative_weeks_day_increment" { provide { jiff.Rust } {
+    let dt = jiff.civil.date(2020, 1, 15).at(12, 0, 0, 0)
+    let zdt = jiff_tests.ok(dt.to_zoned_datetime(move jiff_tests.ok(jiff.tz.TimeZone.get("UTC"))?))?
+    defer zdt.release()
+    for (span, increment, mode, expected) in [
+        (jiff_tests.span().weeks(1).days(1), 2i64, jiff.RoundMode.Trunc, jiff_tests.span().weeks(1)),
+        (jiff_tests.span().weeks(1).days(1), 2i64, jiff.RoundMode.Ceil, jiff_tests.span().weeks(1).days(2)),
+        (jiff_tests.span().weeks(1).days(1), 2i64, jiff.RoundMode.HalfEven, jiff_tests.span().weeks(1)),
+        (jiff_tests.span().weeks(1).days(1), 3i64, jiff.RoundMode.Trunc, jiff_tests.span().weeks(1)),
+        (jiff_tests.span().weeks(1).days(1).neg(), 2i64, jiff.RoundMode.Trunc, jiff_tests.span().weeks(1).neg()),
+        (jiff_tests.span().weeks(1).days(1).neg(), 2i64, jiff.RoundMode.Floor, jiff_tests.span().weeks(1).days(2).neg()),
+        (jiff_tests.span().days(6).hours(12), 1i64, jiff.RoundMode.Ceil, jiff_tests.span().weeks(1)),
+        (jiff_tests.span().days(6).hours(12).neg(), 1i64, jiff.RoundMode.Floor, jiff_tests.span().weeks(1).neg()),
+    ] {
+        let options = jiff.SpanRound.new().largest(.Week).smallest(.Day).increment(increment).mode(mode)
+        let civil = jiff_tests.ok(span.round(options.relative(jiff.SpanRelativeTo.from_date_time(dt))))?
+        std.test.assert_msg(civil.fieldwise().eq(expected.fieldwise()), "civil ${span.to_string()}, increment $increment")
+        let zoned = jiff_tests.ok(span.round(options.relative(jiff.SpanRelativeTo.from(zdt))))?
+        std.test.assert_msg(zoned.fieldwise().eq(expected.fieldwise()), "UTC ${span.to_string()}, increment $increment")
+    }
+} }

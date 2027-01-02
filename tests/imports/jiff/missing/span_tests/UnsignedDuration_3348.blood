@@ -1,0 +1,8 @@
+// missing: trait.for_std_type
+namespace jiff_tests
+
+test "src/span.rs - span::UnsignedDuration (line 3348)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().seconds(86_400).nanoseconds(1).neg()
+    let (sign, duration) = (span.signum(), jiff_tests.ok(span.abs().try_into_duration())?)
+    assert sign == -1 && duration == std.time.nanos(86_400_000_000_001)
+} }

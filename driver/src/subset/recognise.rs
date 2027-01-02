@@ -7,6 +7,7 @@ use crate::erased;
 use crate::kinds::data::{NotData, Passed, take as data};
 use crate::kinds::tuple::take::TUPLES;
 use crate::kinds::{array, element, object, option, plain, rows, scalar, slice, text, tuple};
+use crate::reasons;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, GenericArgsRef, Ty};
 use rustc_span::sym;
@@ -102,7 +103,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             }
             ty::Alias(ty::Opaque, _) => Err(Refusal::of(
                 ty,
-                "has no name, and Blood needs one: return it alone, or in an `Option` or a `Result`",
+                reasons::advised("has no name, and Blood needs one: return it alone, or in an `Option` or a `Result`"),
             )),
             // rustc wants the name of a type only for a message that it gets to see.
             _ => {

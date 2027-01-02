@@ -1,0 +1,31 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::barchart::tests::regression_1928" { provide { ratatui.Rust } {
+    // Narrow No-Break Space
+    let text_value = "\u{202f}"
+    let bars = [
+        ratatui.widgets.Bar.default().text_value(text_value).value(0),
+        ratatui.widgets.Bar.default().text_value(text_value).value(1),
+        ratatui.widgets.Bar.default().text_value(text_value).value(2),
+        ratatui.widgets.Bar.default().text_value(text_value).value(3),
+        ratatui.widgets.Bar.default().text_value(text_value).value(4),
+    ]
+    let chart = ratatui.widgets.BarChart.default()
+        .data(ratatui.widgets.BarGroup.default().bars(move bars))
+        .bar_gap(0)
+        .direction(.Horizontal)
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 4, 5))
+    defer buffer.release()
+    chart.render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "\u{202f}   ",
+        "\u{202f}   ",
+        "\u{202f}█  ",
+        "\u{202f}██ ",
+        "\u{202f}███",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

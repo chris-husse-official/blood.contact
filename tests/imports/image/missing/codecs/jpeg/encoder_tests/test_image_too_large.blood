@@ -1,0 +1,16 @@
+// missing: impl_arg.read_write
+namespace image_tests.codecs.jpeg
+
+test "codecs::jpeg::encoder::tests::test_image_too_large" { provide { image.Rust } {
+    // JPEG cannot encode images larger than 65,535x65,535: a 65,536x1 8-bit black image buffer
+    let img = Vec.filled<u8>(65536, 0)
+    let encoded: Vec<u8> = []
+    let encoder = image.codecs.jpeg.JpegEncoder.new_with_quality(mut encoded, 100)
+    match encoder.write_image(img, 65536, 1, .L8) {
+        .Ok(_) => std.test.fail_msg("Encoding an image that is too large should return an EncodingError; it returned Ok instead")
+        .Err(error) => {
+            let variant = image_tests.tests.regression_variant(move error)
+            std.test.assert_msg(variant == "Encoding", "Encoding an image that is too large should return an EncodingError; it returned $variant instead")
+        }
+    }
+} }

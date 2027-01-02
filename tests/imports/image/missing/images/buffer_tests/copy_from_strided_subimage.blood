@@ -1,0 +1,29 @@
+// missing: type.struct.generic.public
+namespace image_tests.images
+
+test "images::buffer::test::copy_from_strided_subimage" { provide { image.Rust } {
+    let sample_data = [
+        1u8, 0xff, 0, 0, 2, 0xff,
+        3, 0xff, 0, 0, 4, 0xff,
+    ]
+
+    let samples = image.FlatSamples {
+        samples: sample_data[..],
+        layout: image.flat.SampleLayout { channels: 2, channel_stride: 1, width: 2, width_stride: 4, height: 2, height_stride: 6 },
+        color_hint: .None,
+    }
+
+    let all = samples.as_view<image.LumaA<u8>>()?
+    defer all.release()
+    let source = all.view(1, 0, 1, 2)
+    defer source.release()
+
+    let target = image.GrayAlphaImage.new(16, 16)
+    defer target.release()
+    image_tests.ok(target.copy_from(source.deref(), 4, 4))?
+
+    assert target.get_pixel(4, 4) == image.LumaA { f0: [2, 0xff] }
+    assert target.get_pixel(4, 5) == image.LumaA { f0: [4, 0xff] }
+
+    assert buffer_sum(target.as_raw()) == 2 + 0xff + 4 + 0xff
+} }

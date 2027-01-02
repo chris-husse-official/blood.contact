@@ -1,0 +1,25 @@
+// missing: type.struct.borrowed.public
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line stands for `Span::raw`.
+test "ratatui_core::text::line::tests::from_str" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_string("Hello, world!".clone())
+    defer source.release()
+    let line = ratatui.prelude.Line.from_str("Hello, world!")
+    defer line.release()
+    let whole = source.to_span()
+    defer whole.release()
+    assert line.spans.len() == 1 && line.spans[0].eq(whole)
+
+    let hello = ratatui.prelude.Line.from_string("Hello".clone())
+    defer hello.release()
+    let world = ratatui.prelude.Line.from_string("world!".clone())
+    defer world.release()
+    let lines = ratatui.prelude.Line.from_str("Hello\nworld!")
+    defer lines.release()
+    let first = hello.to_span()
+    defer first.release()
+    let second = world.to_span()
+    defer second.release()
+    assert lines.spans.len() == 2 && lines.spans[0].eq(first) && lines.spans[1].eq(second)
+} }

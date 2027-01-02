@@ -1,0 +1,32 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`; `chart_borders(..)` for the constants of `Borders`; the text "│" for the constant `symbols::line::VERTICAL`; the items, which are the same in both cases, are made in the loop.
+test "tests/widgets_list.rs - widgets_list_should_truncate_items" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(10, 2))?
+    defer terminal.release()
+
+    let cases: Vec<(Option<u64>, Vec<str>)> = [
+        // An item is selected
+        (.Some(0), [">> A ve│  ", "   A ve│  "]),
+        // No item is selected
+        (.None, ["A very │  ", "A very │  "]),
+    ]
+    for (selected, lines) in cases {
+        let state = ratatui.widgets.ListState.default()
+        state.select(selected)
+        terminal.draw({ mut f =>
+            let items = [
+                ratatui.widgets.ListItem.new("A very long line"),
+                ratatui.widgets.ListItem.new("A very long line"),
+            ]
+            let list = ratatui.widgets.List.new(items)
+                .block(ratatui.widgets.Block.new().borders(ratatui_tests.widgets.chart_borders(["RIGHT"])))
+                .highlight_symbol(">> ")
+            f.render_stateful_widget(list, ratatui.layout.Rect.new(0, 0, 8, 2), mut state)
+        })?.release()
+        let expected = ratatui_tests.widgets.chart_lines(lines)
+        defer expected.release()
+        terminal.backend().assert_buffer(expected)
+    }
+} }

@@ -14,3 +14,4 @@ landing_page/app/facts_data.blood
 landing_page/app/map_data.blood
 landing_page/app/speed_data.blood
 __pycache__/
+.blood/

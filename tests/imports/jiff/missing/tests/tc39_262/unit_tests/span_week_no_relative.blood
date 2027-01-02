@@ -1,0 +1,10 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262
+
+test "tests/lib.rs - tc39_262::unit::span_week_no_relative" { provide { jiff.Rust } {
+    assert jiff_tests.err(jiff_tests.span().hours(15).round(jiff.SpanRound.new().mode(.Expand).smallest(.Week)))? == "error with `smallest` rounding option: using unit 'week' in a span or configuration requires that either a relative reference time be given or `jiff::SpanRelativeTo::days_are_24_hours()` is used to indicate invariant 24-hour days, but neither were provided"
+    let sp = jiff_tests.ok(jiff_tests.span().hours(15).round(jiff.SpanRound.new().mode(.Expand).smallest(.Week).days_are_24_hours()))?
+    assert sp.eq(jiff_tests.span().weeks(1).fieldwise())
+    let sp = jiff_tests.ok(jiff_tests.span().hours(15).round(jiff.SpanRound.new().mode(.Expand).smallest(.Week).days_are_24_hours()))?.neg()
+    assert sp.eq(jiff_tests.span().weeks(1).neg().fieldwise())
+} }

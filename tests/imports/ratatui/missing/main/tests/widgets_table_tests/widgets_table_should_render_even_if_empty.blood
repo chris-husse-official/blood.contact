@@ -1,0 +1,22 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_borders(..)` for the constants of `Borders`.
+test "tests/widgets_table.rs - widgets_table_should_render_even_if_empty" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(30, 4))?
+    defer terminal.release()
+    terminal.draw({ mut f =>
+        let rows: Vec<ratatui.widgets.Row> = []
+        let table = ratatui.widgets.Table.new(rows, [.Length(6), .Length(6), .Length(6)])
+            .header(ratatui.widgets.Row.new(["Head1", "Head2", "Head3"]))
+            .block(ratatui.widgets.Block.new().borders(ratatui_tests.widgets.chart_borders(["LEFT", "RIGHT"])))
+            .column_spacing(1)
+        f.render_widget(table, f.area())
+    })?.release()
+    terminal.backend().assert_buffer_lines([
+        "│Head1  Head2  Head3         │",
+        "│                            │",
+        "│                            │",
+        "│                            │",
+    ])
+} }

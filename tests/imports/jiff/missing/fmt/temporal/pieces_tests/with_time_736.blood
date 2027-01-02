@@ -1,0 +1,12 @@
+// missing: lifetime.impl_for_some
+namespace jiff_tests.fmt.temporal
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_time (line 736)" { provide { jiff.Rust } {
+    let added = jiff.fmt.temporal.Pieces.from_date(jiff.civil.date(2025, 1, 3)).with_time(jiff.civil.time(13, 48, 0, 0))
+    defer added.release()
+    assert added.to_string() == "2025-01-03T13:48:00"
+
+    let whole = jiff.fmt.temporal.Pieces.from_date_time(jiff.civil.date(2025, 1, 3).at(13, 48, 0, 0))
+    defer whole.release()
+    assert whole.to_string() == "2025-01-03T13:48:00"
+} }

@@ -1,0 +1,205 @@
+namespace jiff_tests.fmt
+
+/// What `DateTimeParser` says about a text that is none.
+priv fn rfc2822_parse_error(input: [u8]) -> str needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    let parser = jiff.fmt.rfc2822.DateTimeParser.new()
+    defer parser.release()
+    jiff_tests.err_of(parser.parse_zoned_datetime(input), { move zdt => zdt.release() })?
+}
+
+test "fmt::rfc2822::tests::err_parse_invalid" {
+    provide { jiff.Rust } {
+        assert rfc2822_parse_error(b"Thu, 10 Jan 2024 05:34:45 -0500")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: found parsed weekday of `Thursday`, but parsed datetime has weekday `Wednesday`"
+        assert rfc2822_parse_error(b"Wed, 29 Feb 2023 05:34:45 -0500")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: invalid date: parameter 'day' for `2023-02` is invalid, must be in range `1..=28`"
+        assert rfc2822_parse_error(b"Mon, 31 Jun 2024 05:34:45 -0500")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: invalid date: parameter 'day' for `2024-06` is invalid, must be in range `1..=30`"
+        assert rfc2822_parse_error(b"Tue, 32 Jun 2024 05:34:45 -0500")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: failed to parse day: parameter 'day' is not in the required range of 1..=31"
+        assert rfc2822_parse_error(b"Sun, 30 Jun 2024 24:00:00 -0500")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: failed to parse hour (expects a two digit integer): parameter 'hour' is not in the required range of 0..=23"
+        assert rfc2822_parse_error(b"Wed, 10 Jan 2024 05:34MST")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected whitespace after parsing time: expected at least one whitespace character (space or tab), but found none"
+    }
+}
+
+test "fmt::rfc2822::tests::err_parse_incomplete" {
+    provide { jiff.Rust } {
+        assert rfc2822_parse_error(b"")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected RFC 2822 datetime, but got empty string"
+        assert rfc2822_parse_error(b" ")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected RFC 2822 datetime, but got empty string after trimming leading whitespace"
+        assert rfc2822_parse_error(b"Wat")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected day at beginning of RFC 2822 datetime since first non-whitespace byte, `W`, is not a digit, but given string is too short (length is 3)"
+        assert rfc2822_parse_error(b"Wed")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected day at beginning of RFC 2822 datetime since first non-whitespace byte, `W`, is not a digit, but given string is too short (length is 3)"
+        assert rfc2822_parse_error(b"Wed ")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected comma after parsed weekday in RFC 2822 datetime, but found end of input instead"
+        assert rfc2822_parse_error(b"Wed   ,")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected numeric day, but found end of input"
+        assert rfc2822_parse_error(b"Wed   ,   ")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected numeric day, but found end of input"
+        assert rfc2822_parse_error(b"Wat, ")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected day at beginning of RFC 2822 datetime since first non-whitespace byte, `W`, is not a digit, but did not recognize a valid weekday abbreviation"
+        assert rfc2822_parse_error(b"Wed, ")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected numeric day, but found end of input"
+        assert rfc2822_parse_error(b"Wed, 1")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected whitespace after parsing day: expected whitespace after parsing time: expected at least one whitespace character (space or tab), but found none"
+        assert rfc2822_parse_error(b"Wed, 10")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected whitespace after parsing day: expected whitespace after parsing time: expected at least one whitespace character (space or tab), but found none"
+        assert rfc2822_parse_error(b"Wed, 10 J")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected abbreviated month name, but remaining input is too short (remaining bytes is 1)"
+        assert rfc2822_parse_error(b"Wed, 10 Wat")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected abbreviated month name, but did not recognize a valid abbreviated month name"
+        assert rfc2822_parse_error(b"Wed, 10 Jan")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected whitespace after parsing abbreviated month name: expected whitespace after parsing time: expected at least one whitespace character (space or tab), but found none"
+        assert rfc2822_parse_error(b"Wed, 10 Jan 2")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected at least two ASCII digits for parsing a year, but only found 1"
+        assert rfc2822_parse_error(b"Wed, 10 Jan 2024")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected whitespace after parsing year: expected whitespace after parsing time: expected at least one whitespace character (space or tab), but found none"
+        assert rfc2822_parse_error(b"Wed, 10 Jan 2024 05")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected time separator of `:`, but found end of input"
+        assert rfc2822_parse_error(b"Wed, 10 Jan 2024 053")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected time separator of `:`, but found `3`"
+        assert rfc2822_parse_error(b"Wed, 10 Jan 2024 05:34")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected whitespace after parsing time: expected at least one whitespace character (space or tab), but found none"
+        assert rfc2822_parse_error(b"Wed, 10 Jan 2024 05:34:")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected two digit second, but found end of input"
+        assert rfc2822_parse_error(b"Wed, 10 Jan 2024 05:34:45")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected whitespace after parsing time: expected at least one whitespace character (space or tab), but found none"
+        assert rfc2822_parse_error(b"Wed, 10 Jan 2024 05:34:45 J")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: expected obsolete RFC 2822 time zone abbreviation, but did not recognize a valid abbreviation"
+    }
+}
+
+test "fmt::rfc2822::tests::err_parse_comment" {
+    provide { jiff.Rust } {
+        assert rfc2822_parse_error(b"Wed, 10 Jan 2024 05:34:45 -0500 (wa)t)")? == "parsed value '2024-01-10T05:34:45-05:00[-05:00]', but unparsed input \"t)\" remains (expected no unparsed input)"
+        assert rfc2822_parse_error(b"Wed, 10 Jan 2024 05:34:45 -0500 (wa(t)")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: found opening parenthesis in comment with no matching closing parenthesis"
+        assert rfc2822_parse_error(b"Wed, 10 Jan 2024 05:34:45 -0500 (w")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: found opening parenthesis in comment with no matching closing parenthesis"
+        assert rfc2822_parse_error(b"Wed, 10 Jan 2024 05:34:45 -0500 (")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: found opening parenthesis in comment with no matching closing parenthesis"
+        assert rfc2822_parse_error(b"Wed, 10 Jan 2024 05:34:45 -0500 (  ")? == "failed to parse RFC 2822 datetime into Jiff zoned datetime: found opening parenthesis in comment with no matching closing parenthesis"
+    }
+}
+
+// Differs: `Offset.from_seconds` stands for the constant `Offset::MIN` and for `Offset::hms(25, 59, 0)`, which jiff has for its own tests only.
+test "fmt::rfc2822::tests::ok_minimum_offset_roundtrip" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.civil.date(2025, 12, 25).at(17, 0, 0, 0).to_zoned_datetime(jiff.tz.TimeZone.fixed(jiff_tests.ok(jiff.tz.Offset.from_seconds(-93599))?)))?
+        defer zdt.release()
+        let printer = jiff.fmt.rfc2822.DateTimePrinter.new()
+        defer printer.release()
+        let string = jiff_tests.ok(printer.zoned_datetime_to_string(zdt))?
+        assert string == "Thu, 25 Dec 2025 17:00:00 -2559"
+
+        let parser = jiff.fmt.rfc2822.DateTimeParser.new()
+        defer parser.release()
+        let got = jiff_tests.ok(parser.parse_zoned_datetime(std.bytes.of_str(string).view_of()))?
+        defer got.release()
+        // RFC 2822 has no seconds in an offset. Rounded, this one would be beyond jiff's limits, so it is cut off.
+        let expected = jiff_tests.ok(jiff.civil.date(2025, 12, 25).at(17, 0, 0, 0).to_zoned_datetime(jiff.tz.TimeZone.fixed(jiff_tests.ok(jiff.tz.Offset.from_seconds(-93540))?)))?
+        defer expected.release()
+        assert expected.eq(got)
+    }
+}
+
+// Differs: `Offset.from_seconds` stands for the constant `Offset::MAX` and for `Offset::hms(25, 59, 0)`, which jiff has for its own tests only.
+test "fmt::rfc2822::tests::ok_maximum_offset_roundtrip" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.civil.date(2025, 12, 25).at(17, 0, 0, 0).to_zoned_datetime(jiff.tz.TimeZone.fixed(jiff_tests.ok(jiff.tz.Offset.from_seconds(93599))?)))?
+        defer zdt.release()
+        let printer = jiff.fmt.rfc2822.DateTimePrinter.new()
+        defer printer.release()
+        let string = jiff_tests.ok(printer.zoned_datetime_to_string(zdt))?
+        assert string == "Thu, 25 Dec 2025 17:00:00 +2559"
+
+        let parser = jiff.fmt.rfc2822.DateTimeParser.new()
+        defer parser.release()
+        let got = jiff_tests.ok(parser.parse_zoned_datetime(std.bytes.of_str(string).view_of()))?
+        defer got.release()
+        // RFC 2822 has no seconds in an offset. Rounded, this one would be beyond jiff's limits, so it is cut off.
+        let expected = jiff_tests.ok(jiff.civil.date(2025, 12, 25).at(17, 0, 0, 0).to_zoned_datetime(jiff.tz.TimeZone.fixed(jiff_tests.ok(jiff.tz.Offset.from_seconds(93540))?)))?
+        defer expected.release()
+        assert expected.eq(got)
+    }
+}
+
+test "src/fmt/rfc2822.rs - fmt::rfc2822::DateTimeParser (line 208)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 13).at(15, 9, 59, 789_000_000).in_tz("America/New_York"))?
+        defer zdt.release()
+        // The default format (i.e., Temporal) guarantees lossless serialization.
+        assert zdt.to_string() == "2024-07-13T15:09:59.789-04:00[America/New_York]"
+
+        let rfc2822 = jiff_tests.ok(jiff.fmt.rfc2822.to_string(zdt))?
+        // The time zone name and fractional seconds have been dropped.
+        assert rfc2822 == "Sat, 13 Jul 2024 15:09:59 -0400"
+        // If we parse it back, all that info is still lost.
+        let parsed = jiff_tests.ok(jiff.fmt.rfc2822.parse(rfc2822))?
+        defer parsed.release()
+        assert parsed.to_string() == "2024-07-13T15:09:59-04:00[-04:00]"
+    }
+}
+
+test "src/fmt/rfc2822.rs - fmt::rfc2822::parse (line 160)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 13).at(15, 9, 59, 789_000_000).in_tz("America/New_York"))?
+        defer zdt.release()
+        // The default format (i.e., Temporal) guarantees lossless serialization.
+        assert zdt.to_string() == "2024-07-13T15:09:59.789-04:00[America/New_York]"
+
+        let rfc2822 = jiff_tests.ok(jiff.fmt.rfc2822.to_string(zdt))?
+        // The time zone name and fractional seconds have been dropped.
+        assert rfc2822 == "Sat, 13 Jul 2024 15:09:59 -0400"
+        // If we parse it back, all that info is still lost.
+        let parsed = jiff_tests.ok(jiff.fmt.rfc2822.parse(rfc2822))?
+        defer parsed.release()
+        assert parsed.to_string() == "2024-07-13T15:09:59-04:00[-04:00]"
+    }
+}
+
+test "src/fmt/rfc2822.rs - fmt::rfc2822::DateTimeParser::parse_timestamp (line 349)" {
+    provide { jiff.Rust } {
+        let parser = jiff.fmt.rfc2822.DateTimeParser.new()
+        defer parser.release()
+        let timestamp = jiff_tests.ok(parser.parse_timestamp(b"Thu, 29 Feb 2024 05:34 -0500"))?
+        assert timestamp.to_string() == "2024-02-29T10:34:00Z"
+    }
+}
+
+test "src/fmt/rfc2822.rs - fmt::rfc2822::DateTimeParser::parse_zoned_datetime (line 312)" {
+    provide { jiff.Rust } {
+        let parser = jiff.fmt.rfc2822.DateTimeParser.new()
+        defer parser.release()
+        let zdt = jiff_tests.ok(parser.parse_zoned_datetime(b"Thu, 29 Feb 2024 05:34 -0500"))?
+        defer zdt.release()
+        assert zdt.to_string() == "2024-02-29T05:34:00-05:00[-05:00]"
+    }
+}
+
+test "src/fmt/rfc2822.rs - fmt::rfc2822::DateTimeParser::relaxed_weekday (line 253)" {
+    provide { jiff.Rust } {
+        let string = "Sun, 13 Jul 2024 15:09:59 -0400"
+        // An error, since 2024-07-13 is a Saturday.
+        assert jiff_tests.err_of(jiff.fmt.rfc2822.parse(string), { move zdt => zdt.release() })?.len() > 0
+        // But we can relax the error checking.
+        let parser = jiff.fmt.rfc2822.DateTimeParser.new().relaxed_weekday(true)
+        defer parser.release()
+        let got = jiff_tests.ok(parser.parse_zoned_datetime(std.bytes.of_str(string).view_of()))?
+        defer got.release()
+        let expected = jiff_tests.ok(jiff.civil.date(2024, 7, 13).at(15, 9, 59, 0).in_tz("America/New_York"))?
+        defer expected.release()
+        assert got.eq(expected)
+        // What isn't a weekday is still an error.
+        assert jiff_tests.err_of(parser.parse_zoned_datetime(b"Wat, 13 Jul 2024 15:09:59 -0400"), { move zdt => zdt.release() })?.len() > 0
+    }
+}
+
+test "src/fmt/rfc2822.rs - fmt::rfc2822::DateTimePrinter::timestamp_to_rfc9110_string (line 1125)" {
+    provide { jiff.Rust } {
+        let timestamp = jiff_tests.ok(jiff.Timestamp.from_second(1))?
+        let printer = jiff.fmt.rfc2822.DateTimePrinter.new()
+        defer printer.release()
+        assert jiff_tests.ok(printer.timestamp_to_rfc9110_string(timestamp))? == "Thu, 01 Jan 1970 00:00:01 GMT"
+    }
+}
+
+test "src/fmt/rfc2822.rs - fmt::rfc2822::DateTimePrinter::timestamp_to_string (line 1080)" {
+    provide { jiff.Rust } {
+        let timestamp = jiff_tests.ok(jiff.Timestamp.from_second(1))?
+        let printer = jiff.fmt.rfc2822.DateTimePrinter.new()
+        defer printer.release()
+        assert jiff_tests.ok(printer.timestamp_to_string(timestamp))? == "Thu, 1 Jan 1970 00:00:01 -0000"
+    }
+}
+
+test "src/fmt/rfc2822.rs - fmt::rfc2822::DateTimePrinter::zoned_datetime_to_string (line 1033)" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.rfc2822.DateTimePrinter.new()
+        defer printer.release()
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 6, 15).at(7, 0, 0, 0).in_tz("America/New_York"))?
+        defer zdt.release()
+        assert jiff_tests.ok(printer.zoned_datetime_to_string(zdt))? == "Sat, 15 Jun 2024 07:00:00 -0400"
+    }
+}
+
+test "src/fmt/rfc2822.rs - fmt::rfc2822::to_string (line 107)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 6, 15).at(7, 0, 0, 0).in_tz("Australia/Hobart"))?
+        defer zdt.release()
+        assert jiff_tests.ok(jiff.fmt.rfc2822.to_string(zdt))? == "Sat, 15 Jun 2024 07:00:00 +1000"
+    }
+}

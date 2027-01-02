@@ -1,0 +1,9 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `style_` stands for the field `style`.
+test "ratatui_widgets::tabs::tests::can_be_stylized" { provide { ratatui.Rust } {
+    let tabs = ratatui.widgets.Tabs.new([""]).black().on_white().bold().not_italic()
+    defer tabs.release()
+    assert tabs.style_().eq(ratatui.prelude.Style.new().black().on_white().bold().not_italic())
+} }

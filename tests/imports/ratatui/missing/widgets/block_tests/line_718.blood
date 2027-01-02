@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/block.rs - block::Block<'a>::shadow (line 718)" { provide { ratatui.Rust } {
+    let block = ratatui.widgets.Block.bordered().title(ratatui.prelude.Line.from_str("Popup")).shadow(
+        ratatui.widgets.Shadow.dark_shade()
+            .black()
+            .on_white()
+            .offset(ratatui.layout.Offset.new(2, 1)),
+    )
+    block.release()
+} }

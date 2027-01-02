@@ -1,0 +1,37 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`; `set_style` stands for `modifier.insert` of a cell; functions stand for the constants of `Modifier`.
+test "ratatui_widgets::barchart::tests::test_horizontal_bars_label_width_greater_than_bar_without_style" { provide { ratatui.Rust } {
+    let bar = ratatui.widgets.Bar.default()
+        .value(2)
+        .text_value("label")
+        .value_style(ratatui.prelude.Style.default().red())
+    let chart = ratatui.widgets.BarChart.default()
+        .data(ratatui.widgets.BarGroup.default().bars([move bar, ratatui.widgets.Bar.default().value(5)]))
+        .direction(.Horizontal)
+        .bar_style(ratatui.prelude.Style.default().yellow())
+        .value_style(ratatui.prelude.Style.default().italic())
+        .bar_gap(0)
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 5, 2))
+    defer buffer.release()
+    chart.render(buffer.area(), mut buffer)
+    let expected = drawn_lines(["label", "5████"])
+    defer expected.release()
+    // first line has a yellow foreground. first cell contains italic "5"
+    drawn_modifier(mut expected, 0, 1, drawn_italic())
+    for x in 0..5u16 {
+        drawn_fg(mut expected, x, 1, .Yellow)
+    }
+    // second line contains the word "label". Since the bar value is 2,
+    // then the first 2 characters of "label" are italic red.
+    // the rest is white (using the Bar's style).
+    drawn_fg(mut expected, 0, 0, .Red)
+    drawn_modifier(mut expected, 0, 0, drawn_italic())
+    drawn_fg(mut expected, 1, 0, .Red)
+    drawn_modifier(mut expected, 1, 0, drawn_italic())
+    drawn_fg(mut expected, 2, 0, .Yellow)
+    drawn_fg(mut expected, 3, 0, .Yellow)
+    drawn_fg(mut expected, 4, 0, .Yellow)
+    assert buffer.eq(expected)
+} }

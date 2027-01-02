@@ -1,0 +1,8 @@
+// missing: fn.hidden.beside_all
+namespace url_tests.tests
+
+test "tests/unit.rs - no_panic" { provide { url.Rust } {
+    let u = url.Url.parse("arhttpsps:/.//eom/dae.com/\\\\t\\:")?
+    defer u.release()
+    let assert .Ok(_) = url.quirks.set_hostname(mut u, "//eom/datcom/\\\\t\\://eom/data.cs")
+} }

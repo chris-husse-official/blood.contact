@@ -1,0 +1,6 @@
+namespace image_tests.codecs.jpeg
+
+test "src/codecs/jpeg/encoder.rs - codecs::jpeg::encoder::PixelDensity (line 309)" { provide { image.Rust } {
+    let hdpi = image.codecs.jpeg.PixelDensity.dpi(300)
+    assert hdpi == image.codecs.jpeg.PixelDensity { density: (300, 300), unit: .Inches }
+} }

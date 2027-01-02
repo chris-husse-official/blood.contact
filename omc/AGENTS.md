@@ -14,6 +14,7 @@ Blood programs use Rust crates as if they were packages of Blood. `README.md` ha
   compiles it, then `just blood`.
 - The gates test the bridge with our own Rust: `rust/`, `kinds` and `kept`. The suites of crates are in no local gate: `just port <crate>` runs one, when you work on that crate
   or change what it uses. It fails if a test in `<crate>/ratchet.tests` is gone.
+- The crates of `tests/imports/` are imported as they are, and their tests are in no gate either: `just import <name>` runs those of one, when somebody works on that crate or changes the import. A stage that falls there is an error.
 - `just build`, `just check` (fast, calls build; run it often), `just verify` (everything, minutes; at milestones and before a merge).
 - The tests of the driver and the tools: `cargo test --release`.
 - A pull request to `main` runs `check`, `verify`, the suite of every crate, every example and the website (`just site`) on GitHub, and merges only if `all green` is green. A new crate or example has its job by itself. Push `blood-fork/` first.

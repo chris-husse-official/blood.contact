@@ -1,0 +1,17 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::layout::tests::split::vertical_split_by_height" { provide { ratatui.Rust } {
+    let target = ratatui.layout.Rect { x: 2, y: 2, width: 10, height: 10 }
+
+    let layout = ratatui.layout.Layout.default().direction(.Vertical).constraints([.Percentage(10), .Max(5), .Min(1)])
+    defer layout.release()
+    let areas = layout.split(target)
+    defer areas.release()
+    let chunks = areas.as_ref()
+
+    let sum: u16 = 0
+    for r in chunks { sum += r.height }
+    assert sum == target.height
+    for i in 1..chunks.len() { assert chunks[i - 1].y <= chunks[i].y }
+} }

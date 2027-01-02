@@ -1,0 +1,22 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "ratatui_widgets::chart::tests::dataset_legend_style_is_patched" { provide { ratatui.Rust } {
+    let long_dataset_name = ratatui.widgets.Dataset.default().name("Very long name")
+    let short_dataset = ratatui.widgets.Dataset.default().name(ratatui.prelude.Line.from_str("Short name").alignment(.Right))
+    let chart = ratatui.widgets.Chart.new([long_dataset_name, short_dataset])
+        .hidden_legend_constraints((ratatui.layout.Constraint.from_u16(100), ratatui.layout.Constraint.from_u16(100)))
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 20, 5))
+    defer buffer.release()
+    chart.render(buffer.area(), mut buffer)
+    let expected = chart_lines([
+        "    ┌──────────────┐",
+        "    │Very long name│",
+        "    │    Short name│",
+        "    └──────────────┘",
+        "                    ",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

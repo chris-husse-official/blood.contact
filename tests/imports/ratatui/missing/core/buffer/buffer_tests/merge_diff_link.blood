@@ -1,0 +1,19 @@
+// missing: type.object.vec.unnamed
+namespace ratatui_tests.core.buffer
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line; the tuple for a `Position` is converted with `From`.
+test "ratatui_core::buffer::buffer::tests::merge_diff_link" { provide { ratatui.Rust } {
+    let prev = ratatui_tests.rstyle_lines(["____"])
+    defer prev.release()
+    let next = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 4, 1))
+    defer next.release()
+    // Squeeze everything into the first cell, remaining cells are irrelevant.
+    let assert .Some(four) = ratatui.NonZeroU16.new(4)
+    let assert .Some(cell) = next.cell_mut(ratatui.layout.Position.from_u16_u16((0, 0)))
+    cell.set_symbol("\x1b]8;;http://example.com\x1b\\link\x1b]8;;\x1b\\").release()
+    cell.set_diff_option(ratatui.buffer.CellDiffOption.ForcedWidth(four)).release()
+    cell.release()
+    prev.merge(next)
+    let diff = prev.diff(next)
+    assert diff.len() == 0
+} }

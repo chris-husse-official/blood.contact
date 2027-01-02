@@ -1,0 +1,18 @@
+// missing: generics.rust_type
+namespace moka_tests.sync
+
+test "src/sync/entry_selector.rs - sync::entry_selector::RefKeyEntrySelector<'a,K,Q,V,S>::or_insert (line 880)" { provide { moka.Rust } {
+    let cache = moka.sync.Cache.new<str, u32>(100)
+    defer cache.release()
+    let key = "key1"
+
+    let entry = cache.entry_by_ref(key).or_insert(3)
+    assert entry.is_fresh()
+    assert entry.key() == key
+    assert entry.into_value() == 3
+
+    let again = cache.entry_by_ref(key).or_insert(6)
+    // Not fresh because the value was already in the cache.
+    assert !again.is_fresh()
+    assert again.into_value() == 3
+} }

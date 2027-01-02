@@ -1,0 +1,24 @@
+// missing: type.object.vec.unnamed
+namespace ratatui_tests.core.buffer
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line; `Cell::new("x")` is `Cell::from('x')`; `content[i]` is `get(i, 0)` or `get_mut(i, 0)`.
+test "ratatui_core::buffer::buffer::tests::diff_skip" { provide { ratatui.Rust } {
+    let prev = ratatui_tests.rstyle_lines(["123"])
+    defer prev.release()
+    let next = ratatui_tests.rstyle_lines(["456"])
+    defer next.release()
+    for x in 1..3u16 {
+        let cell = next.get_mut(x, 0)
+        cell.set_diff_option(ratatui.buffer.CellDiffOption.Skip).release()
+        cell.release()
+    }
+    let diff = prev.diff(next)
+    let expected: Vec<(u16, u16, u32)> = [(0, 0, '4')]
+    assert diff.len() == expected.len()
+    for i in 0..expected.len() {
+        let (x, y, symbol) = expected[i]
+        let cell = ratatui.buffer.Cell.from(symbol)
+        defer cell.release()
+        assert diff[i].0 == x && diff[i].1 == y && diff[i].2.eq(cell)
+    }
+} }

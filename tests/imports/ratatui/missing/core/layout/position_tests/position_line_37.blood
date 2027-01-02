@@ -1,0 +1,17 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.layout
+
+test "ratatui-core/src/layout/position.rs - layout::position::Position (line 37)" { provide { ratatui.Rust } {
+    // the following are all equivalent
+    let _ = ratatui.layout.Position { x: 1, y: 2 }
+    let _ = ratatui.layout.Position.new(1, 2)
+    let _ = ratatui.layout.Position.from_u16_u16((1, 2))
+    let position = ratatui.layout.Position.from_rect(ratatui.layout.Rect.new(1, 2, 3, 4))
+
+    // position can be converted back into the components when needed
+    let (_, _) = position.into()
+
+    // movement by offsets
+    let position = ratatui.layout.Position.new(5, 5).add(ratatui.layout.Offset.new(2, -3))
+    assert position == ratatui.layout.Position.new(7, 2)
+} }

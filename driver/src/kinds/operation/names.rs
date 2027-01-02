@@ -1,7 +1,7 @@
 //! The names that an operation has in Blood, which others may have already.
 
 use crate::marks::ExposedType;
-use crate::subset::{Collector, Crate, Function, Skipped};
+use crate::subset::{Collector, Crate, Function, Skipped, last};
 use std::collections::HashSet;
 
 impl Collector<'_, '_> {
@@ -21,10 +21,10 @@ impl Collector<'_, '_> {
 }
 
 /// The name of the type that the operation has, inside of the type that has the function, or of the service of the library:
-/// no type of the crate can be there.
+/// no type of the crate can be there. Without the module, which Blood knows from the function.
 pub(super) fn type_name(function: &Function) -> String {
-    let owner = function.owner.as_deref().unwrap_or("Rust");
-    function.name.split('_').fold(format!("{owner}.Started"), |name, part| {
+    let owner = function.owner.as_deref().map_or("Rust", last);
+    last(&function.name).split('_').fold(format!("{owner}.Started"), |name, part| {
         let mut letters = part.chars();
         letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).fold(name, |mut name, c| {
             name.push(c);
@@ -33,17 +33,26 @@ pub(super) fn type_name(function: &Function) -> String {
     })
 }
 
-/// Leaves out each start whose type would have the name of another one: of `a_b` and `a__b` only the first can be started.
+/// Where the type of the operation is: the owner of the function with its path, or the module of a free function.
+fn place(f: &Function) -> (bool, String) {
+    match &f.owner {
+        Some(owner) => (true, owner.clone()),
+        None => (false, f.name.rsplit_once('.').map(|(module, _)| module.to_string()).unwrap_or_default()),
+    }
+}
+
+/// Leaves out each start whose type would have the name of another one in the same place: of `a_b` and `a__b` only the first
+/// can be started.
 pub fn check_names(krate: &mut Crate) {
     let mut names = HashSet::new();
     for f in &mut krate.functions {
-        let name = start_name(f);
+        let (name, place) = (start_name(f), place(f));
         let Some(awaited) = &mut f.awaited else { continue };
         if let Some(start) = &awaited.start
-            && !names.insert(start.type_name.clone())
+            && !names.insert((place, start.type_name.clone()))
         {
             let reason = format!("its type would be the second one named `{}`", start.type_name);
-            krate.skipped.push(Skipped { item: name, reason });
+            krate.skipped.push(Skipped::new(name, reason));
             awaited.start = None;
         }
     }

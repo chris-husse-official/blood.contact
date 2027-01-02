@@ -1,0 +1,23 @@
+namespace ratatui_tests.core.layout
+
+/// The module's own `letters`, after the split: each area is filled with its letter, and the line has to be `expected`.
+fn layout_letters(areas: [ratatui.layout.Rect], width: u16, expected: str) -> bool needs { ratatui.Rust } {
+    let plain = ratatui.prelude.Style.new()
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, width, 1))
+    defer buffer.release()
+    for i in 0..areas.len() {
+        let area = areas[i]
+        let text = std.text.repeat("abcdefghijklmnopqrstuvwxyz"[i..i + 1], area.width.to_u64())
+        let _ = buffer.set_stringn(area.x, area.y, text, area.width.to_u64(), plain)
+    }
+    let wanted = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, expected.len().to_u16(), 1))
+    defer wanted.release()
+    wanted.set_string(0, 0, expected, plain)
+    buffer.eq(wanted)
+}
+
+/// `areas.iter().map(|r| r.left()..r.right())`: the two ends of each.
+fn layout_ranges(areas: [ratatui.layout.Rect]) -> Vec<(u16, u16)> needs { ratatui.Rust } { [(r.left(), r.right()) for r in areas] }
+
+/// `areas.iter().map(|r| (r.x, r.width))`.
+fn layout_places(areas: [ratatui.layout.Rect]) -> Vec<(u16, u16)> { [(r.x, r.width) for r in areas] }

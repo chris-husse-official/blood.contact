@@ -1,0 +1,8 @@
+// missing: generics.rust_type
+namespace image_tests.imageops
+
+test "imageops::tests::test_fast_large_sigma" { provide { image.Rust } {
+    let img = image.RgbaImage.new(1, 1)
+    defer img.release()
+    image.imageops.fast_blur(img, 50.0).release()
+} }

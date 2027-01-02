@@ -1,0 +1,35 @@
+namespace scraper_tests
+
+test "selector::tests::selector_conversions" { provide { scraper.Rust } {
+    let s = "#testid.testclass"
+    let sel = scraper.Selector.try_from(s)?
+    defer sel.release()
+
+    let s = s.clone()
+    let sel = scraper.Selector.try_from(s)?
+    defer sel.release()
+} }
+
+// Differs: Rust's test panics in its own `unwrap`, so the error is what is looked at.
+test "selector::tests::invalid_selector_conversions" { provide { scraper.Rust } {
+    let s = "<failing selector>"
+    let _ = scraper_tests.err_of(try scraper.Selector.try_from(s), { move x => x.release() })?
+} }
+
+test "selector::tests::has_selector" { provide { scraper.Rust } {
+    let s = ":has(a)"
+    let sel = scraper.Selector.try_from(s)?
+    sel.release()
+} }
+
+test "selector::tests::is_selector" { provide { scraper.Rust } {
+    let s = ":is(a)"
+    let sel = scraper.Selector.try_from(s)?
+    sel.release()
+} }
+
+test "selector::tests::where_selector" { provide { scraper.Rust } {
+    let s = ":where(a)"
+    let sel = scraper.Selector.try_from(s)?
+    sel.release()
+} }

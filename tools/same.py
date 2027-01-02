@@ -10,7 +10,7 @@
 Byte for byte. What differs is shown, and both versions stay. Worktrees can share one record: SAME_RECORD names its directory.
 """
 import concurrent.futures as futures
-import os, shutil, subprocess, sys, tomllib
+import functools, os, shutil, subprocess, sys, tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,6 +31,15 @@ def need(done, what):
 
 def build_driver():
     need(run("cargo", "build", "--release", "--quiet", "-p", "blood-rustc", cwd=ROOT), "the build of the driver")
+
+
+@functools.cache
+def library_path():
+    """Where the driver finds its library of rustc, as `cargo-blood` tells it."""
+    found = run("rustc", "--print", "sysroot", cwd=ROOT)
+    need(found, "rustc --print sysroot")
+    more = os.environ.get("LD_LIBRARY_PATH")
+    return {"LD_LIBRARY_PATH": f"{found.stdout.strip()}/lib" + (f":{more}" if more else "")}
 
 
 def build_renderer():
@@ -56,7 +65,7 @@ def describe(out: Path, args: list, here: str):
     made = out.with_suffix(".made")
     shutil.rmtree(made, ignore_errors=True)
     made.mkdir(parents=True)
-    done = run(DRIVER, *(a.replace("<out>", str(made)) for a in args), cwd=here, env=os.environ | {"BLOOD_DUMP": f"only:{made}"} | cargo_env(here))
+    done = run(DRIVER, *(a.replace("<out>", str(made)) for a in args), cwd=here, env=os.environ | {"BLOOD_DUMP": f"only:{made}"} | library_path() | cargo_env(here))
     text = [f"exit {done.returncode}\n", done.stderr.replace(str(made), "<out>")]
     for file in sorted(made.iterdir()):
         text.append(f"\n==== {file.name.split('.', 1)[1]}\n{file.read_text()}")
@@ -82,6 +91,8 @@ def jobs(corpus: Path):
 
 
 def drive(out: Path):
+    # A refusal is a result, and so is a crash. A driver that does not start would give the same error every time.
+    need(run(DRIVER, "--digest", __file__, env=os.environ | library_path()), "the start of the driver")
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     with futures.ThreadPoolExecutor(WORKERS) as pool:
@@ -169,4 +180,5 @@ def main():
             sys.exit(__doc__)
 
 
-main()
+if __name__ == "__main__":
+    main()

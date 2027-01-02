@@ -1,0 +1,11 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `Modifier.from_name` stands for the constants of `Modifier`.
+test "ratatui_widgets::table::tests::stylize" { provide { ratatui.Rust } {
+    let assert .Some(bold) = ratatui.prelude.Modifier.from_name("BOLD")
+    let assert .Some(crossed_out) = ratatui.prelude.Modifier.from_name("CROSSED_OUT")
+    let styled = ratatui.widgets.Table.new([ratatui.widgets.Row.new([ratatui.widgets.Cell.from("")])], [ratatui.layout.Constraint.Percentage(100)]).black().on_white().bold().not_crossed_out()
+    defer styled.release()
+    assert styled.style_().eq(ratatui.prelude.Style.default().fg(.Black).bg(.White).add_modifier(bold).remove_modifier(crossed_out))
+} }

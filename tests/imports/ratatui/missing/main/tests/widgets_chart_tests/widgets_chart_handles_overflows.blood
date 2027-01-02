@@ -1,0 +1,20 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `Span.raw(x)` for `Span::from(x)`.
+test "tests/widgets_chart.rs - widgets_chart_handles_overflows" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(80, 30))?
+    defer terminal.release()
+    terminal.draw({ mut f =>
+        let datasets = [ratatui.widgets.Dataset.default().marker(.Braille).style(ratatui.prelude.Style.default().fg(.Magenta)).data([(1588298471.0, 1.0), (1588298473.0, 0.0), (1588298496.0, 1.0)])]
+        let chart = ratatui.widgets.Chart.new(datasets)
+            .block(ratatui.widgets.Block.bordered().title("Plot"))
+            .x_axis(ratatui.widgets.Axis.default()
+                .bounds([1588298471.0, 1588992600.0])
+                .labels([ratatui.prelude.Span.raw("1588298471.0"), ratatui.prelude.Span.raw("1588992600.0")]))
+            .y_axis(ratatui.widgets.Axis.default()
+                .bounds([0.0, 1.0])
+                .labels([ratatui.prelude.Span.raw("0.0"), ratatui.prelude.Span.raw("1.0")]))
+        f.render_widget(chart, ratatui.layout.Rect { x: 0, y: 0, width: 80, height: 30 })
+    })?.release()
+} }

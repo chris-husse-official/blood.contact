@@ -1,0 +1,17 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `Buffer::with_lines` of styled texts is `list_pairs`, which sets each text with `set_stringn`.
+test "ratatui_widgets::list::tests::styled_text" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Item 1").bold()
+    let list = ratatui.widgets.List.new([ratatui.widgets.ListItem.new(move text)])
+        .highlight_symbol(">>")
+        .highlight_spacing(.Always)
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 1))
+    defer buffer.release()
+    let state = ratatui.widgets.ListState.default()
+    list.render(buffer.area(), mut buffer, mut state)
+    let expected = list_pairs([("  ", ratatui.prelude.Style.new(), "Item 1  ", ratatui.prelude.Style.new().bold())])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

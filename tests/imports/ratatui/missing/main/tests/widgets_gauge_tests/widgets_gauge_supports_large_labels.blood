@@ -1,0 +1,15 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/widgets_gauge.rs - widgets_gauge_supports_large_labels" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(10, 1))?
+    defer terminal.release()
+
+    terminal.draw({ mut f =>
+        let gauge = ratatui.widgets.Gauge.default()
+            .percent(43)
+            .label("43333333333333333333333333333%")
+        f.render_widget(gauge, f.area())
+    })?.release()
+    terminal.backend().assert_buffer_lines(["4333333333"])
+} }

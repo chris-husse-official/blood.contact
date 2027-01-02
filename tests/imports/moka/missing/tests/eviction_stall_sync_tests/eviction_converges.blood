@@ -1,0 +1,55 @@
+// missing: generics.rust_type
+namespace moka_tests.tests
+
+test "tests/eviction_stall_sync.rs - eviction_converges_under_concurrent_key_reuse" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // needs threads
+    let max_capacity: u64 = 10 * 1024 * 1024
+    let value_size: u64 = 64 * 1024
+    let writers_per_group: u64 = 10
+    let inserts_per_writer: u64 = 1_000
+    let reused_key_pool: u64 = 500
+    let drain_rounds: u64 = 64
+
+    let shared = moka.sync.Cache.builder<u64, Vec<u8>>()
+        .max_capacity(max_capacity)
+        .weigher((), { _, _k, v => v.len().to_u32() })
+        .eviction_policy(moka.policy.EvictionPolicy.lru())
+        .build()
+    defer shared.release()
+
+    let barrier: Atomic<u64> = Atomic.new(0)
+    scope {
+        // Group A: cycle through a small pool of reused keys. Each cycle an
+        // entry is (re-)inserted, potentially while a prior-generation
+        // `WriteOp` is still in the channel: this is the race.
+        let reusing = [fork {
+            let cache = shared.duplicate()
+            defer cache.release()
+            moka_tests.threads_meet(barrier, writers_per_group * 2)
+            for i in 0..inserts_per_writer { cache.insert(i % reused_key_pool, Vec.filled(value_size, 0u8)) }
+        } for _ in 0..writers_per_group]
+
+        // Group B: fresh, never-repeated keys. These supply eviction pressure
+        // so the reused keys are forced out of the cache between reinsertions.
+        let fresh = [fork {
+            let cache = shared.duplicate()
+            defer cache.release()
+            let base = (writer_id + 1) * 1_000_000_000
+            moka_tests.threads_meet(barrier, writers_per_group * 2)
+            for i in 0..inserts_per_writer { cache.insert(base + i, Vec.filled(value_size, 0u8)) }
+        } for writer_id in 0..writers_per_group]
+
+        for h in move reusing { h.join_ok() }
+        for h in move fresh { h.join_ok() }
+    }
+
+    // Drain: let housekeeping catch up.
+    for _ in 0..drain_rounds { shared.run_pending_tasks() }
+
+    let ws = shared.weighted_size()
+    let ec = shared.entry_count()
+    let max_entries = max_capacity / value_size
+
+    std.test.assert_msg(ws <= max_capacity, "eviction stalled: weighted_size $ws > max_capacity $max_capacity after $drain_rounds rounds of run_pending_tasks()")
+    std.test.assert_msg(ec <= max_entries, "eviction stalled: entry_count $ec > $max_entries after $drain_rounds rounds of run_pending_tasks()")
+} }

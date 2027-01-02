@@ -1,0 +1,95 @@
+// missing: impl_arg.read_write
+namespace image_tests.tests
+
+/// The given string as a hexadecimal CRC hash.
+priv fn check_references_crc(src: str) -> Option<u32> {
+    if src.len() == 0 || src.len() > 8 { return .None }
+    let crc = 0u32
+    for b in std.bytes.of_str(src) {
+        let digit = if b >= '0' && b <= '9' { b - '0' } else if b >= 'a' && b <= 'f' { b - 'a' + 10 } else { return .None }
+        crc = (crc << 4) | digit.to_u32()
+    }
+    .Some(crc)
+}
+
+/// Interprets the file as an animation, and gives its frame number `wanted`, counted from 0.
+priv fn check_references_frame(path: str, wanted: u64) -> std.Result<image.DynamicImage, image.ImageError> needs { std.sys.Fs, std.test.Asserts, image.Rust } fails { std.sys.IoError, image_tests.Unexpected } {
+    let data = std.sys.Fs.read(path)?
+    std.test.assert_msg(image_tests.ok(image.guess_format(data))? == .Png, "$path is no png")
+    let decoder = match image.codecs.png.PngDecoder.new(data) {
+        .Ok(decoder) => image_tests.ok(decoder.apng())?
+        .Err(error) => { return .Err(move error) }
+    }
+    let frames = decoder.into_frames()
+    defer frames.release()
+    let found: Option<image.DynamicImage> = .None
+    let at = 0u64
+    while true {
+        let next = match frames.next() {
+            .Ok(next) => next
+            .Err(error) => { return .Err(move error) }
+        }
+        let .Some(frame) = next else { break }
+        if at == wanted {
+            found = .Some(image.DynamicImage.from_rgba_image(frame.into_buffer()))
+        } else {
+            frame.release()
+        }
+        at += 1
+    }
+    let assert .Some(img) = move found
+    .Ok(move img)
+}
+
+// Differs: of the folders of references only `png` is there, as the others are of formats that are not imported. `guess_format` stands for
+// `ImageReader::format`, and `next` until the end for `collect_frames`. No image of `png` has pixels of `f32`, so nothing converts them.
+test "tests/reference_images.rs - check_references" { provide { std.sys.SystemFs, image.Rust } {
+    for path in reference_images_in("data/reference/png")? {
+        let ref_img = match image.open(path) {
+            .Ok(img) => img
+            // Do not fail on unsupported error
+            .Err(error) => {
+                let said = error.to_string()
+                std.test.assert_msg(regression_variant(move error) == "Unsupported", said)
+                continue
+            }
+        }
+        defer ref_img.release()
+
+        // Parse the file name to obtain the test case information: `<original name>.<CRC>.png` is a single image, and
+        // `<original name>.anim_<FRAME>_<CRC>.png` is one frame of an animation, counted from 1.
+        let parts = std.text.split(path, "/")
+        let testsuite = parts[parts.len() - 2].clone()
+        let words = std.text.split(parts[parts.len() - 1], ".")
+        std.test.assert_msg(words.len() >= 3, "missing metadata part or original file name: $path")
+        let orig_filename = std.text.join([words[i].clone() for i in 0..words.len() - 2], ".")
+        let meta = std.text.split(words[words.len() - 2], "_")
+        std.test.assert_msg(meta.len() == 1 || (meta.len() == 3 && meta[0] == "anim"), "unrecognized reference image metadata format: $path")
+        let assert .Some(crc) = check_references_crc(meta[meta.len() - 1])
+
+        // Load the test image
+        let img_path = "data/images/png/$testsuite/$orig_filename"
+        let loaded = if meta.len() == 3 {
+            let frame = std.text.parse_u64(meta[1])?
+            std.test.assert_msg(frame >= 1, "frame number must be 1-based")
+            check_references_frame(img_path, frame - 1)?
+        } else {
+            image.open(img_path)
+        }
+        let test_img = match move loaded {
+            .Ok(img) => img
+            .Err(error) => {
+                let said = error.to_string()
+                std.test.assert_msg(regression_variant(move error) == "Unsupported", "decoding of $img_path failed with: $said")
+                continue
+            }
+        }
+        defer test_img.release()
+
+        // The numbers of 16 bits are hashed with the low byte first, as this target has them in memory.
+        let test_crc_actual = std.hash.crc32(test_img.as_bytes())
+        std.test.assert_msg(test_crc_actual == crc, "$img_path: The decoded image's hash does not match (expected = $crc, actual = $test_crc_actual).")
+
+        std.test.assert_msg(ref_img.as_bytes() == test_img.as_bytes(), "Reference rendering does not match.")
+    }
+} }

@@ -1,0 +1,15 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span (line 513)" { provide { jiff.Rust } {
+    // 2024-11-03 in New York was 25 hours long,
+    // because of a repetition of the 1 o'clock AM hour.
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 11, 2).at(21, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    // Goes from days to hours:
+    assert jiff_tests.ok(jiff_tests.span().days(1).round(jiff.SpanRound.new().largest(.Hour).relative(jiff.SpanRelativeTo.from(zdt))))?.eq(jiff_tests.span().hours(25).fieldwise())
+    // Goes from hours to days:
+    assert jiff_tests.ok(jiff_tests.span().hours(25).round(jiff.SpanRound.new().largest(.Day).relative(jiff.SpanRelativeTo.from(zdt))))?.eq(jiff_tests.span().days(1).fieldwise())
+    // 24 hours is less than 1 day starting at this time, so it stays in units of hours:
+    assert jiff_tests.ok(jiff_tests.span().hours(24).round(jiff.SpanRound.new().largest(.Day).relative(jiff.SpanRelativeTo.from(zdt))))?.eq(jiff_tests.span().hours(24).fieldwise())
+} }

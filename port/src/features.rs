@@ -135,6 +135,13 @@ pub fn find(root: &Path, words: &[&str]) -> Result<String, Vec<String>> {
     Ok(said.join("\n"))
 }
 
+/// Every feature, and whether it works.
+pub fn works(root: &Path) -> Result<BTreeMap<String, bool>, Vec<String>> {
+    let features = read(root)?;
+    let works = |id| features.status.get(id) == Some(&Status::Yes);
+    Ok(features.tables.iter().map(|t| (t.name.clone(), works(&t.name))).collect())
+}
+
 fn read(root: &Path) -> Result<Features, Vec<String>> {
     let path = root.join(FILE);
     let text = std::fs::read_to_string(&path).map_err(|e| vec![format!("{}: {e}", path.display())])?;

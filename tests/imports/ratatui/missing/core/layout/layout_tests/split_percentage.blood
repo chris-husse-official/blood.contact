@@ -1,0 +1,138 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+// Differs: the letters are written by `set_stringn` and not by `Text::render`, and the expected line is made with it instead of `Buffer::with_lines`.
+test "ratatui_core::layout::layout::tests::split::percentage" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.layout.Flex, u16, Vec<ratatui.layout.Constraint>, str)> = [
+        // One constraint will take all the space (width = 1)
+        (.Legacy, 1, [.Percentage(0)], "a"),
+        (.Legacy, 1, [.Percentage(25)], "a"),
+        (.Legacy, 1, [.Percentage(50)], "a"),
+        (.Legacy, 1, [.Percentage(90)], "a"),
+        (.Legacy, 1, [.Percentage(100)], "a"),
+        (.Legacy, 1, [.Percentage(200)], "a"),
+        // One constraint will take all the space (width = 2)
+        (.Legacy, 2, [.Percentage(0)], "aa"),
+        (.Legacy, 2, [.Percentage(10)], "aa"),
+        (.Legacy, 2, [.Percentage(25)], "aa"),
+        (.Legacy, 2, [.Percentage(50)], "aa"),
+        (.Legacy, 2, [.Percentage(66)], "aa"),
+        (.Legacy, 2, [.Percentage(100)], "aa"),
+        (.Legacy, 2, [.Percentage(200)], "aa"),
+        // One constraint will take all the space (width = 3)
+        (.Legacy, 10, [.Percentage(0)], "aaaaaaaaaa"),
+        (.Legacy, 10, [.Percentage(10)], "aaaaaaaaaa"),
+        (.Legacy, 10, [.Percentage(25)], "aaaaaaaaaa"),
+        (.Legacy, 10, [.Percentage(50)], "aaaaaaaaaa"),
+        (.Legacy, 10, [.Percentage(66)], "aaaaaaaaaa"),
+        (.Legacy, 10, [.Percentage(100)], "aaaaaaaaaa"),
+        (.Legacy, 10, [.Percentage(200)], "aaaaaaaaaa"),
+        // 0%/any allocates all the space to the second constraint
+        (.Legacy, 1, [.Percentage(0), .Percentage(0)], "b"),
+        (.Legacy, 1, [.Percentage(0), .Percentage(10)], "b"),
+        (.Legacy, 1, [.Percentage(0), .Percentage(50)], "b"),
+        (.Legacy, 1, [.Percentage(0), .Percentage(90)], "b"),
+        (.Legacy, 1, [.Percentage(0), .Percentage(100)], "b"),
+        (.Legacy, 1, [.Percentage(0), .Percentage(200)], "b"),
+        // 10%/any allocates all the space to the second constraint (even if it is 0)
+        (.Legacy, 1, [.Percentage(10), .Percentage(0)], "b"),
+        (.Legacy, 1, [.Percentage(10), .Percentage(10)], "b"),
+        (.Legacy, 1, [.Percentage(10), .Percentage(50)], "b"),
+        (.Legacy, 1, [.Percentage(10), .Percentage(90)], "b"),
+        (.Legacy, 1, [.Percentage(10), .Percentage(100)], "b"),
+        (.Legacy, 1, [.Percentage(10), .Percentage(200)], "b"),
+        // 50%/any allocates all the space to the first constraint
+        (.Legacy, 1, [.Percentage(50), .Percentage(0)], "a"),
+        (.Legacy, 1, [.Percentage(50), .Percentage(50)], "a"),
+        (.Legacy, 1, [.Percentage(50), .Percentage(100)], "a"),
+        (.Legacy, 1, [.Percentage(50), .Percentage(200)], "a"),
+        // 90%/any allocates all the space to the first constraint
+        (.Legacy, 1, [.Percentage(90), .Percentage(0)], "a"),
+        (.Legacy, 1, [.Percentage(90), .Percentage(50)], "a"),
+        (.Legacy, 1, [.Percentage(90), .Percentage(100)], "a"),
+        (.Legacy, 1, [.Percentage(90), .Percentage(200)], "a"),
+        // 100%/any allocates all the space to the first constraint
+        (.Legacy, 1, [.Percentage(100), .Percentage(0)], "a"),
+        (.Legacy, 1, [.Percentage(100), .Percentage(50)], "a"),
+        (.Legacy, 1, [.Percentage(100), .Percentage(100)], "a"),
+        (.Legacy, 1, [.Percentage(100), .Percentage(200)], "a"),
+        // 0%/any allocates all the space to the second constraint
+        (.Legacy, 2, [.Percentage(0), .Percentage(0)], "bb"),
+        (.Legacy, 2, [.Percentage(0), .Percentage(25)], "bb"),
+        (.Legacy, 2, [.Percentage(0), .Percentage(50)], "bb"),
+        (.Legacy, 2, [.Percentage(0), .Percentage(100)], "bb"),
+        (.Legacy, 2, [.Percentage(0), .Percentage(200)], "bb"),
+        // 10%/any allocates all the space to the second constraint
+        (.Legacy, 2, [.Percentage(10), .Percentage(0)], "bb"),
+        (.Legacy, 2, [.Percentage(10), .Percentage(25)], "bb"),
+        (.Legacy, 2, [.Percentage(10), .Percentage(50)], "bb"),
+        (.Legacy, 2, [.Percentage(10), .Percentage(100)], "bb"),
+        (.Legacy, 2, [.Percentage(10), .Percentage(200)], "bb"),
+        // 25% * 2 = 0.5, which rounds up to 1, so the first constraint gets 1
+        (.Legacy, 2, [.Percentage(25), .Percentage(0)], "ab"),
+        (.Legacy, 2, [.Percentage(25), .Percentage(25)], "ab"),
+        (.Legacy, 2, [.Percentage(25), .Percentage(50)], "ab"),
+        (.Legacy, 2, [.Percentage(25), .Percentage(100)], "ab"),
+        (.Legacy, 2, [.Percentage(25), .Percentage(200)], "ab"),
+        // 33% * 2 = 0.66, so the first constraint gets 1
+        (.Legacy, 2, [.Percentage(33), .Percentage(0)], "ab"),
+        (.Legacy, 2, [.Percentage(33), .Percentage(25)], "ab"),
+        (.Legacy, 2, [.Percentage(33), .Percentage(50)], "ab"),
+        (.Legacy, 2, [.Percentage(33), .Percentage(100)], "ab"),
+        (.Legacy, 2, [.Percentage(33), .Percentage(200)], "ab"),
+        // 50% * 2 = 1, so the first constraint gets 1
+        (.Legacy, 2, [.Percentage(50), .Percentage(0)], "ab"),
+        (.Legacy, 2, [.Percentage(50), .Percentage(50)], "ab"),
+        (.Legacy, 2, [.Percentage(50), .Percentage(100)], "ab"),
+        // 100%/any allocates all the space to the first constraint
+        // This is probably not the correct behavior, but it is the current behavior
+        (.Legacy, 2, [.Percentage(100), .Percentage(0)], "aa"),
+        (.Legacy, 2, [.Percentage(100), .Percentage(50)], "aa"),
+        (.Legacy, 2, [.Percentage(100), .Percentage(100)], "aa"),
+        // 33%/any allocates 1 to the first constraint the rest to the second
+        (.Legacy, 3, [.Percentage(33), .Percentage(33)], "abb"),
+        (.Legacy, 3, [.Percentage(33), .Percentage(66)], "abb"),
+        // 33%/any allocates 1.33 = 1 to the first constraint the rest to the second
+        (.Legacy, 4, [.Percentage(33), .Percentage(33)], "abbb"),
+        (.Legacy, 4, [.Percentage(33), .Percentage(66)], "abbb"),
+        // Longer tests zero allocates everything to the second constraint
+        (.Legacy, 10, [.Percentage(0), .Percentage(0)], "bbbbbbbbbb"),
+        (.Legacy, 10, [.Percentage(0), .Percentage(25)], "bbbbbbbbbb"),
+        (.Legacy, 10, [.Percentage(0), .Percentage(50)], "bbbbbbbbbb"),
+        (.Legacy, 10, [.Percentage(0), .Percentage(100)], "bbbbbbbbbb"),
+        (.Legacy, 10, [.Percentage(0), .Percentage(200)], "bbbbbbbbbb"),
+        // 10% allocates a single character to the first constraint
+        (.Legacy, 10, [.Percentage(10), .Percentage(0)], "abbbbbbbbb"),
+        (.Legacy, 10, [.Percentage(10), .Percentage(25)], "abbbbbbbbb"),
+        (.Legacy, 10, [.Percentage(10), .Percentage(50)], "abbbbbbbbb"),
+        (.Legacy, 10, [.Percentage(10), .Percentage(100)], "abbbbbbbbb"),
+        (.Legacy, 10, [.Percentage(10), .Percentage(200)], "abbbbbbbbb"),
+        // 25% allocates 2.5 = 3 characters to the first constraint
+        (.Legacy, 10, [.Percentage(25), .Percentage(0)], "aaabbbbbbb"),
+        (.Legacy, 10, [.Percentage(25), .Percentage(25)], "aaabbbbbbb"),
+        (.Legacy, 10, [.Percentage(25), .Percentage(50)], "aaabbbbbbb"),
+        (.Legacy, 10, [.Percentage(25), .Percentage(100)], "aaabbbbbbb"),
+        (.Legacy, 10, [.Percentage(25), .Percentage(200)], "aaabbbbbbb"),
+        // 33% allocates 3.3 = 3 characters to the first constraint
+        (.Legacy, 10, [.Percentage(33), .Percentage(0)], "aaabbbbbbb"),
+        (.Legacy, 10, [.Percentage(33), .Percentage(25)], "aaabbbbbbb"),
+        (.Legacy, 10, [.Percentage(33), .Percentage(50)], "aaabbbbbbb"),
+        (.Legacy, 10, [.Percentage(33), .Percentage(100)], "aaabbbbbbb"),
+        (.Legacy, 10, [.Percentage(33), .Percentage(200)], "aaabbbbbbb"),
+        // 50% allocates 5 characters to the first constraint
+        (.Legacy, 10, [.Percentage(50), .Percentage(0)], "aaaaabbbbb"),
+        (.Legacy, 10, [.Percentage(50), .Percentage(50)], "aaaaabbbbb"),
+        (.Legacy, 10, [.Percentage(50), .Percentage(100)], "aaaaabbbbb"),
+        // 100% allocates everything to the first constraint
+        (.Legacy, 10, [.Percentage(100), .Percentage(0)], "aaaaaaaaaa"),
+        (.Legacy, 10, [.Percentage(100), .Percentage(50)], "aaaaaaaaaa"),
+        (.Legacy, 10, [.Percentage(100), .Percentage(100)], "aaaaaaaaaa"),
+    ]
+    for (flex, width, constraints, expected) in cases {
+        let layout = ratatui.layout.Layout.default().direction(.Horizontal).constraints(constraints).flex(flex)
+        defer layout.release()
+        let areas = layout.split(ratatui.layout.Rect.new(0, 0, width, 1))
+        defer areas.release()
+        std.test.assert_msg(layout_letters(areas.as_ref(), width, expected), "$width: $expected")
+    }
+} }

@@ -1,0 +1,17 @@
+// missing: type.struct.generic.public
+namespace image_tests.images
+
+test "images::flat::tests::mutable_view" { provide { image.Rust } {
+    let buffer = image.FlatSamples { samples: [0u16; 18], layout: image.flat.SampleLayout { channels: 2, channel_stride: 1, width: 3, width_stride: 2, height: 3, height_stride: 6 }, color_hint: .None }
+
+    let all = buffer.as_view_mut<image.LumaA<u16>>()?
+    assert all.dimensions() == (3u32, 3u32)
+    for i in 0..9u32 {
+        all.get_pixel_mut(i % 3, i / 3).set(image.LumaA { f0: [2 * i.to_u16(), 2 * i.to_u16() + 1] })
+    }
+    all.release()
+
+    for idx in 0..buffer.samples.len() {
+        assert idx == buffer.samples[idx].to_u64()
+    }
+} }

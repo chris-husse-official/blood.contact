@@ -1,0 +1,24 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `Text.from_str` stands for `Text::raw`.
+test "ratatui_widgets::table::tests::render::render_with_tall_row" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 23, 3))
+    defer buf.release()
+    let rows: Vec<ratatui.widgets.Row> = [
+        ratatui.widgets.Row.new(["Cell1", "Cell2"]),
+        ratatui.widgets.Row.new([
+            ratatui.prelude.Text.from_str("Cell3-Line1\nCell3-Line2\nCell3-Line3"),
+            ratatui.prelude.Text.from_str("Cell4-Line1\nCell4-Line2\nCell4-Line3"),
+        ]).height(3),
+    ]
+    let table = ratatui.widgets.Table.new(move rows, [ratatui.layout.Constraint.Length(11), .Length(11)])
+    table.render_(ratatui.layout.Rect.new(0, 0, 23, 3), mut buf)
+    let expected = ratatui.buffer.Buffer.with_lines([
+        "Cell1       Cell2      ",
+        "Cell3-Line1 Cell4-Line1",
+        "Cell3-Line2 Cell4-Line2",
+    ])
+    defer expected.release()
+    assert buf.eq(expected)
+} }

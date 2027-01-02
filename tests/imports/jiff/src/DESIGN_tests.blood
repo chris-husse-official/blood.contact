@@ -1,0 +1,15 @@
+namespace jiff_tests
+
+test "src/../DESIGN.md - _documentation::design (line 288)" { provide { jiff.Rust } {
+    let date1 = jiff.civil.date(2024, 3, 1)
+    let date2 = jiff.civil.date(2024, 4, 1)
+    let date3 = jiff.civil.date(2024, 5, 1)
+
+    // When computing durations between `Date` values, the spans default to days.
+    assert jiff_tests.ok(date1.until(jiff.civil.DateDifference.from_date(date2)))?.eq(jiff_tests.span().days(31).fieldwise())
+    assert jiff_tests.ok(date2.until(jiff.civil.DateDifference.from_date(date3)))?.eq(jiff_tests.span().days(30).fieldwise())
+
+    // But we can request bigger units!
+    assert jiff_tests.ok(date1.until(jiff.civil.DateDifference.from_date(date2).largest(.Month)))?.eq(jiff_tests.span().months(1).fieldwise())
+    assert jiff_tests.ok(date2.until(jiff.civil.DateDifference.from_date(date3).largest(.Month)))?.eq(jiff_tests.span().months(1).fieldwise())
+} }

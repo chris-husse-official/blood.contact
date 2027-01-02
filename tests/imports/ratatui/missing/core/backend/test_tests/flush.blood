@@ -1,0 +1,8 @@
+// missing: type.enum.empty
+namespace ratatui_tests.core.backend
+
+test "ratatui_core::backend::test::tests::flush" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 2)
+    defer backend.release()
+    backend.flush()?
+} }

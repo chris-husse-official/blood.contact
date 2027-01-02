@@ -1,0 +1,5 @@
+/// It names both crates, so what `front` re-exports of `back` has its path there.
+Package { name: "refused_paths", src: "src", ffi: Ffi { rust: Rust { crates: [
+    Crate { name: "front", path: "../crates/front" },
+    Crate { name: "back", path: "../crates/back" },
+] } } }

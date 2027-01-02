@@ -1,0 +1,34 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/terminal.rs - terminal_insert_before_scrolls_on_large_input" { provide { ratatui.Rust } {
+    // When we have a terminal with 5 lines, and a single line viewport, if we insert many lines before the viewport (greater
+    // than `terminal height - viewport height`) it should move the viewport down to the bottom of the terminal and scroll all
+    // lines above the viewport until all have been added to the buffer.
+    let terminal = ratatui.Terminal.with_options(ratatui.backend.TestBackend.new(20, 5), ratatui.TerminalOptions { viewport: .Inline(1) })?
+    defer terminal.release()
+
+    terminal.insert_before(5, { mut buf =>
+        ratatui.widgets.Paragraph.new([
+            ratatui.prelude.Line.from_str("------ Line 1 ------"),
+            ratatui.prelude.Line.from_str("------ Line 2 ------"),
+            ratatui.prelude.Line.from_str("------ Line 3 ------"),
+            ratatui.prelude.Line.from_str("------ Line 4 ------"),
+            ratatui.prelude.Line.from_str("------ Line 5 ------"),
+        ]).render(buf.area(), mut buf)
+    })?
+
+    terminal.draw({ mut f =>
+        let paragraph = ratatui.widgets.Paragraph.new("[---- Viewport ----]")
+        f.render_widget(paragraph, f.area())
+    })?.release()
+
+    terminal.backend().assert_buffer_lines([
+        "------ Line 2 ------",
+        "------ Line 3 ------",
+        "------ Line 4 ------",
+        "------ Line 5 ------",
+        "[---- Viewport ----]",
+    ])
+    terminal.backend().assert_scrollback_lines(["------ Line 1 ------"])
+} }

@@ -1,0 +1,7 @@
+// missing: type.ref_mut.number.result
+namespace ratatui_tests.widgets.table
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::offset_mut (line 179)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.offset_mut().set(1)
+} }

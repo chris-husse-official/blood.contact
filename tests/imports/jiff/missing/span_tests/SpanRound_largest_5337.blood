@@ -1,0 +1,8 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::SpanRound<'a>::largest (line 5337)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().nanoseconds(86_401_123_456_789)
+    let rounded = jiff_tests.ok(span.round(jiff.SpanRound.new().largest(.Day).days_are_24_hours()))?
+    assert rounded.fieldwise().eq_span(jiff_tests.span().days(1).seconds(1).milliseconds(123).microseconds(456).nanoseconds(789))
+} }

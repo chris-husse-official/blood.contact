@@ -1,0 +1,19 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/round/largestunit-smallestunit-mismatch.js
+test "tests/lib.rs - tc39_262::span::round::largestunit_smallestunit_mismatch" { provide { jiff.Rust } {
+    let sp = round_mk([5, 5, 5, 5, 5, 5, 5, 5, 5, 5])
+    let options = jiff.SpanRound.new().relative(jiff.SpanRelativeTo.from_date(jiff.civil.date(2020, 1, 1)))
+    let units = [
+        jiff.Unit.Year, jiff.Unit.Month, jiff.Unit.Week, jiff.Unit.Day, jiff.Unit.Hour, jiff.Unit.Minute,
+        jiff.Unit.Second, jiff.Unit.Millisecond, jiff.Unit.Microsecond, jiff.Unit.Nanosecond,
+    ]
+    for i in 1..units.len() {
+        for j in 0..i {
+            let (largest, smallest) = (units[i], units[j])
+            let options = options.largest(largest).smallest(smallest)
+            assert jiff_tests.err(sp.round(options))?.len() > 0
+        }
+    }
+} }

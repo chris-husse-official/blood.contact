@@ -1,0 +1,14 @@
+// missing: generics.rust_type
+namespace image_tests.imageops
+
+test "imageops::colorops::test::test_brighten" { provide { image.Rust } {
+    let assert .Some(img) = image.GrayImage.from_raw(3, 2, [0u8, 1, 2, 10, 11, 12])
+    defer img.release()
+
+    let assert .Some(expected) = image.GrayImage.from_raw(3, 2, [10u8, 11, 12, 20, 21, 22])
+    defer expected.release()
+
+    let actual = image.imageops.brighten(img, 10)
+    defer actual.release()
+    assert actual.eq(expected)
+} }

@@ -1,0 +1,1124 @@
+namespace jiff_tests.civil
+
+/// Rust's `(Unit::Year, date)` where a `DateDifference` is asked for.
+priv fn date_to(largest: jiff.Unit, other: jiff.civil.Date) -> jiff.civil.DateDifference needs { jiff.Rust } {
+    jiff.civil.DateDifference.from_date(other).largest(largest)
+}
+
+/// The crate's own macro `span_eq!`.
+priv fn date_same_span(a: jiff.Span, b: jiff.Span) -> bool needs { jiff.Rust } { a.fieldwise().eq(b.fieldwise()) }
+
+priv fn date_from_timestamp(timestamp: jiff.Timestamp) -> jiff.civil.Date needs { jiff.Rust } {
+    let utc = jiff.tz.TimeZone.fixed(jiff.tz.offset(0))
+    let zdt = timestamp.to_zoned_datetime(move utc)
+    defer zdt.release()
+    zdt.datetime().date()
+}
+
+/// A date as `Arbitrary for Date` of the crate makes one: a day that the month doesn't have is its last one.
+priv fn date_any(mut tape: std.Tape) -> jiff.civil.Date needs { jiff.Rust } {
+    let year = tape.int_span(-9999, 9999).to_i16()
+    let month = tape.int_span(1, 12).to_i8()
+    let day = tape.int_span(1, 31).to_i8()
+    let most = jiff.civil.date(year, month, 1).days_in_month()
+    jiff.civil.date(year, month, if day > most { most } else { day })
+}
+
+test "src/civil/date.rs - civil::date::Date (line 37)" { provide { jiff.Rust } {
+    let date = jiff_tests.ok(jiff.civil.Date.from_str("2024-06-19"))?
+    assert date.to_string() == "2024-06-19"
+} }
+
+test "src/civil/date.rs - civil::date::Date (line 49)" { provide { jiff.Rust } {
+    let date = jiff_tests.ok(jiff.civil.Date.from_str("2024-06-19T15:22:45-04[America/New_York]"))?
+    assert date.to_string() == "2024-06-19"
+} }
+
+test "src/civil/date.rs - civil::date::Date (line 73)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2024, 3, 11)
+    let d2 = jiff.civil.date(2025, 1, 31)
+    assert d1.lt(d2)
+} }
+
+test "src/civil/date.rs - civil::date::Date (line 96)" { provide { jiff.Rust } {
+    let start = jiff.civil.date(2024, 2, 25)
+    let one_week_later = start.add_span(jiff_tests.span().weeks(1))
+    assert one_week_later.eq(jiff.civil.date(2024, 3, 3))
+} }
+
+test "src/civil/date.rs - civil::date::Date (line 108)" { provide { jiff.Rust } {
+    let date1 = jiff.civil.date(2024, 3, 3)
+    let date2 = jiff.civil.date(2024, 2, 25)
+    assert date1.sub_date(date2).eq(jiff_tests.span().days(7).fieldwise())
+} }
+
+test "src/civil/date.rs - civil::date::Date (line 120)" { provide { jiff.Rust } {
+    let date1 = jiff.civil.date(2024, 5, 3)
+    let date2 = jiff.civil.date(2024, 2, 25)
+    assert jiff_tests.ok(date1.since(date_to(.Year, date2)))?.eq(jiff_tests.span().months(2).days(7).fieldwise())
+} }
+
+test "src/civil/date.rs - civil::date::Date::new (line 232)" { provide { jiff.Rust } {
+    let d = jiff_tests.ok(jiff.civil.Date.new(2024, 2, 29))?
+    assert d.year() == 2024
+    assert d.month() == 2
+    assert d.day() == 29
+} }
+
+test "src/civil/date.rs - civil::date::Date::new (line 243)" { provide { jiff.Rust } {
+    assert jiff_tests.err(jiff.civil.Date.new(2023, 2, 29))?.len() > 0
+} }
+
+test "src/civil/date.rs - civil::date::Date::constant (line 303)" { provide { jiff.Rust } {
+    let d = jiff.civil.Date.constant(2024, 2, 29)
+    assert d.year() == 2024
+    assert d.month() == 2
+    assert d.day() == 29
+} }
+
+test "src/civil/date.rs - civil::date::Date::from_iso_week_date (line 340)" { provide { jiff.Rust } {
+    let weekdate = jiff_tests.ok(jiff.civil.ISOWeekDate.new(1994, 52, .Sunday))?
+    let d = jiff.civil.Date.from_iso_week_date(weekdate)
+    assert d.eq(jiff.civil.date(1995, 1, 1))
+
+    let weekdate = jiff_tests.ok(jiff.civil.ISOWeekDate.new(1997, 1, .Tuesday))?
+    let d = jiff.civil.Date.from_iso_week_date(weekdate)
+    assert d.eq(jiff.civil.date(1996, 12, 31))
+
+    let weekdate = jiff_tests.ok(jiff.civil.ISOWeekDate.new(2020, 1, .Monday))?
+    let d = jiff.civil.Date.from_iso_week_date(weekdate)
+    assert d.eq(jiff.civil.date(2019, 12, 30))
+
+    let weekdate = jiff_tests.ok(jiff.civil.ISOWeekDate.new(2024, 10, .Saturday))?
+    let d = jiff.civil.Date.from_iso_week_date(weekdate)
+    assert d.eq(jiff.civil.date(2024, 3, 9))
+
+    let weekdate = jiff_tests.ok(jiff.civil.ISOWeekDate.new(9999, 52, .Friday))?
+    let d = jiff.civil.Date.from_iso_week_date(weekdate)
+    assert d.eq(jiff.civil.date(9999, 12, 31))
+} }
+
+test "src/civil/date.rs - civil::date::Date::with (line 385)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2024, 10, 31)
+    let d2 = jiff_tests.ok(d1.with().month(11).day(30).build())?
+    assert d2.eq(jiff.civil.date(2024, 11, 30))
+
+    let d1 = jiff.civil.date(2024, 4, 30)
+    let d2 = jiff_tests.ok(d1.with().day(31).month(7).build())?
+    assert d2.eq(jiff.civil.date(2024, 7, 31))
+} }
+
+test "src/civil/date.rs - civil::date::Date::year (line 409)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2024, 3, 9)
+    assert d1.year() == 2024
+
+    let d2 = jiff.civil.date(-2024, 3, 9)
+    assert d2.year() == -2024
+
+    let d3 = jiff.civil.date(0, 3, 9)
+    assert d3.year() == 0
+} }
+
+test "src/civil/date.rs - civil::date::Date::era_year (line 441)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 10, 3)
+    assert d.era_year() == (2024, .CE)
+
+    let d = jiff.civil.date(1, 10, 3)
+    assert d.era_year() == (1, .CE)
+
+    let d = jiff.civil.date(0, 10, 3)
+    assert d.era_year() == (1, .BCE)
+
+    let d = jiff.civil.date(-1, 10, 3)
+    assert d.era_year() == (2, .BCE)
+
+    let d = jiff.civil.date(-10, 10, 3)
+    assert d.era_year() == (11, .BCE)
+
+    let d = jiff.civil.date(-9999, 10, 3)
+    assert d.era_year() == (10000, .BCE)
+} }
+
+test "src/civil/date.rs - civil::date::Date::month (line 482)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2024, 3, 9)
+    assert d1.month() == 3
+} }
+
+test "src/civil/date.rs - civil::date::Date::day (line 499)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2024, 2, 29)
+    assert d1.day() == 29
+} }
+
+test "src/civil/date.rs - civil::date::Date::weekday (line 514)" { provide { jiff.Rust } {
+    // The Unix epoch was on a Thursday.
+    let d1 = jiff.civil.date(1970, 1, 1)
+    assert d1.weekday() == .Thursday
+    // One can also get the weekday as an offset in a variety of schemes.
+    assert d1.weekday().to_monday_zero_offset() == 3
+    assert d1.weekday().to_monday_one_offset() == 4
+    assert d1.weekday().to_sunday_zero_offset() == 4
+    assert d1.weekday().to_sunday_one_offset() == 5
+} }
+
+test "src/civil/date.rs - civil::date::Date::day_of_year (line 538)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2006, 8, 24)
+    assert d.day_of_year() == 236
+
+    let d = jiff.civil.date(2023, 12, 31)
+    assert d.day_of_year() == 365
+
+    let d = jiff.civil.date(2024, 12, 31)
+    assert d.day_of_year() == 366
+} }
+
+test "src/civil/date.rs - civil::date::Date::day_of_year_no_leap (line 567)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2006, 8, 24)
+    assert d.day_of_year_no_leap() == .Some(236)
+
+    let d = jiff.civil.date(2023, 12, 31)
+    assert d.day_of_year_no_leap() == .Some(365)
+
+    let d = jiff.civil.date(2024, 12, 31)
+    assert d.day_of_year_no_leap() == .Some(365)
+
+    let d = jiff.civil.date(2024, 2, 29)
+    assert d.day_of_year_no_leap() == .None
+} }
+
+test "src/civil/date.rs - civil::date::Date::first_of_month (line 591)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 2, 29)
+    assert d.first_of_month().eq(jiff.civil.date(2024, 2, 1))
+} }
+
+test "src/civil/date.rs - civil::date::Date::last_of_month (line 606)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 2, 5)
+    assert d.last_of_month().eq(jiff.civil.date(2024, 2, 29))
+} }
+
+test "src/civil/date.rs - civil::date::Date::days_in_month (line 625)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 2, 10)
+    assert d.days_in_month() == 29
+
+    let d = jiff.civil.date(2023, 2, 10)
+    assert d.days_in_month() == 28
+
+    let d = jiff.civil.date(2024, 8, 15)
+    assert d.days_in_month() == 31
+} }
+
+test "src/civil/date.rs - civil::date::Date::first_of_year (line 646)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 2, 29)
+    assert d.first_of_year().eq(jiff.civil.date(2024, 1, 1))
+} }
+
+test "src/civil/date.rs - civil::date::Date::last_of_year (line 661)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 2, 5)
+    assert d.last_of_year().eq(jiff.civil.date(2024, 12, 31))
+} }
+
+test "src/civil/date.rs - civil::date::Date::days_in_year (line 679)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 7, 10)
+    assert d.days_in_year() == 366
+
+    let d = jiff.civil.date(2023, 7, 10)
+    assert d.days_in_year() == 365
+} }
+
+test "src/civil/date.rs - civil::date::Date::in_leap_year (line 698)" { provide { jiff.Rust } {
+    assert jiff.civil.date(2024, 1, 1).in_leap_year()
+    assert !jiff.civil.date(2023, 12, 31).in_leap_year()
+} }
+
+// Differs: date(9999, 12, 31) stands for `Date::MAX`.
+test "src/civil/date.rs - civil::date::Date::tomorrow (line 717)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 2, 28)
+    assert jiff_tests.ok(d.tomorrow())?.eq(jiff.civil.date(2024, 2, 29))
+
+    // The max doesn't have a tomorrow.
+    assert jiff_tests.err(jiff.civil.date(9999, 12, 31).tomorrow())?.len() > 0
+} }
+
+// Differs: date(-9999, 1, 1) stands for `Date::MIN`.
+test "src/civil/date.rs - civil::date::Date::yesterday (line 741)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 3, 1)
+    assert jiff_tests.ok(d.yesterday())?.eq(jiff.civil.date(2024, 2, 29))
+
+    // The min doesn't have a yesterday.
+    assert jiff_tests.err(jiff.civil.date(-9999, 1, 1).yesterday())?.len() > 0
+} }
+
+test "src/civil/date.rs - civil::date::Date::nth_weekday_of_month (line 778)" { provide { jiff.Rust } {
+    let month = jiff.civil.date(2017, 3, 1)
+    let second_friday = jiff_tests.ok(month.nth_weekday_of_month(2, .Friday))?
+    assert second_friday.eq(jiff.civil.date(2017, 3, 10))
+} }
+
+test "src/civil/date.rs - civil::date::Date::nth_weekday_of_month (line 791)" { provide { jiff.Rust } {
+    let month = jiff.civil.date(2024, 3, 1)
+    let last_thursday = jiff_tests.ok(month.nth_weekday_of_month(-1, .Thursday))?
+    assert last_thursday.eq(jiff.civil.date(2024, 3, 28))
+    let second_last_thursday = jiff_tests.ok(month.nth_weekday_of_month(-2, .Thursday))?
+    assert second_last_thursday.eq(jiff.civil.date(2024, 3, 21))
+} }
+
+test "src/civil/date.rs - civil::date::Date::nth_weekday_of_month (line 809)" { provide { jiff.Rust } {
+    let month = jiff.civil.date(2024, 3, 25)
+    let fourth_monday = jiff_tests.ok(month.nth_weekday_of_month(4, .Monday))?
+    assert fourth_monday.eq(jiff.civil.date(2024, 3, 25))
+    // There is no 5th Monday.
+    assert jiff_tests.err(month.nth_weekday_of_month(5, .Monday))?.len() > 0
+    // Same goes for counting backwards.
+    assert jiff_tests.err(month.nth_weekday_of_month(-5, .Monday))?.len() > 0
+} }
+
+test "src/civil/date.rs - civil::date::Date::nth_weekday (line 855)" { provide { jiff.Rust } {
+    // Use a Sunday in March as our start date.
+    let d = jiff.civil.date(2024, 3, 10)
+    assert d.weekday() == .Sunday
+
+    // The first next Monday is tomorrow!
+    let next_monday = jiff_tests.ok(d.nth_weekday(1, .Monday))?
+    assert next_monday.eq(jiff.civil.date(2024, 3, 11))
+
+    // But the next Sunday is a week away, because this doesn't include the current weekday.
+    let next_sunday = jiff_tests.ok(d.nth_weekday(1, .Sunday))?
+    assert next_sunday.eq(jiff.civil.date(2024, 3, 17))
+
+    // "not this Thursday, but next Thursday"
+    let next_next_thursday = jiff_tests.ok(d.nth_weekday(2, .Thursday))?
+    assert next_next_thursday.eq(jiff.civil.date(2024, 3, 21))
+} }
+
+test "src/civil/date.rs - civil::date::Date::nth_weekday (line 881)" { provide { jiff.Rust } {
+    // Use a Sunday in March as our start date.
+    let d = jiff.civil.date(2024, 3, 10)
+    assert d.weekday() == .Sunday
+
+    // "last Saturday" was yesterday!
+    let last_saturday = jiff_tests.ok(d.nth_weekday(-1, .Saturday))?
+    assert last_saturday.eq(jiff.civil.date(2024, 3, 9))
+
+    // "last Sunday" was a week ago.
+    let last_sunday = jiff_tests.ok(d.nth_weekday(-1, .Sunday))?
+    assert last_sunday.eq(jiff.civil.date(2024, 3, 3))
+
+    // "not last Thursday, but the one before"
+    let prev_prev_thursday = jiff_tests.ok(d.nth_weekday(-2, .Thursday))?
+    assert prev_prev_thursday.eq(jiff.civil.date(2024, 2, 29))
+} }
+
+// Differs: date(9999, 12, 31) stands for `Date::MAX`, date(-9999, 1, 1) for `Date::MIN`.
+test "src/civil/date.rs - civil::date::Date::nth_weekday (line 906)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(9999, 12, 31)
+    assert d.weekday() == .Friday
+    assert jiff_tests.err(d.nth_weekday(1, .Saturday))?.len() > 0
+
+    let d = jiff.civil.date(-9999, 1, 1)
+    assert d.weekday() == .Monday
+    assert jiff_tests.err(d.nth_weekday(-1, .Sunday))?.len() > 0
+} }
+
+test "src/civil/date.rs - civil::date::Date::nth_weekday (line 924)" { provide { jiff.Rust } {
+    let march = jiff.civil.date(2024, 3, 1)
+    let last_sunday = jiff_tests.ok(march.nth_weekday_of_month(-1, .Sunday))?
+    let dst_starts_on = jiff_tests.ok(last_sunday.nth_weekday(-1, .Friday))?
+    assert dst_starts_on.eq(jiff.civil.date(2024, 3, 29))
+} }
+
+test "src/civil/date.rs - civil::date::Date::nth_weekday (line 942)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 3, 15)
+    // For weeks starting with Sunday.
+    let start_of_week = jiff_tests.ok(jiff_tests.ok(d.tomorrow())?.nth_weekday(-1, .Sunday))?
+    assert start_of_week.eq(jiff.civil.date(2024, 3, 10))
+    // For weeks starting with Monday.
+    let start_of_week = jiff_tests.ok(jiff_tests.ok(d.tomorrow())?.nth_weekday(-1, .Monday))?
+    assert start_of_week.eq(jiff.civil.date(2024, 3, 11))
+} }
+
+test "src/civil/date.rs - civil::date::Date::nth_weekday (line 960)" { provide { jiff.Rust } {
+    // The start of the week.
+    let d = jiff.civil.date(2024, 3, 10)
+    let start_of_week = jiff_tests.ok(jiff_tests.ok(d.tomorrow())?.nth_weekday(-1, .Sunday))?
+    assert start_of_week.eq(jiff.civil.date(2024, 3, 10))
+    // The end of the week.
+    let d = jiff.civil.date(2024, 3, 16)
+    let start_of_week = jiff_tests.ok(jiff_tests.ok(d.tomorrow())?.nth_weekday(-1, .Sunday))?
+    assert start_of_week.eq(jiff.civil.date(2024, 3, 10))
+} }
+
+// Differs: date(-9999, 1, 1) stands for `Date::MIN`, date(9999, 12, 31) for `Date::MAX`.
+test "src/civil/date.rs - civil::date::Date::iso_week_date (line 1005)" { provide { jiff.Rust } {
+    let weekdate = jiff.civil.date(1995, 1, 1).iso_week_date()
+    assert weekdate.year() == 1994
+    assert weekdate.week() == 52
+    assert weekdate.weekday() == .Sunday
+
+    let weekdate = jiff.civil.date(1996, 12, 31).iso_week_date()
+    assert weekdate.year() == 1997
+    assert weekdate.week() == 1
+    assert weekdate.weekday() == .Tuesday
+
+    let weekdate = jiff.civil.date(2019, 12, 30).iso_week_date()
+    assert weekdate.year() == 2020
+    assert weekdate.week() == 1
+    assert weekdate.weekday() == .Monday
+
+    let weekdate = jiff.civil.date(2024, 3, 9).iso_week_date()
+    assert weekdate.year() == 2024
+    assert weekdate.week() == 10
+    assert weekdate.weekday() == .Saturday
+
+    let weekdate = jiff.civil.date(-9999, 1, 1).iso_week_date()
+    assert weekdate.year() == -9999
+    assert weekdate.week() == 1
+    assert weekdate.weekday() == .Monday
+
+    let weekdate = jiff.civil.date(9999, 12, 31).iso_week_date()
+    assert weekdate.year() == 9999
+    assert weekdate.week() == 52
+    assert weekdate.weekday() == .Friday
+} }
+
+test "src/civil/date.rs - civil::date::Date::in_tz (line 1067)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 6, 20).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.to_string() == "2024-06-20T00:00:00-04:00[America/New_York]"
+} }
+
+test "src/civil/date.rs - civil::date::Date::in_tz (line 1088)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 10).in_tz("America/Havana"))?
+    defer zdt.release()
+    assert zdt.to_string() == "2024-03-10T01:00:00-04:00[America/Havana]"
+} }
+
+test "src/civil/date.rs - civil::date::Date::in_tz (line 1105)" { provide { jiff.Rust } {
+    let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/Havana"))?
+    defer tz.release()
+    let dt = jiff.civil.date(2024, 3, 10).at(0, 0, 0, 0)
+    let zdt = jiff_tests.ok(tz.to_ambiguous_zoned_datetime(dt).earlier())?
+    defer zdt.release()
+    assert zdt.to_string() == "2024-03-09T23:00:00-05:00[America/Havana]"
+} }
+
+test "src/civil/date.rs - civil::date::Date::to_zoned_datetime (line 1145)" { provide { jiff.Rust } {
+    let tz = jiff.tz.offset(-4).to_time_zone()
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 6, 20).to_zoned_datetime(move tz))?
+    defer zdt.release()
+    // A time zone annotation is still included in the printable version of the ZonedDateTime value, but it is fixed to a particular offset.
+    assert zdt.to_string() == "2024-06-20T00:00:00-04:00[-04:00]"
+} }
+
+test "src/civil/date.rs - civil::date::Date::to_datetime (line 1171)" { provide { jiff.Rust } {
+    let date = jiff.civil.date(2010, 3, 14)
+    let time = jiff.civil.time(2, 30, 0, 0)
+    assert jiff.civil.DateTime.from_parts(date, time).eq(date.to_datetime(time))
+} }
+
+test "src/civil/date.rs - civil::date::Date::at (line 1201)" { provide { jiff.Rust } {
+    assert jiff.civil.date(2010, 3, 14).at(2, 30, 0, 0).to_string() == "2010-03-14T02:30:00"
+} }
+
+test "src/civil/date.rs - civil::date::Date::at (line 1212)" { provide { jiff.Rust } {
+    assert jiff.civil.time(2, 30, 0, 0).on(2010, 3, 14).to_string() == "2010-03-14T02:30:00"
+} }
+
+test "src/civil/date.rs - civil::date::Date::checked_add (line 1265)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 3, 31)
+    assert jiff_tests.ok(d.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().months(1))))?.eq(jiff.civil.date(2024, 4, 30))
+    // Adding two months gives us May 31, not May 30.
+    let d = jiff.civil.date(2024, 3, 31)
+    assert jiff_tests.ok(d.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().months(2))))?.eq(jiff.civil.date(2024, 5, 31))
+    // Any time in the span that does not exceed a day is ignored.
+    let d = jiff.civil.date(2024, 3, 31)
+    assert jiff_tests.ok(d.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().hours(23))))?.eq(jiff.civil.date(2024, 3, 31))
+    // But if the time exceeds a day, that is accounted for!
+    let d = jiff.civil.date(2024, 3, 31)
+    assert jiff_tests.ok(d.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().hours(28))))?.eq(jiff.civil.date(2024, 4, 1))
+} }
+
+test "src/civil/date.rs - civil::date::Date::checked_add (line 1288)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 3, 31)
+    assert d.add_span(jiff_tests.span().months(1)).eq(jiff.civil.date(2024, 4, 30))
+} }
+
+test "src/civil/date.rs - civil::date::Date::checked_add (line 1297)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 3, 31)
+    assert jiff_tests.ok(d.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().months(1).neg())))?.eq(jiff.civil.date(2024, 2, 29))
+} }
+
+test "src/civil/date.rs - civil::date::Date::checked_add (line 1310)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 3, 31)
+    assert jiff_tests.err(d.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().years(9000))))?.len() > 0
+    assert jiff_tests.err(d.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().years(19000).neg())))?.len() > 0
+} }
+
+test "src/civil/date.rs - civil::date::Date::checked_add (line 1324)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 2, 29)
+
+    let dur = jiff.SignedDuration.from_hours(24)
+    assert jiff_tests.ok(d.checked_add(jiff.civil.DateArithmetic.from_signed_duration(dur)))?.eq(jiff.civil.date(2024, 3, 1))
+    assert jiff_tests.ok(d.checked_add(jiff.civil.DateArithmetic.from_signed_duration(dur.neg())))?.eq(jiff.civil.date(2024, 2, 28))
+
+    // Any leftover time is truncated. That is, only whole days from the duration are considered.
+    let dur = std.time.seconds(24 * 60 * 60 + 23 * 60 * 60)
+    assert jiff_tests.ok(d.checked_add(jiff.civil.DateArithmetic.from_duration(dur)))?.eq(jiff.civil.date(2024, 3, 1))
+} }
+
+test "src/civil/date.rs - civil::date::Date::checked_sub (line 1408)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 2, 29)
+    assert jiff_tests.ok(d.checked_sub(jiff.civil.DateArithmetic.from_span(jiff_tests.span().years(1))))?.eq(jiff.civil.date(2023, 2, 28))
+
+    let dur = jiff.SignedDuration.from_hours(24)
+    assert jiff_tests.ok(d.checked_sub(jiff.civil.DateArithmetic.from_signed_duration(dur)))?.eq(jiff.civil.date(2024, 2, 28))
+
+    let dur = std.time.seconds(24 * 60 * 60)
+    assert jiff_tests.ok(d.checked_sub(jiff.civil.DateArithmetic.from_duration(dur)))?.eq(jiff.civil.date(2024, 2, 28))
+} }
+
+test "src/civil/date.rs - civil::date::Date::until (line 1520)" { provide { jiff.Rust } {
+    let earlier = jiff.civil.date(2006, 8, 24)
+    let later = jiff.civil.date(2019, 1, 31)
+    assert jiff_tests.ok(earlier.until(jiff.civil.DateDifference.from_date(later)))?.eq(jiff_tests.span().days(4543).fieldwise())
+
+    // Flipping the dates is fine, but you'll get a negative span.
+    let earlier = jiff.civil.date(2006, 8, 24)
+    let later = jiff.civil.date(2019, 1, 31)
+    assert jiff_tests.ok(later.until(jiff.civil.DateDifference.from_date(earlier)))?.eq(jiff_tests.span().days(4543).neg().fieldwise())
+} }
+
+test "src/civil/date.rs - civil::date::Date::until (line 1541)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(1995, 12, 7)
+    let d2 = jiff.civil.date(2019, 1, 31)
+
+    // The default limits durations to using "days" as the biggest unit.
+    let span = jiff_tests.ok(d1.until(jiff.civil.DateDifference.from_date(d2)))?
+    assert span.to_string() == "P8456D"
+
+    // But we can ask for units all the way up to years.
+    let span = jiff_tests.ok(d1.until(date_to(.Year, d2)))?
+    assert span.to_string() == "P23Y1M24D"
+} }
+
+test "src/civil/date.rs - civil::date::Date::until (line 1566)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(1995, 12, 7)
+    let d2 = jiff.civil.date(2019, 2, 6)
+
+    let span = jiff_tests.ok(d1.until(jiff.civil.DateDifference.from_date(d2).smallest(.Month)))?
+    assert span.eq(jiff_tests.span().months(277).fieldwise())
+
+    // Or even include years to make the span a bit more comprehensible.
+    let span = jiff_tests.ok(d1.until(jiff.civil.DateDifference.from_date(d2).smallest(.Month).largest(.Year)))?
+    // Notice that we are one day shy of 23y2m. Rounding spans computed between dates uses truncation by default.
+    assert span.eq(jiff_tests.span().years(23).months(1).fieldwise())
+} }
+
+test "src/civil/date.rs - civil::date::Date::until (line 1594)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2024, 3, 2)
+    let d2 = jiff.civil.date(2024, 5, 1)
+
+    let span = jiff_tests.ok(d1.until(date_to(.Month, d2)))?
+    assert span.eq(jiff_tests.span().months(1).days(29).fieldwise())
+    let maybe_original = jiff_tests.ok(d2.checked_sub(jiff.civil.DateArithmetic.from_span(span)))?
+    // Not the same as the original datetime!
+    assert maybe_original.eq(jiff.civil.date(2024, 3, 3))
+
+    // But in the default configuration, days are always the biggest unit and reversibility is guaranteed.
+    let span = jiff_tests.ok(d1.until(jiff.civil.DateDifference.from_date(d2)))?
+    assert span.eq(jiff_tests.span().days(60).fieldwise())
+    let is_original = jiff_tests.ok(d2.checked_sub(jiff.civil.DateArithmetic.from_span(span)))?
+    assert is_original.eq(d1)
+} }
+
+test "src/civil/date.rs - civil::date::Date::since (line 1648)" { provide { jiff.Rust } {
+    let earlier = jiff.civil.date(2006, 8, 24)
+    let later = jiff.civil.date(2019, 1, 31)
+    assert later.sub_date(earlier).eq(jiff_tests.span().days(4543).fieldwise())
+
+    // Equivalent to:
+    assert jiff_tests.ok(later.since(jiff.civil.DateDifference.from_date(earlier)))?.eq(jiff_tests.span().days(4543).fieldwise())
+} }
+
+test "src/civil/date.rs - civil::date::Date::duration_until (line 1705)" { provide { jiff.Rust } {
+    let earlier = jiff.civil.date(2006, 8, 24)
+    let later = jiff.civil.date(2019, 1, 31)
+    assert earlier.duration_until(later).eq(jiff.SignedDuration.from_hours(4543 * 24))
+} }
+
+test "src/civil/date.rs - civil::date::Date::duration_since (line 1782)" { provide { jiff.Rust } {
+    let earlier = jiff.civil.date(2006, 8, 24)
+    let later = jiff.civil.date(2019, 1, 31)
+    assert later.duration_since(earlier).eq(jiff.SignedDuration.from_hours(4543 * 24))
+} }
+
+test "src/civil/date.rs - civil::date::Date::series (line 1810)" { provide { jiff.Rust } {
+    let start = jiff.civil.date(2020, 10, 31)
+    let series = start.series(jiff_tests.span().years(1))
+    let halloween_days_of_week: Vec<(i16, jiff.civil.Weekday)> = []
+    for halloween in jiff_tests.first(10, move series) {
+        halloween_days_of_week.push((halloween.year(), halloween.weekday()))
+    }
+    assert halloween_days_of_week == [
+        (2020, .Saturday),
+        (2021, .Sunday),
+        (2022, .Monday),
+        (2023, .Tuesday),
+        (2024, .Thursday),
+        (2025, .Friday),
+        (2026, .Saturday),
+        (2027, .Sunday),
+        (2028, .Tuesday),
+        (2029, .Wednesday),
+    ]
+} }
+
+test "src/civil/date.rs - civil::date::Date::series (line 1840)" { provide { jiff.Rust } {
+    let start = jiff.civil.date(2024, 5, 1)
+    let end = jiff.civil.date(2024, 10, 31)
+    let series = start.series(jiff_tests.span().weeks(1).days(3).hours(12))
+    defer series.release()
+    let mows: u64 = 0
+    while series.next() is .Some(d) && d.le(end) { mows += 1 }
+    assert mows == 18
+} }
+
+test "src/civil/date.rs - civil::date::Date::series (line 1857)" { provide { jiff.Rust } {
+    let start = jiff.civil.date(2024, 3, 11)
+    let series = start.series(jiff_tests.span().hours(15))
+    let every_five_hours = jiff_tests.first(7, move series)
+    assert [d.to_string() for d in every_five_hours] == [d.to_string() for d in [
+        jiff.civil.date(2024, 3, 11),
+        jiff.civil.date(2024, 3, 11),
+        jiff.civil.date(2024, 3, 12),
+        jiff.civil.date(2024, 3, 12),
+        jiff.civil.date(2024, 3, 13),
+        jiff.civil.date(2024, 3, 14),
+        jiff.civil.date(2024, 3, 14),
+    ]]
+} }
+
+test "src/civil/date.rs - civil::date::Date::series (line 1878)" { provide { jiff.Rust } {
+    let start = jiff.civil.date(2024, 3, 13)
+    let series = start.series(jiff_tests.span().months(1).neg())
+    defer series.release()
+    let found: Option<jiff.civil.Date> = .None
+    while series.next() is .Some(date) {
+        if date.weekday() == .Friday {
+            found = .Some(date)
+            break
+        }
+    }
+    assert found is .Some(date) && date.eq(jiff.civil.date(2023, 10, 13))
+} }
+
+test "src/civil/date.rs - civil::date::Date::strptime (line 1919)" { provide { jiff.Rust } {
+    // Parse an American date with a two-digit year.
+    let date = jiff_tests.ok(jiff.civil.Date.strptime(b"%m/%d/%y", b"7/14/24"))?
+    assert date.to_string() == "2024-07-14"
+} }
+
+test "src/civil/date.rs - civil::date::Date::strftime (line 1959)" { provide { jiff.Rust } {
+    let date = jiff.civil.date(2024, 7, 15)
+    let show = date.strftime(b"%Y-%m-%d is a %A")
+    defer show.release()
+    assert show.to_string() == "2024-07-15 is a Monday"
+} }
+
+test "src/civil/date.rs - civil::date::Date::strftime (line 1972)" { provide { jiff.Rust } {
+    let date = jiff.civil.date(2024, 7, 15)
+    let show = date.strftime(b"%Y %")
+    defer show.release()
+    assert show.to_string() == "2024 %"
+} }
+
+test "src/civil/date.rs - civil::date::Date::strftime (line 1983)" { provide { jiff.Rust } {
+    let date = jiff.civil.date(2024, 7, 15)
+    let broken_down = jiff.fmt.strtime.BrokenDownTime.from_date(date)
+    let said = jiff_tests.err(jiff.fmt.strtime.format(b"%Y %", move broken_down))?
+    assert said == "strftime formatting failed: invalid format string, expected byte after `%`, but found end of format string"
+} }
+
+test "src/civil/date.rs - civil::date::DateArithmetic (line 2382)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 2, 29)
+    assert jiff_tests.ok(d.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().years(1))))?.eq(jiff.civil.date(2025, 2, 28))
+    assert jiff_tests.ok(d.checked_add(jiff.civil.DateArithmetic.from_signed_duration(jiff.SignedDuration.from_hours(24))))?.eq(jiff.civil.date(2024, 3, 1))
+    assert jiff_tests.ok(d.checked_add(jiff.civil.DateArithmetic.from_duration(std.time.seconds(24 * 60 * 60))))?.eq(jiff.civil.date(2024, 3, 1))
+} }
+
+test "src/civil/date.rs - civil::date::DateDifference::largest (line 2608)" { provide { jiff.Rust } {
+    let d1 = jiff_tests.ok(jiff.civil.Date.from_str("2024-03-15"))?
+    let d2 = jiff_tests.ok(jiff.civil.Date.from_str("2030-11-22"))?
+    let span = jiff_tests.ok(d1.until(jiff.civil.DateDifference.new(d2).largest(.Month)))?
+    assert span.eq(jiff_tests.span().months(80).days(7).fieldwise())
+} }
+
+test "src/civil/date.rs - civil::date::DateWith (line 2906)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2024, 10, 31)
+    let d2 = jiff_tests.ok(d1.with().month(11).day(30).build())?
+    assert d2.eq(jiff.civil.date(2024, 11, 30))
+
+    let d1 = jiff.civil.date(2024, 4, 30)
+    let d2 = jiff_tests.ok(d1.with().day(31).month(7).build())?
+    assert d2.eq(jiff.civil.date(2024, 7, 31))
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::build (line 2946)" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.civil.date(2023, 1, 1).with().day_of_year_no_leap(365).build())?.eq(jiff.civil.date(2023, 12, 31))
+    // It also works with leap years for the same input:
+    assert jiff_tests.ok(jiff.civil.date(2024, 1, 1).with().day_of_year_no_leap(365).build())?.eq(jiff.civil.date(2024, 12, 31))
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::build (line 2967)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 11, 30)
+    assert jiff_tests.err(d.with().day(31).build())?.len() > 0
+
+    let d = jiff.civil.date(2024, 2, 29)
+    assert jiff_tests.err(d.with().year(2023).build())?.len() > 0
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::year (line 3026)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2005, 11, 5)
+    assert d1.year() == 2005
+    let d2 = jiff_tests.ok(d1.with().year(2007).build())?
+    assert d2.year() == 2007
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::year (line 3041)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2024, 2, 29)
+    assert jiff_tests.err(d1.with().year(2023).build())?.len() > 0
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::era_year (line 3067)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2005, 11, 5)
+    assert d1.year() == 2005
+    let d2 = jiff_tests.ok(d1.with().era_year(2007, .CE).build())?
+    assert d2.year() == 2007
+
+    // CE years are always positive and can be at most 9999:
+    assert jiff_tests.err(d1.with().era_year(-5, .CE).build())?.len() > 0
+    assert jiff_tests.err(d1.with().era_year(10000, .CE).build())?.len() > 0
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::era_year (line 3085)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(-27, 7, 1)
+    assert d1.year() == -27
+    assert d1.era_year() == (28, .BCE)
+
+    let d2 = jiff_tests.ok(d1.with().era_year(509, .BCE).build())?
+    assert d2.year() == -508
+    assert d2.era_year() == (509, .BCE)
+
+    let d2 = jiff_tests.ok(d1.with().era_year(10000, .BCE).build())?
+    assert d2.year() == -9999
+    assert d2.era_year() == (10000, .BCE)
+
+    // BCE years are always positive and can be at most 10000:
+    assert jiff_tests.err(d1.with().era_year(-5, .BCE).build())?.len() > 0
+    assert jiff_tests.err(d1.with().era_year(10001, .BCE).build())?.len() > 0
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::era_year (line 3112)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2024, 7, 2)
+    let d2 = jiff_tests.ok(d1.with().year(2000).era_year(1900, .CE).build())?
+    assert d2.eq(jiff.civil.date(1900, 7, 2))
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::era_year (line 3125)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2024, 7, 2)
+    let d2 = jiff_tests.ok(d1.with().era_year(1900, .CE).year(2000).build())?
+    assert d2.eq(jiff.civil.date(2000, 7, 2))
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::month (line 3155)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2005, 11, 5)
+    assert d1.month() == 11
+    let d2 = jiff_tests.ok(d1.with().month(6).build())?
+    assert d2.month() == 6
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::month (line 3170)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 10, 31)
+    assert jiff_tests.err(d.with().month(11).build())?.len() > 0
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::day (line 3197)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2024, 2, 5)
+    assert d1.day() == 5
+    let d2 = jiff_tests.ok(d1.with().day(10).build())?
+    assert d2.day() == 10
+    let d3 = jiff_tests.ok(d1.with().day(29).build())?
+    assert d3.day() == 29
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::day (line 3214)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2023, 2, 5)
+    // 2023 is not a leap year
+    assert jiff_tests.err(d1.with().day(29).build())?.len() > 0
+
+    // September has 30 days, not 31.
+    let d1 = jiff.civil.date(2023, 9, 5)
+    assert jiff_tests.err(d1.with().day(31).build())?.len() > 0
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::day_of_year (line 3252)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 1, 1)
+    assert jiff_tests.ok(d.with().day_of_year(60).build())?.eq(jiff.civil.date(2024, 2, 29))
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::day_of_year (line 3263)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2023, 1, 1)
+    assert jiff_tests.ok(d.with().day_of_year(60).build())?.eq(jiff.civil.date(2023, 3, 1))
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::day_of_year (line 3275)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2023, 1, 1)
+    assert jiff_tests.err(d.with().day_of_year(366).build())?.len() > 0
+    // The maximal year is not a leap year, so it returns an error too.
+    let d = jiff.civil.date(9999, 1, 1)
+    assert jiff_tests.err(d.with().day_of_year(366).build())?.len() > 0
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::day_of_year_no_leap (line 3312)" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.civil.date(2023, 1, 1).with().day_of_year_no_leap(60).build())?.eq(jiff.civil.date(2023, 3, 1))
+    assert jiff_tests.ok(jiff.civil.date(2024, 1, 1).with().day_of_year_no_leap(60).build())?.eq(jiff.civil.date(2024, 3, 1))
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::day_of_year_no_leap (line 3331)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2023, 1, 1)
+    assert jiff_tests.ok(d.with().day_of_year_no_leap(365).build())?.eq(d.last_of_year())
+    let d = jiff.civil.date(2024, 1, 1)
+    assert jiff_tests.ok(d.with().day_of_year_no_leap(365).build())?.eq(d.last_of_year())
+    let d = jiff.civil.date(9999, 1, 1)
+    assert jiff_tests.ok(d.with().day_of_year_no_leap(365).build())?.eq(d.last_of_year())
+} }
+
+test "src/civil/date.rs - civil::date::DateWith::day_of_year_no_leap (line 3357)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 1, 1)
+    assert jiff_tests.err(d.with().day_of_year_no_leap(366).build())?.len() > 0
+} }
+
+// Differs: the numbers of `b::UnixEpochSeconds::MIN` and `MAX`, which are private; TimeZone.fixed(offset(0)) stands for `TimeZone::UTC`.
+test "civil::date::tests::t_from_unix" { provide { jiff.Rust } {
+    assert jiff.civil.date(1970, 1, 1).eq(date_from_timestamp(jiff_tests.ok(jiff.Timestamp.new(0, 0))?))
+    assert jiff.civil.date(1969, 12, 31).eq(date_from_timestamp(jiff_tests.ok(jiff.Timestamp.new(-1, 0))?))
+    assert jiff.civil.date(1969, 12, 31).eq(date_from_timestamp(jiff_tests.ok(jiff.Timestamp.new(-86400, 0))?))
+    assert jiff.civil.date(1969, 12, 30).eq(date_from_timestamp(jiff_tests.ok(jiff.Timestamp.new(-86401, 0))?))
+    assert jiff.civil.date(-9999, 1, 2).eq(date_from_timestamp(jiff_tests.ok(jiff.Timestamp.new(-377705023201, 0))?))
+    assert jiff.civil.date(9999, 12, 30).eq(date_from_timestamp(jiff_tests.ok(jiff.Timestamp.new(253402207200, 0))?))
+} }
+
+// Differs: Date.days_in_month stands for `jcore::civil::days_in_month`, which is private.
+test "civil::date::tests::all_date_to_iso_week_date_roundtrip" { provide { jiff.Rust } {
+    let (first, last) = (2000i16, 2500i16)
+    for year in first..=last {
+        for month in [1i8, 2, 4] {
+            for day in 20i8..=jiff.civil.date(year, month, 1).days_in_month() {
+                let date = jiff.civil.date(year, month, day)
+                let wd = date.iso_week_date()
+                let got = wd.date()
+                assert date.eq(got)
+            }
+        }
+    }
+
+    let (first, last) = (-9999i16, -9500i16)
+    for year in first..=last {
+        for month in [1i8, 2, 4] {
+            for day in 20i8..=jiff.civil.date(year, month, 1).days_in_month() {
+                let date = jiff.civil.date(year, month, day)
+                let wd = date.iso_week_date()
+                let got = wd.date()
+                assert date.eq(got)
+            }
+        }
+    }
+} }
+
+test "civil::date::tests::add_constrained" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2023, 3, 31)
+    let d2 = jiff_tests.ok(d1.checked_add(jiff.civil.DateArithmetic.from_span(jiff_tests.span().months(1).days(1))))?
+    assert d2.eq(jiff.civil.date(2023, 5, 1))
+} }
+
+// Differs: date(-9999, 1, 1) and date(9999, 12, 31) stand for `Date::MIN` and `Date::MAX`, SignedDuration.new(..) for `SignedDuration::MAX` and `MIN`.
+test "civil::date::tests::add_large_duration" { provide { jiff.Rust } {
+    // Regression test for <https://github.com/BurntSushi/jiff/issues/739>.
+    let (min, max) = (jiff.civil.date(-9999, 1, 1), jiff.civil.date(9999, 12, 31))
+    let cases = [
+        (jiff.civil.date(-6030, 1, 1), jiff.civil.date(2000, 1, 1)),
+        (min, jiff.civil.date(0, 1, 1)),
+        (min, max),
+        (min, jiff.civil.date(9999, 12, 30)),
+        (jiff.civil.date(-9999, 1, 2), max),
+    ]
+    for (start, end) in cases {
+        let days = jiff_tests.ok(start.until(jiff.civil.DateDifference.from_date(end)))?.get_days().to_i64()
+        let duration = jiff.SignedDuration.from_hours(days * 24)
+        let span = jiff_tests.span().hours(days * 24)
+        // A `Duration` of Blood ends at 292 years, and each of these is longer.
+        let unsigned = std.time.seconds(days * 86400)
+        assert jiff_tests.ok(start.checked_add(jiff.civil.DateArithmetic.from_signed_duration(duration)))?.eq(end)
+        assert jiff_tests.ok(end.checked_sub(jiff.civil.DateArithmetic.from_signed_duration(duration)))?.eq(start)
+        assert jiff_tests.ok(end.checked_add(jiff.civil.DateArithmetic.from_signed_duration(duration.neg())))?.eq(start)
+        assert jiff_tests.ok(start.checked_sub(jiff.civil.DateArithmetic.from_signed_duration(duration.neg())))?.eq(end)
+        assert jiff_tests.ok(start.checked_add(jiff.civil.DateArithmetic.from_span(span)))?.eq(end)
+        assert jiff_tests.ok(end.checked_sub(jiff.civil.DateArithmetic.from_span(span)))?.eq(start)
+        assert jiff_tests.ok(start.checked_add(jiff.civil.DateArithmetic.from_duration(unsigned)))?.eq(end)
+        assert jiff_tests.ok(end.checked_sub(jiff.civil.DateArithmetic.from_duration(unsigned)))?.eq(start)
+        assert start.saturating_add(jiff.civil.DateArithmetic.from_signed_duration(duration)).eq(end)
+        assert end.saturating_sub(jiff.civil.DateArithmetic.from_signed_duration(duration)).eq(start)
+    }
+
+    let days = jiff_tests.ok(min.until(jiff.civil.DateDifference.from_date(max)))?.get_days().to_i64() + 1
+    let too_large = jiff.SignedDuration.from_hours(days * 24)
+    assert jiff_tests.err(min.checked_add(jiff.civil.DateArithmetic.from_signed_duration(too_large)))?.len() > 0
+    assert jiff_tests.err(max.checked_sub(jiff.civil.DateArithmetic.from_signed_duration(too_large)))?.len() > 0
+    assert jiff_tests.err(min.checked_add(jiff.civil.DateArithmetic.from_signed_duration(jiff.SignedDuration.new(std.i64.MAX, 999999999))))?.len() > 0
+    assert jiff_tests.err(max.checked_add(jiff.civil.DateArithmetic.from_signed_duration(jiff.SignedDuration.new(std.i64.MIN, -999999999))))?.len() > 0
+} }
+
+test "civil::date::tests::since_years" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2023, 4, 15)
+    let d2 = jiff.civil.date(2019, 2, 22)
+    let span = jiff_tests.ok(d1.since(date_to(.Year, d2)))?
+    assert date_same_span(span, jiff_tests.span().years(4).months(1).days(21))
+    let span = jiff_tests.ok(d2.since(date_to(.Year, d1)))?
+    assert date_same_span(span, jiff_tests.span().years(4).months(1).days(24).neg())
+
+    let d1 = jiff.civil.date(2023, 2, 22)
+    let d2 = jiff.civil.date(2019, 4, 15)
+    let span = jiff_tests.ok(d1.since(date_to(.Year, d2)))?
+    assert date_same_span(span, jiff_tests.span().years(3).months(10).days(7))
+    let span = jiff_tests.ok(d2.since(date_to(.Year, d1)))?
+    assert date_same_span(span, jiff_tests.span().years(3).months(10).days(7).neg())
+
+    let d1 = jiff.civil.date(9999, 12, 31)
+    let d2 = jiff.civil.date(-9999, 1, 1)
+    let span = jiff_tests.ok(d1.since(date_to(.Year, d2)))?
+    assert date_same_span(span, jiff_tests.span().years(19998).months(11).days(30))
+    let span = jiff_tests.ok(d2.since(date_to(.Year, d1)))?
+    assert date_same_span(span, jiff_tests.span().years(19998).months(11).days(30).neg())
+} }
+
+test "civil::date::tests::since_months" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2024, 7, 24)
+    let d2 = jiff.civil.date(2024, 2, 22)
+    let span = jiff_tests.ok(d1.since(date_to(.Month, d2)))?
+    assert date_same_span(span, jiff_tests.span().months(5).days(2))
+    let span = jiff_tests.ok(d2.since(date_to(.Month, d1)))?
+    assert date_same_span(span, jiff_tests.span().months(5).days(2).neg())
+    assert d2.eq(jiff_tests.ok(d1.checked_sub(jiff.civil.DateArithmetic.from_span(jiff_tests.span().months(5).days(2))))?)
+    assert d1.eq(jiff_tests.ok(d2.checked_sub(jiff.civil.DateArithmetic.from_span(jiff_tests.span().months(5).days(2).neg())))?)
+
+    let d1 = jiff.civil.date(2024, 7, 15)
+    let d2 = jiff.civil.date(2024, 2, 22)
+    let span = jiff_tests.ok(d1.since(date_to(.Month, d2)))?
+    assert date_same_span(span, jiff_tests.span().months(4).days(22))
+    let span = jiff_tests.ok(d2.since(date_to(.Month, d1)))?
+    assert date_same_span(span, jiff_tests.span().months(4).days(23).neg())
+    assert d2.eq(jiff_tests.ok(d1.checked_sub(jiff.civil.DateArithmetic.from_span(jiff_tests.span().months(4).days(22))))?)
+    assert d1.eq(jiff_tests.ok(d2.checked_sub(jiff.civil.DateArithmetic.from_span(jiff_tests.span().months(4).days(23).neg())))?)
+
+    let d1 = jiff.civil.date(2023, 4, 15)
+    let d2 = jiff.civil.date(2023, 2, 22)
+    let span = jiff_tests.ok(d1.since(date_to(.Month, d2)))?
+    assert date_same_span(span, jiff_tests.span().months(1).days(21))
+    let span = jiff_tests.ok(d2.since(date_to(.Month, d1)))?
+    assert date_same_span(span, jiff_tests.span().months(1).days(24).neg())
+    assert d2.eq(jiff_tests.ok(d1.checked_sub(jiff.civil.DateArithmetic.from_span(jiff_tests.span().months(1).days(21))))?)
+    assert d1.eq(jiff_tests.ok(d2.checked_sub(jiff.civil.DateArithmetic.from_span(jiff_tests.span().months(1).days(24).neg())))?)
+
+    let d1 = jiff.civil.date(2023, 4, 15)
+    let d2 = jiff.civil.date(2019, 2, 22)
+    let span = jiff_tests.ok(d1.since(date_to(.Month, d2)))?
+    assert date_same_span(span, jiff_tests.span().months(49).days(21))
+    let span = jiff_tests.ok(d2.since(date_to(.Month, d1)))?
+    assert date_same_span(span, jiff_tests.span().months(49).days(24).neg())
+} }
+
+test "civil::date::tests::since_weeks" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2024, 7, 15)
+    let d2 = jiff.civil.date(2024, 6, 22)
+    let span = jiff_tests.ok(d1.since(date_to(.Week, d2)))?
+    assert date_same_span(span, jiff_tests.span().weeks(3).days(2))
+    let span = jiff_tests.ok(d2.since(date_to(.Week, d1)))?
+    assert date_same_span(span, jiff_tests.span().weeks(3).days(2).neg())
+} }
+
+test "civil::date::tests::since_days" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2024, 7, 15)
+    let d2 = jiff.civil.date(2024, 2, 22)
+    let span = jiff_tests.ok(d1.since(date_to(.Day, d2)))?
+    assert date_same_span(span, jiff_tests.span().days(144))
+    let span = jiff_tests.ok(d2.since(date_to(.Day, d1)))?
+    assert date_same_span(span, jiff_tests.span().days(144).neg())
+} }
+
+test "civil::date::tests::until_month_lengths" { provide { jiff.Rust } {
+    let jan1 = jiff.civil.date(2020, 1, 1)
+    let feb1 = jiff.civil.date(2020, 2, 1)
+    let mar1 = jiff.civil.date(2020, 3, 1)
+
+    assert date_same_span(jiff_tests.ok(jan1.until(jiff.civil.DateDifference.from_date(feb1)))?, jiff_tests.span().days(31))
+    assert date_same_span(jiff_tests.ok(jan1.until(date_to(.Month, feb1)))?, jiff_tests.span().months(1))
+    assert date_same_span(jiff_tests.ok(feb1.until(jiff.civil.DateDifference.from_date(mar1)))?, jiff_tests.span().days(29))
+    assert date_same_span(jiff_tests.ok(feb1.until(date_to(.Month, mar1)))?, jiff_tests.span().months(1))
+    assert date_same_span(jiff_tests.ok(jan1.until(jiff.civil.DateDifference.from_date(mar1)))?, jiff_tests.span().days(60))
+    assert date_same_span(jiff_tests.ok(jan1.until(date_to(.Month, mar1)))?, jiff_tests.span().months(2))
+} }
+
+test "civil::date::tests::since_until_not_commutative" { provide { jiff.Rust } {
+    // Ref: https://github.com/tc39/proposal-temporal/issues/2845#issuecomment-2121057896
+    let d1 = jiff.civil.date(2020, 4, 30)
+    let d2 = jiff.civil.date(2020, 2, 29)
+
+    let since = jiff_tests.ok(d1.since(date_to(.Month, d2)))?
+    assert date_same_span(since, jiff_tests.span().months(2))
+
+    let until = jiff_tests.ok(d2.until(date_to(.Month, d1)))?
+    assert date_same_span(until, jiff_tests.span().months(2).days(1))
+} }
+
+test "civil::date::tests::until_months_no_balance" { provide { jiff.Rust } {
+    // Ref: https://github.com/tc39/proposal-temporal/issues/2919
+    // Ref: https://github.com/tc39/proposal-temporal/issues/2535
+    let sp = jiff_tests.ok(jiff.civil.date(2023, 5, 31).until(date_to(.Month, jiff.civil.date(2024, 4, 30))))?
+    assert date_same_span(sp, jiff_tests.span().months(10).days(30))
+
+    let sp = jiff_tests.ok(jiff.civil.date(2023, 5, 31).until(date_to(.Month, jiff.civil.date(2023, 6, 30))))?
+    assert date_same_span(sp, jiff_tests.span().days(30))
+} }
+
+test "civil::date::tests::until_extremes" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(-9999, 12, 1)
+    let d2 = jiff.civil.date(-9999, 1, 2)
+    assert date_same_span(jiff_tests.ok(d1.until(date_to(.Month, d2)))?, jiff_tests.span().months(10).days(30).neg())
+
+    let d1 = jiff.civil.date(9999, 1, 2)
+    let d2 = jiff.civil.date(9999, 12, 1)
+    assert date_same_span(jiff_tests.ok(d1.until(date_to(.Month, d2)))?, jiff_tests.span().months(10).days(29))
+} }
+
+test "civil::date::tests::prop_since_then_add" (seed: u64) { provide { jiff.Rust } {
+    for trial in 0..13u64 {
+        let tape = std.tape.fresh_biased(1000 * seed + trial)
+        let (d1, d2) = (date_any(mut tape), date_any(mut tape))
+        let span = jiff_tests.ok(d1.since(jiff.civil.DateDifference.from_date(d2)))?
+        let got = jiff_tests.ok(d2.checked_add(jiff.civil.DateArithmetic.from_span(span)))?
+        assert d1.eq(got)
+    }
+} }
+
+test "civil::date::tests::prop_until_then_sub" (seed: u64) { provide { jiff.Rust } {
+    for trial in 0..13u64 {
+        let tape = std.tape.fresh_biased(1000 * seed + trial)
+        let (d1, d2) = (date_any(mut tape), date_any(mut tape))
+        let span = jiff_tests.ok(d1.until(jiff.civil.DateDifference.from_date(d2)))?
+        let got = jiff_tests.ok(d2.checked_sub(jiff.civil.DateArithmetic.from_span(span)))?
+        assert d1.eq(got)
+    }
+} }
+
+test "civil::date::tests::nth_weekday_of_month" { provide { jiff.Rust } {
+    // Regression test where converting to `IDate` and back to do the calculation was FUBAR.
+    let d1 = jiff.civil.date(1998, 1, 1)
+    let d2 = jiff_tests.ok(d1.nth_weekday_of_month(5, .Saturday))?
+    assert d2.eq(jiff.civil.date(1998, 1, 31))
+} }
+
+test "civil::date::tests::nth_weekday_extreme" { provide { jiff.Rust } {
+    let weeks: i32 = 1043497
+
+    let d1 = jiff.civil.date(-9999, 1, 1)
+    let d2 = jiff_tests.ok(d1.nth_weekday(weeks, .Monday))?
+    assert d2.eq(jiff.civil.date(9999, 12, 27))
+    assert jiff_tests.err(d1.nth_weekday(weeks + 1, .Monday))?.len() > 0
+
+    let d1 = jiff.civil.date(9999, 12, 31)
+    let d2 = jiff_tests.ok(d1.nth_weekday(-weeks, .Friday))?
+    assert d2.eq(jiff.civil.date(-9999, 1, 5))
+    assert jiff_tests.err(d1.nth_weekday(weeks - 1, .Friday))?.len() > 0
+} }
+
+test "civil::date::tests::date_invalid_day" { provide { jiff.Rust } {
+    assert jiff_tests.err(jiff.civil.Date.new(1998, 1, 0))?.len() > 0
+    assert jiff_tests.err(jiff.civil.Date.new(1998, 1, -1))?.len() > 0
+    assert jiff_tests.err(jiff.civil.Date.new(1998, 2, 29))?.len() > 0
+    let _ = jiff_tests.ok(jiff.civil.Date.new(2004, 2, 29))?
+    assert jiff_tests.err(jiff.civil.Date.new(2026, 3, 0))?.len() > 0
+    assert jiff_tests.err(jiff.civil.Date.new(2026, 3, -1))?.len() > 0
+} }
+
+test "src/civil/date.rs - civil::date::Date (line 135)" { provide { jiff.Rust } {
+    let date1 = jiff.civil.date(2024, 5, 15)
+    let date2 = jiff.civil.date(2024, 2, 25)
+    assert jiff_tests.ok(date1.since(jiff.civil.DateDifference.new(date2).smallest(.Month).largest(.Year)))?.eq(jiff_tests.span().months(2).fieldwise())
+    // `DateDifference` uses truncation as a rounding mode by default, but you can set the rounding mode to break ties away from zero:
+    let rounded = jiff_tests.ok(date1.since(jiff.civil.DateDifference.new(date2).smallest(.Month).largest(.Year).mode(.HalfExpand)))?
+    assert rounded.eq(jiff_tests.span().months(3).fieldwise())
+} }
+
+test "src/civil/date.rs - civil::date::DateDifference (line 2497)" { provide { jiff.Rust } {
+    let d1 = jiff_tests.ok(jiff.civil.Date.from_str("2024-03-15"))?
+    let d2 = jiff_tests.ok(jiff.civil.Date.from_str("2030-09-13"))?
+    let span = jiff_tests.ok(d1.until(jiff.civil.DateDifference.new(d2).smallest(.Year).mode(.HalfExpand)))?
+    assert span.eq(jiff_tests.span().years(6).fieldwise())
+
+    // If the span were one day longer, it would round up to 7 years.
+    let d2 = jiff_tests.ok(jiff.civil.Date.from_str("2030-09-14"))?
+    let span = jiff_tests.ok(d1.until(jiff.civil.DateDifference.new(d2).smallest(.Year).mode(.HalfExpand)))?
+    assert span.eq(jiff_tests.span().years(7).fieldwise())
+} }
+
+test "src/civil/date.rs - civil::date::DateDifference::smallest (line 2563)" { provide { jiff.Rust } {
+    let d1 = jiff_tests.ok(jiff.civil.Date.from_str("2024-03-15"))?
+    let d2 = jiff_tests.ok(jiff.civil.Date.from_str("2030-11-22"))?
+    let span = jiff_tests.ok(d1.until(jiff.civil.DateDifference.new(d2).smallest(.Week).largest(.Week).mode(.HalfExpand)))?
+    assert span.eq(jiff_tests.span().weeks(349).fieldwise())
+} }
+
+test "src/civil/date.rs - civil::date::DateDifference::mode (line 2637)" { provide { jiff.Rust } {
+    let d1 = jiff_tests.ok(jiff.civil.Date.from_str("2024-01-15"))?
+    let d2 = jiff_tests.ok(jiff.civil.Date.from_str("2024-08-16"))?
+    let span = jiff_tests.ok(d1.until(jiff.civil.DateDifference.new(d2).smallest(.Month).mode(.Ceil)))?
+    // Only 7 months and 1 day elapsed, but we asked to always round up!
+    assert span.eq(jiff_tests.span().months(8).fieldwise())
+
+    // Since `Ceil` always rounds toward positive infinity, the behavior flips for a negative span.
+    let span = jiff_tests.ok(d1.since(jiff.civil.DateDifference.new(d2).smallest(.Month).mode(.Ceil)))?
+    assert span.eq(jiff_tests.span().months(7).neg().fieldwise())
+} }
+
+test "src/civil/date.rs - civil::date::DateDifference::increment (line 2686)" { provide { jiff.Rust } {
+    let d1 = jiff_tests.ok(jiff.civil.Date.from_str("2024-01-15"))?
+    let d2 = jiff_tests.ok(jiff.civil.Date.from_str("2024-08-15"))?
+    let span = jiff_tests.ok(d1.until(jiff.civil.DateDifference.new(d2).smallest(.Month).increment(2).mode(.HalfExpand)))?
+    assert span.eq(jiff_tests.span().months(8).fieldwise())
+
+    // If our second date was just one day less, rounding would truncate down to 6 months!
+    let d2 = jiff_tests.ok(jiff.civil.Date.from_str("2024-08-14"))?
+    let span = jiff_tests.ok(d1.until(jiff.civil.DateDifference.new(d2).smallest(.Month).increment(2).mode(.HalfExpand)))?
+    assert span.eq(jiff_tests.span().months(6).fieldwise())
+} }
+
+test "civil::date::tests::since_rounds_in_direction_of_other" { provide { jiff.Rust } {
+    // `since` must round the span from `self` to `other`, not its negation. The expected values match Temporal.
+    let options = jiff.civil.DateDifference.new(jiff.civil.date(2024, 3, 31)).largest(.Month).smallest(.Day).increment(2).mode(.Floor)
+    assert date_same_span(jiff_tests.ok(jiff.civil.date(2024, 12, 31).since(options))?, jiff_tests.span().months(9))
+
+    // Rounding the negated span would overflow the maximum date.
+    let options = jiff.civil.DateDifference.new(jiff.civil.date(9999, 3, 4)).largest(.Month).smallest(.Month)
+    assert date_same_span(jiff_tests.ok(jiff.civil.date(9999, 8, 31).since(options))?, jiff_tests.span().months(5))
+    let options = jiff.civil.DateDifference.new(jiff.civil.date(-9999, 8, 31)).largest(.Month).smallest(.Month)
+    assert date_same_span(jiff_tests.ok(jiff.civil.date(-9999, 3, 4).since(options))?, jiff_tests.span().months(5).neg())
+
+    // Going back 29 days from 2024-03-02 is exactly one month, so rounding the negated span gives a different answer.
+    // `Ceil` and `Floor` also check that the rounding mode is negated.
+    let (x, y) = (jiff.civil.date(2024, 3, 2), jiff.civil.date(2024, 3, 31))
+    let cases: Vec<(jiff.RoundMode, i64, i64)> = [(.Ceil, 0, 1), (.Floor, -1, 0), (.Expand, -1, 1), (.Trunc, 0, 0)]
+    for (mode, x_since_y, y_since_x) in cases {
+        let since = jiff_tests.ok(x.since(jiff.civil.DateDifference.new(y).largest(.Month).smallest(.Month).mode(mode)))?
+        assert date_same_span(since, jiff_tests.span().months(x_since_y))
+        let since = jiff_tests.ok(y.since(jiff.civil.DateDifference.new(x).largest(.Month).smallest(.Month).mode(mode)))?
+        assert date_same_span(since, jiff_tests.span().months(y_since_x))
+    }
+} }

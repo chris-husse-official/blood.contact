@@ -11,6 +11,8 @@ use crate::erased;
 use crate::generic;
 use crate::kinds::plain::take::bound_type;
 use crate::marks::ExposedType;
+use crate::reader::is_of_std;
+use crate::reasons;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{
     self, ClauseKind, GenericArg, GenericArgs, GenericArgsRef, GenericParamDefKind, Ty, TyCtxt,
@@ -51,7 +53,8 @@ impl<'tcx> Collector<'_, 'tcx> {
             ty::Adt(_, args) if t.alias.is_some() => args.types().collect(),
             _ => Vec::new(),
         };
-        Some(self.filled(method, args, t.elements.len(), &of_type, choice).ok_or(super::NOT_FILLED.into()))
+        let filled = self.filled(method, args, t.elements.len(), &of_type, choice);
+        Some(filled.ok_or_else(|| reasons::method_not_filled(self.unknown_bound(method))))
     }
 
     /// The same for a free function, which has no type.
@@ -61,16 +64,11 @@ impl<'tcx> Collector<'_, 'tcx> {
         choice: &Choice<'tcx>,
     ) -> Result<GenericArgsRef<'tcx>, String> {
         let args = GenericArgs::identity_for_item(self.tcx, item);
-        self.filled(item, args, 0, &[], choice).ok_or_else(|| match self.unknown_bound(item) {
-            Some(bound) => format!(
-                "it needs `{bound}`, which no type of Blood has for Rust: expose a free function that picks the types"
-            ),
-            None => "generic: expose a free function that picks the types".into(),
-        })
+        self.filled(item, args, 0, &[], choice).ok_or_else(|| reasons::function_not_filled(self.unknown_bound(item)))
     }
 
     /// A bound on a parameter of `item` alone that no value of Blood can meet.
-    fn unknown_bound(&self, item: DefId) -> Option<String> {
+    pub(super) fn unknown_bound(&self, item: DefId) -> Option<reasons::Unknown> {
         let tcx = self.tcx;
         let with = erased::arguments(tcx, item, |_| erased::WORDS, |p| tcx.mk_param_from_def(p));
         let bounds = tcx.predicates_of(item).instantiate_identity(tcx).predicates;
@@ -78,15 +76,30 @@ impl<'tcx> Collector<'_, 'tcx> {
             // What a closure needs is for [`Self::closure_bounds`] to say.
             ClauseKind::Trait(of) if tcx.fn_trait_kind_from_def_id(of.def_id()).is_none() => {
                 let ty::Param(p) = *of.self_ty().kind() else { return None };
+                // Of a trait's method, `Self` is the type that has it.
+                if (p.index as usize) < tcx.generics_of(item).parent_count {
+                    return None;
+                }
                 let any = ty::EarlyBinder::bind(of.trait_ref).instantiate(tcx, with);
                 if any.has_escaping_bound_vars()
                     || generic::holds(tcx, generic::without_bounds(), tcx.erase_and_anonymize_regions(any))
                 {
                     return None;
                 }
-                let more: Vec<_> = of.trait_ref.args[1..].iter().map(ToString::to_string).collect();
+                // As everybody writes it: `Self::Item`.
+                let spelled = |arg: ty::GenericArg<'tcx>| match arg.as_type().map(Ty::kind) {
+                    Some(ty::Alias(ty::Projection, of)) if of.self_ty().is_param(0) && tcx.trait_of_assoc(item).is_some() => {
+                        format!("Self::{}", tcx.item_name(of.def_id))
+                    }
+                    _ => arg.to_string(),
+                };
+                let more: Vec<_> = of.trait_ref.args[1..].iter().map(|arg| spelled(*arg)).collect();
                 let more = if more.is_empty() { String::new() } else { format!("<{}>", more.join(", ")) };
-                Some(format!("{}: {}{more}", p.name, tcx.item_name(of.def_id())))
+                Some(reasons::Unknown {
+                    parameter: p.name.to_string(),
+                    of: format!("{}{more}", tcx.item_name(of.def_id())),
+                    is_bare_serde: erased::is_of_bare_serde(tcx, of.def_id()),
+                })
             }
             _ => None,
         })
@@ -268,7 +281,9 @@ impl<'tcx> Collector<'_, 'tcx> {
                         }
                         None if named(sym::ToString) || named(sym::Display) => text(&mut found),
                         // An address, a name or a URL of some library: a text, if that is one.
-                        None if !is_general(tcx, of.def_id()) => text(&mut found),
+                        None if !is_general(tcx, of.def_id()) && !(reasons::is_import() && changes(tcx, of.def_id())) => {
+                            text(&mut found)
+                        }
                         _ => {}
                     }
                 }
@@ -304,8 +319,19 @@ fn is_owned(ty: Ty<'_>) -> bool {
 /// Whether the trait says what a value can do, and nothing about what it means. Of the traits of `std`, only the one for
 /// addresses is another.
 fn is_general(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
-    let of_std = [sym::core, sym::alloc, sym::std].contains(&tcx.crate_name(trait_.krate));
-    of_std && tcx.item_name(trait_).as_str() != "ToSocketAddrs"
+    is_of_std(tcx, trait_) && tcx.item_name(trait_).as_str() != "ToSocketAddrs"
+}
+
+/// Whether the trait has a method that changes the value, as `write_str` does. What a function writes into a text that it was
+/// given by value is lost.
+fn changes(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
+    let mut all = ty::elaborate::supertrait_def_ids(tcx, trait_);
+    all.any(|of| {
+        tcx.associated_items(of).in_definition_order().filter(|item| item.is_method()).any(|item| {
+            let signature = tcx.fn_sig(item.def_id).instantiate_identity().skip_binder();
+            matches!(signature.inputs()[0].kind(), ty::Ref(_, _, ty::Mutability::Mut))
+        })
+    })
 }
 
 /// Whether the method takes another value of its type, with `p` as the type argument number `at`: the `S2` of

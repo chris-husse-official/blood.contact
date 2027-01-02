@@ -1,0 +1,27 @@
+// missing: result.error.arc_of_element
+namespace moka_tests.sync
+
+// Differs: the folder `.` stands for the file `./Cargo.toml`, which is not here.
+test "src/sync/cache.rs - sync::cache::Cache<K,V,S>::try_get_with (line 1297)" { provide { moka.Rust, std.tasks.PoolTasks, std.os.Libc, std.sys.SystemFs } {
+    // needs threads
+    let cache = moka.sync.Cache.new<str, u64>(100)
+    defer cache.release()
+
+    scope {
+        let threads = [fork {
+            let my_cache = cache.duplicate()
+            defer my_cache.release()
+
+            // All four threads call `try_get_with` at the same time, and the closure must run only once.
+            let value = my_cache.try_get_with("key1", { => match try std.sys.Fs.stat(".") {
+                .Ok(found) => .Ok(found.len)
+                .Err(error) => .Err(error)
+            } })
+
+            // Ensure the value exists now.
+            assert value is .Ok(_)
+            assert my_cache.get("key1") is .Some(_)
+        } for _ in 0..4u64]
+        for t in move threads { t.join_ok() }
+    }
+} }

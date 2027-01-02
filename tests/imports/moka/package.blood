@@ -1,0 +1,3 @@
+Package { name: "moka_tests", src: "src", ffi: Ffi { rust: Rust { crates: [
+    Crate { name: "moka", version: "=0.12.16", features: ["sync"] },
+] } } }

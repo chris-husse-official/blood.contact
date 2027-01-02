@@ -1,0 +1,16 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+// Differs: `Line.from_str` stands for a text as a `Line`.
+test "ratatui_widgets::block::tests::right_title_truncates_left_title" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 1))
+    defer buffer.release()
+    ratatui.widgets.Block.new()
+        .title(ratatui.prelude.Line.from_str("L12345"))
+        .title(ratatui.prelude.Line.from_str("R67890").right_aligned())
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines(["L123R67890"])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

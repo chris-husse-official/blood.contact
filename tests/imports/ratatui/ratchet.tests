@@ -1,0 +1,1329 @@
+# Each test of the crate, and how far it comes: `missing` (it does not compile, and needs this feature of features.toml),
+# `fails` or `passes`. `just import` writes this file, and fails if a test is gone or comes less far than before.
+ratatui-core/src/buffer/buffer.rs - buffer::buffer::Buffer (line 22)	missing	lifetime.impl_for_some
+ratatui-core/src/buffer/buffer.rs - buffer::buffer::Buffer::cell (line 167)	passes
+ratatui-core/src/buffer/buffer.rs - buffer::buffer::Buffer::cell_mut (line 196)	passes
+ratatui-core/src/buffer/buffer.rs - buffer::buffer::Buffer::index (line 526)	missing	lifetime.impl_for_some
+ratatui-core/src/buffer/buffer.rs - buffer::buffer::Buffer::index_mut (line 554)	missing	lifetime.impl_for_some
+ratatui-core/src/buffer/buffer.rs - buffer::buffer::Buffer::index_of (line 225)	passes
+ratatui-core/src/buffer/buffer.rs - buffer::buffer::Buffer::index_of (line 238)	passes
+ratatui-core/src/buffer/buffer.rs - buffer::buffer::Buffer::pos_of (line 285)	passes
+ratatui-core/src/buffer/cell.rs - buffer::cell::Cell::merge_symbol (line 125)	passes
+ratatui-core/src/layout.rs - layout (line 100)	missing	generics.const.open
+ratatui-core/src/layout.rs - layout (line 116)	passes
+ratatui-core/src/layout.rs - layout (line 136)	missing	generics.const.open
+ratatui-core/src/layout.rs - layout (line 150)	missing	generics.const.open
+ratatui-core/src/layout.rs - layout (line 163)	missing	generics.const.open
+ratatui-core/src/layout.rs - layout (line 223)	passes
+ratatui-core/src/layout.rs - layout (line 240)	missing	impl_arg.iterator.into
+ratatui-core/src/layout.rs - layout (line 258)	passes
+ratatui-core/src/layout.rs - layout (line 84)	missing	generics.const.open
+ratatui-core/src/layout/constraint.rs - layout::constraint::Constraint (line 49)	passes
+ratatui-core/src/layout/constraint.rs - layout::constraint::Constraint::from (line 363)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/constraint.rs - layout::constraint::Constraint::from_fills (line 340)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/constraint.rs - layout::constraint::Constraint::from_lengths (line 250)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/constraint.rs - layout::constraint::Constraint::from_maxes (line 304)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/constraint.rs - layout::constraint::Constraint::from_mins (line 322)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/constraint.rs - layout::constraint::Constraint::from_percentages (line 286)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/constraint.rs - layout::constraint::Constraint::from_ratios (line 268)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/layout.rs - layout::layout::Layout (line 176)	missing	generics.const.open
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::areas (line 568)	missing	generics.const.open
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::constraints (line 370)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::direction (line 335)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::flex (line 490)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::flex (line 500)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::horizontal (line 289)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::horizontal_margin (line 437)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::margin (line 415)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::new (line 235)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::spacers (line 635)	missing	generics.const.open
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::spacing (line 530)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::spacing (line 540)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::split (line 674)	missing	type.std.rc.value
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::split_with_spacers (line 706)	missing	type.std.rc.value
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::try_areas (line 603)	missing	generics.const.open
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::vertical (line 269)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/layout.rs - layout::layout::Layout::vertical_margin (line 456)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/margin.rs - layout::margin::Margin (line 21)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/position.rs - layout::position::Position (line 37)	missing	trait.for_std_type
+ratatui-core/src/layout/rect.rs - layout::rect::Rect (line 111)	passes
+ratatui-core/src/layout/rect.rs - layout::rect::Rect (line 123)	passes
+ratatui-core/src/layout/rect.rs - layout::rect::Rect (line 75)	passes
+ratatui-core/src/layout/rect.rs - layout::rect::Rect (line 92)	passes
+ratatui-core/src/layout/rect.rs - layout::rect::Rect::as_position (line 479)	passes
+ratatui-core/src/layout/rect.rs - layout::rect::Rect::centered (line 540)	passes
+ratatui-core/src/layout/rect.rs - layout::rect::Rect::centered_horizontally (line 504)	passes
+ratatui-core/src/layout/rect.rs - layout::rect::Rect::centered_vertically (line 522)	passes
+ratatui-core/src/layout/rect.rs - layout::rect::Rect::clamp (line 379)	passes
+ratatui-core/src/layout/rect.rs - layout::rect::Rect::columns (line 436)	passes
+ratatui-core/src/layout/rect.rs - layout::rect::Rect::contains (line 349)	passes
+ratatui-core/src/layout/rect.rs - layout::rect::Rect::layout (line 574)	missing	generics.const.open
+ratatui-core/src/layout/rect.rs - layout::rect::Rect::layout_vec (line 605)	missing	impl_arg.iterator.into
+ratatui-core/src/layout/rect.rs - layout::rect::Rect::new (line 174)	passes
+ratatui-core/src/layout/rect.rs - layout::rect::Rect::positions (line 459)	passes
+ratatui-core/src/layout/rect.rs - layout::rect::Rect::rows (line 402)	missing	generics.const.open
+ratatui-core/src/layout/rect.rs - layout::rect::Rect::try_layout (line 632)	missing	generics.const.open
+ratatui-core/src/layout/size.rs - layout::size::Size (line 33)	passes
+ratatui-core/src/style.rs - style (line 15)	missing	impl_arg.into.lifetime
+ratatui-core/src/style.rs - style (line 43)	missing	trait.for_std_type
+ratatui-core/src/style.rs - style::Modifier (line 97)	missing	const.associated
+ratatui-core/src/style.rs - style::Style (line 133)	passes
+ratatui-core/src/style.rs - style::Style (line 144)	passes
+ratatui-core/src/style.rs - style::Style (line 155)	missing	impl_arg.into.lifetime
+ratatui-core/src/style.rs - style::Style (line 172)	passes
+ratatui-core/src/style.rs - style::Style (line 210)	passes
+ratatui-core/src/style.rs - style::Style::add_modifier (line 398)	missing	type.struct.mixed
+ratatui-core/src/style.rs - style::Style::bg (line 344)	passes
+ratatui-core/src/style.rs - style::Style::fg (line 327)	passes
+ratatui-core/src/style.rs - style::Style::from (line 572)	passes
+ratatui-core/src/style.rs - style::Style::from (line 587)	passes
+ratatui-core/src/style.rs - style::Style::from (line 610)	passes
+ratatui-core/src/style.rs - style::Style::from (line 625)	missing	type.tuple.object.param
+ratatui-core/src/style.rs - style::Style::from (line 645)	missing	type.tuple.object.param
+ratatui-core/src/style.rs - style::Style::from (line 663)	missing	type.tuple.object.param
+ratatui-core/src/style.rs - style::Style::from (line 680)	missing	type.tuple.object.param
+ratatui-core/src/style.rs - style::Style::has_modifier (line 440)	passes
+ratatui-core/src/style.rs - style::Style::patch (line 459)	passes
+ratatui-core/src/style.rs - style::Style::remove_modifier (line 420)	missing	type.struct.mixed
+ratatui-core/src/style.rs - style::Style::underline_color (line 369)	passes
+ratatui-core/src/style/color.rs - style::color::Color (line 269)	passes
+ratatui-core/src/style/color.rs - style::color::Color (line 45)	passes
+ratatui-core/src/style/palette/material.rs - style::palette::material (line 405)	missing	const.free
+ratatui-core/src/style/palette/tailwind.rs - style::palette::tailwind (line 270)	missing	const.free
+ratatui-core/src/symbols/merge.rs - symbols::merge::MergeStrategy (line 48)	passes
+ratatui-core/src/symbols/merge.rs - symbols::merge::MergeStrategy::Exact (line 144)	passes
+ratatui-core/src/symbols/merge.rs - symbols::merge::MergeStrategy::Fuzzy (line 250)	passes
+ratatui-core/src/symbols/merge.rs - symbols::merge::MergeStrategy::Replace (line 86)	passes
+ratatui-core/src/symbols/merge.rs - symbols::merge::MergeStrategy::merge (line 289)	passes
+ratatui-core/src/terminal/frame.rs - terminal::frame::Frame<'_>::buffer_mut (line 200)	missing	generics.rust_type
+ratatui-core/src/terminal/frame.rs - terminal::frame::Frame<'_>::count (line 227)	missing	generics.rust_type
+ratatui-core/src/terminal/frame.rs - terminal::frame::Frame<'_>::render_stateful_widget (line 123)	missing	generics.rust_type
+ratatui-core/src/terminal/frame.rs - terminal::frame::Frame<'_>::render_widget (line 94)	missing	generics.rust_type
+ratatui-core/src/text/line.rs - text::line::Line (line 106)	passes
+ratatui-core/src/text/line.rs - text::line::Line (line 123)	passes
+ratatui-core/src/text/line.rs - text::line::Line (line 137)	missing	lifetime.bound_sized
+ratatui-core/src/text/line.rs - text::line::Line (line 81)	missing	impl_arg.into.lifetime
+ratatui-core/src/text/line.rs - text::line::Line<'a>::alignment (line 356)	missing	type.struct.borrowed.public
+ratatui-core/src/text/line.rs - text::line::Line<'a>::centered (line 401)	passes
+ratatui-core/src/text/line.rs - text::line::Line<'a>::left_aligned (line 383)	passes
+ratatui-core/src/text/line.rs - text::line::Line<'a>::patch_style (line 499)	passes
+ratatui-core/src/text/line.rs - text::line::Line<'a>::push_span (line 556)	missing	impl_arg.into.lifetime
+ratatui-core/src/text/line.rs - text::line::Line<'a>::raw (line 242)	missing	impl_arg.into.lifetime
+ratatui-core/src/text/line.rs - text::line::Line<'a>::reset_style (line 525)	passes
+ratatui-core/src/text/line.rs - text::line::Line<'a>::right_aligned (line 419)	passes
+ratatui-core/src/text/line.rs - text::line::Line<'a>::spans (line 305)	missing	impl_arg.iterator.into_lifetime
+ratatui-core/src/text/line.rs - text::line::Line<'a>::style (line 334)	passes
+ratatui-core/src/text/line.rs - text::line::Line<'a>::styled (line 273)	missing	impl_arg.into.lifetime
+ratatui-core/src/text/line.rs - text::line::Line<'a>::styled_graphemes (line 455)	missing	impl_result.iterator.unnamed
+ratatui-core/src/text/line.rs - text::line::Line<'a>::width (line 433)	passes
+ratatui-core/src/text/masked.rs - text::masked::Masked (line 13)	missing	impl_arg.into.lifetime
+ratatui-core/src/text/span.rs - text::span::Span (line 44)	missing	impl_arg.into.lifetime
+ratatui-core/src/text/span.rs - text::span::Span (line 58)	missing	impl_arg.into.lifetime
+ratatui-core/src/text/span.rs - text::span::Span (line 73)	passes
+ratatui-core/src/text/span.rs - text::span::Span<'a>::content (line 181)	missing	impl_arg.into.lifetime
+ratatui-core/src/text/span.rs - text::span::Span<'a>::into_centered_line (line 342)	passes
+ratatui-core/src/text/span.rs - text::span::Span<'a>::into_left_aligned_line (line 322)	passes
+ratatui-core/src/text/span.rs - text::span::Span<'a>::into_right_aligned_line (line 362)	passes
+ratatui-core/src/text/span.rs - text::span::Span<'a>::patch_style (line 230)	passes
+ratatui-core/src/text/span.rs - text::span::Span<'a>::raw (line 125)	missing	impl_arg.into.lifetime
+ratatui-core/src/text/span.rs - text::span::Span<'a>::reset_style (line 254)	passes
+ratatui-core/src/text/span.rs - text::span::Span<'a>::style (line 207)	passes
+ratatui-core/src/text/span.rs - text::span::Span<'a>::styled (line 151)	missing	impl_arg.into.lifetime
+ratatui-core/src/text/span.rs - text::span::Span<'a>::styled_graphemes (line 285)	missing	impl_result.iterator.unnamed
+ratatui-core/src/text/text.rs - text::text::Text (line 114)	passes
+ratatui-core/src/text/text.rs - text::text::Text (line 133)	passes
+ratatui-core/src/text/text.rs - text::text::Text (line 151)	missing	lifetime.bound_sized
+ratatui-core/src/text/text.rs - text::text::Text (line 73)	missing	impl_arg.into.lifetime
+ratatui-core/src/text/text.rs - text::text::Text<'a>::alignment (line 409)	missing	type.struct.borrowed.public
+ratatui-core/src/text/text.rs - text::text::Text<'a>::alignment (line 423)	passes
+ratatui-core/src/text/text.rs - text::text::Text<'a>::centered (line 482)	passes
+ratatui-core/src/text/text.rs - text::text::Text<'a>::height (line 297)	passes
+ratatui-core/src/text/text.rs - text::text::Text<'a>::left_aligned (line 462)	passes
+ratatui-core/src/text/text.rs - text::text::Text<'a>::patch_style (line 349)	passes
+ratatui-core/src/text/text.rs - text::text::Text<'a>::push_line (line 529)	missing	impl_arg.into.lifetime
+ratatui-core/src/text/text.rs - text::text::Text<'a>::push_span (line 548)	missing	impl_arg.into.lifetime
+ratatui-core/src/text/text.rs - text::text::Text<'a>::raw (line 233)	missing	impl_arg.into.lifetime
+ratatui-core/src/text/text.rs - text::text::Text<'a>::reset_style (line 380)	passes
+ratatui-core/src/text/text.rs - text::text::Text<'a>::right_aligned (line 502)	passes
+ratatui-core/src/text/text.rs - text::text::Text<'a>::style (line 319)	passes
+ratatui-core/src/text/text.rs - text::text::Text<'a>::styled (line 259)	missing	impl_arg.into.lifetime
+ratatui-core/src/text/text.rs - text::text::Text<'a>::width (line 283)	passes
+ratatui-core/src/widgets/widget.rs - widgets::widget::Widget (line 56)	missing	generics.bound.own_trait.implemented
+ratatui-core/tests/rect.rs - clamp	passes
+ratatui-core/tests/rect.rs - inner	passes
+ratatui-core/tests/rect.rs - intersection	passes
+ratatui-core/tests/rect.rs - offset	passes
+ratatui-core/tests/rect.rs - outer	passes
+ratatui-widgets/src/as_ref.rs - as_ref::impl_as_ref (line 8)	passes
+ratatui-widgets/src/barchart.rs - barchart::BarChart (line 55)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart.rs - barchart::BarChart (line 77)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart.rs - barchart::BarChart<'a>::bar_gap (line 313)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart.rs - barchart::BarChart<'a>::data (line 215)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart.rs - barchart::BarChart<'a>::grouped (line 179)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart.rs - barchart::BarChart<'a>::horizontal (line 162)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart.rs - barchart::BarChart<'a>::max (line 249)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart.rs - barchart::BarChart<'a>::max (line 260)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart.rs - barchart::BarChart<'a>::new (line 137)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart/bar.rs - barchart::bar::Bar (line 24)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart/bar.rs - barchart::bar::Bar<'a>::label (line 110)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart/bar.rs - barchart::bar::Bar<'a>::label (line 119)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart/bar.rs - barchart::bar::Bar<'a>::new (line 52)	passes
+ratatui-widgets/src/barchart/bar.rs - barchart::bar::Bar<'a>::text_value (line 179)	passes
+ratatui-widgets/src/barchart/bar.rs - barchart::bar::Bar<'a>::with_label (line 73)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart/bar_group.rs - barchart::bar_group::BarGroup (line 15)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart/bar_group.rs - barchart::bar_group::BarGroup<'a>::label (line 74)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart/bar_group.rs - barchart::bar_group::BarGroup<'a>::label (line 83)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart/bar_group.rs - barchart::bar_group::BarGroup<'a>::new (line 33)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/barchart/bar_group.rs - barchart::bar_group::BarGroup<'a>::with_label (line 50)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/block.rs - block::Block (line 110)	missing	generics.rust_type
+ratatui-widgets/src/block.rs - block::Block (line 134)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/block.rs - block::Block (line 151)	passes
+ratatui-widgets/src/block.rs - block::Block (line 162)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/block.rs - block::Block (line 170)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/block.rs - block::Block (line 183)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/block.rs - block::Block (line 191)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/block.rs - block::Block<'a>::border_set (line 617)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/block.rs - block::Block<'a>::border_style (line 512)	passes
+ratatui-widgets/src/block.rs - block::Block<'a>::border_type (line 595)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/block.rs - block::Block<'a>::bordered (line 288)	passes
+ratatui-widgets/src/block.rs - block::Block<'a>::borders (line 574)	passes
+ratatui-widgets/src/block.rs - block::Block<'a>::inner (line 741)	missing	generics.rust_type
+ratatui-widgets/src/block.rs - block::Block<'a>::merge_borders (line 675)	passes
+ratatui-widgets/src/block.rs - block::Block<'a>::padding (line 638)	passes
+ratatui-widgets/src/block.rs - block::Block<'a>::padding (line 650)	passes
+ratatui-widgets/src/block.rs - block::Block<'a>::shadow (line 718)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/block.rs - block::Block<'a>::style (line 540)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/block.rs - block::Block<'a>::title (line 340)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/block.rs - block::Block<'a>::title_alignment (line 458)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/block.rs - block::Block<'a>::title_bottom (line 411)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/block.rs - block::Block<'a>::title_position (line 484)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/block.rs - block::Block<'a>::title_top (line 382)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/block.rs - block::TitlePosition (line 249)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/block/padding.rs - block::padding::Padding (line 12)	passes
+ratatui-widgets/src/block/shadow.rs - block::shadow::Shadow (line 34)	missing	dyn.by_blood
+ratatui-widgets/src/block/shadow.rs - block::shadow::Shadow::block (line 174)	passes
+ratatui-widgets/src/block/shadow.rs - block::shadow::Shadow::dark_shade (line 213)	passes
+ratatui-widgets/src/block/shadow.rs - block::shadow::Shadow::light_shade (line 187)	passes
+ratatui-widgets/src/block/shadow.rs - block::shadow::Shadow::medium_shade (line 200)	passes
+ratatui-widgets/src/block/shadow.rs - block::shadow::Shadow::overlay (line 155)	passes
+ratatui-widgets/src/block/shadow.rs - block::shadow::Shadow::symbol (line 233)	missing	lifetime.static_param
+ratatui-widgets/src/canvas.rs - canvas::Canvas (line 688)	missing	closure.in_type.generic
+ratatui-widgets/src/canvas.rs - canvas::Canvas<'a,F>::marker (line 824)	missing	closure.in_type.generic
+ratatui-widgets/src/canvas.rs - canvas::Context<'a>::new (line 546)	passes
+ratatui-widgets/src/canvas.rs - canvas::Painter<'_,'_>::bounds (line 486)	passes
+ratatui-widgets/src/canvas.rs - canvas::Painter<'_,'_>::get_point (line 427)	passes
+ratatui-widgets/src/canvas.rs - canvas::Painter<'_,'_>::paint (line 469)	passes
+ratatui-widgets/src/canvas/line.rs - canvas::line::Line (line 10)	missing	closure.in_type.generic
+ratatui-widgets/src/chart.rs - chart::Axis (line 29)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/chart.rs - chart::Axis<'a>::labels (line 100)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/chart.rs - chart::Axis<'a>::style (line 130)	passes
+ratatui-widgets/src/chart.rs - chart::Chart (line 486)	missing	type.object.vec.unnamed
+ratatui-widgets/src/chart.rs - chart::Chart<'a>::hidden_legend_constraints (line 675)	missing	type.object.vec.unnamed
+ratatui-widgets/src/chart.rs - chart::Chart<'a>::hidden_legend_constraints (line 686)	missing	type.object.vec.unnamed
+ratatui-widgets/src/chart.rs - chart::Chart<'a>::hidden_legend_constraints (line 697)	missing	type.object.vec.unnamed
+ratatui-widgets/src/chart.rs - chart::Chart<'a>::legend_position (line 731)	missing	type.object.vec.unnamed
+ratatui-widgets/src/chart.rs - chart::Chart<'a>::legend_position (line 739)	missing	type.object.vec.unnamed
+ratatui-widgets/src/chart.rs - chart::Chart<'a>::new (line 557)	missing	type.object.vec.unnamed
+ratatui-widgets/src/chart.rs - chart::Chart<'a>::new (line 566)	missing	type.object.vec.unnamed
+ratatui-widgets/src/chart.rs - chart::Chart<'a>::x_axis (line 619)	missing	type.object.vec.unnamed
+ratatui-widgets/src/chart.rs - chart::Chart<'a>::y_axis (line 643)	missing	type.object.vec.unnamed
+ratatui-widgets/src/chart.rs - chart::Dataset (line 312)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/chart.rs - chart::Dataset<'a>::style (line 421)	passes
+ratatui-widgets/src/clear.rs - clear::Clear (line 13)	missing	generics.rust_type
+ratatui-widgets/src/fill.rs - fill::Fill (line 18)	missing	lifetime.bound_sized
+ratatui-widgets/src/fill.rs - fill::Fill (line 39)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/gauge.rs - gauge::Gauge (line 30)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/gauge.rs - gauge::LineGauge (line 253)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/list.rs - list::List (line 49)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/list.rs - list::List (line 72)	missing	generics.rust_type
+ratatui-widgets/src/list.rs - list::List (line 96)	missing	lifetime.impl_for_some
+ratatui-widgets/src/list.rs - list::List<'a>::block (line 233)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/list.rs - list::List<'a>::direction (line 388)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/list.rs - list::List<'a>::highlight_spacing (line 365)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/list.rs - list::List<'a>::highlight_style (line 319)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/list.rs - list::List<'a>::highlight_symbol (line 294)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/list.rs - list::List<'a>::items (line 208)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/list.rs - list::List<'a>::new (line 155)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/list.rs - list::List<'a>::new (line 163)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/list.rs - list::List<'a>::new (line 177)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/list.rs - list::List<'a>::scroll_padding (line 408)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/list.rs - list::List<'a>::style (line 258)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/list.rs - list::List<'a>::style (line 271)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/list/item.rs - list::item::ListItem (line 22)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/list/item.rs - list::item::ListItem (line 29)	missing	lifetime.impl_for_some
+ratatui-widgets/src/list/item.rs - list::item::ListItem (line 39)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/list/item.rs - list::item::ListItem (line 49)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/list/item.rs - list::item::ListItem (line 61)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/list/item.rs - list::item::ListItem<'a>::height (line 169)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/list/item.rs - list::item::ListItem<'a>::height (line 178)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/list/item.rs - list::item::ListItem<'a>::new (line 105)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/list/item.rs - list::item::ListItem<'a>::new (line 87)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/list/item.rs - list::item::ListItem<'a>::new (line 95)	missing	lifetime.impl_for_some
+ratatui-widgets/src/list/item.rs - list::item::ListItem<'a>::style (line 136)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/list/item.rs - list::item::ListItem<'a>::style (line 147)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/list/item.rs - list::item::ListItem<'a>::width (line 192)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/list/item.rs - list::item::ListItem<'a>::width (line 199)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/list/state.rs - list::state::ListState (line 22)	missing	generics.rust_type
+ratatui-widgets/src/list/state.rs - list::state::ListState::offset (line 89)	passes
+ratatui-widgets/src/list/state.rs - list::state::ListState::offset_mut (line 103)	missing	type.ref_mut.number.result
+ratatui-widgets/src/list/state.rs - list::state::ListState::scroll_down_by (line 242)	passes
+ratatui-widgets/src/list/state.rs - list::state::ListState::scroll_up_by (line 261)	passes
+ratatui-widgets/src/list/state.rs - list::state::ListState::select (line 151)	passes
+ratatui-widgets/src/list/state.rs - list::state::ListState::select_first (line 207)	passes
+ratatui-widgets/src/list/state.rs - list::state::ListState::select_last (line 224)	passes
+ratatui-widgets/src/list/state.rs - list::state::ListState::select_next (line 171)	passes
+ratatui-widgets/src/list/state.rs - list::state::ListState::select_previous (line 189)	passes
+ratatui-widgets/src/list/state.rs - list::state::ListState::selected (line 119)	passes
+ratatui-widgets/src/list/state.rs - list::state::ListState::selected_mut (line 135)	missing	type.ref_mut.option.result
+ratatui-widgets/src/list/state.rs - list::state::ListState::with_offset (line 57)	passes
+ratatui-widgets/src/list/state.rs - list::state::ListState::with_selected (line 74)	passes
+ratatui-widgets/src/logo.rs - logo::RatatuiLogo (line 27)	missing	generics.rust_type
+ratatui-widgets/src/logo.rs - logo::RatatuiLogo (line 44)	missing	generics.rust_type
+ratatui-widgets/src/logo.rs - logo::RatatuiLogo::new (line 93)	passes
+ratatui-widgets/src/logo.rs - logo::RatatuiLogo::size (line 106)	passes
+ratatui-widgets/src/logo.rs - logo::RatatuiLogo::small (line 134)	passes
+ratatui-widgets/src/logo.rs - logo::RatatuiLogo::tiny (line 121)	passes
+ratatui-widgets/src/paragraph.rs - paragraph::Paragraph (line 52)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/paragraph.rs - paragraph::Paragraph<'a>::alignment (line 248)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/paragraph.rs - paragraph::Paragraph<'a>::block (line 169)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/paragraph.rs - paragraph::Paragraph<'a>::centered (line 282)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/paragraph.rs - paragraph::Paragraph<'a>::left_aligned (line 266)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/paragraph.rs - paragraph::Paragraph<'a>::new (line 138)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/paragraph.rs - paragraph::Paragraph<'a>::right_aligned (line 298)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/paragraph.rs - paragraph::Paragraph<'a>::style (line 190)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/paragraph.rs - paragraph::Paragraph<'a>::wrap (line 210)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/paragraph.rs - paragraph::Wrap (line 95)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/scrollbar.rs - scrollbar::Scrollbar (line 41)	missing	generics.rust_type
+ratatui-widgets/src/sparkline.rs - sparkline::Sparkline (line 51)	missing	impl_arg.iterator.into
+ratatui-widgets/src/sparkline.rs - sparkline::Sparkline<'a>::data (line 169)	missing	impl_arg.iterator.into
+ratatui-widgets/src/sparkline.rs - sparkline::Sparkline<'a>::data (line 183)	missing	impl_arg.iterator.into
+ratatui-widgets/src/sparkline.rs - sparkline::Sparkline<'a>::data (line 195)	missing	impl_arg.iterator.into
+ratatui-widgets/src/table.rs - table::Table (line 116)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table.rs - table::Table (line 146)	missing	lifetime.impl_for_some
+ratatui-widgets/src/table.rs - table::Table (line 166)	missing	lifetime.impl_for_some
+ratatui-widgets/src/table.rs - table::Table (line 182)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table.rs - table::Table (line 201)	missing	generics.rust_type
+ratatui-widgets/src/table.rs - table::Table (line 77)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table.rs - table::Table<'a>::block (line 479)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table.rs - table::Table<'a>::cell_highlight_style (line 628)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table.rs - table::Table<'a>::column_highlight_style (line 603)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table.rs - table::Table<'a>::column_spacing (line 456)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table.rs - table::Table<'a>::flex (line 707)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table.rs - table::Table<'a>::footer (line 399)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table.rs - table::Table<'a>::header (line 376)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table.rs - table::Table<'a>::highlight_spacing (line 681)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table.rs - table::Table<'a>::highlight_style (line 549)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table.rs - table::Table<'a>::highlight_symbol (line 647)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/table.rs - table::Table<'a>::new (line 307)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table.rs - table::Table<'a>::row_highlight_style (line 578)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table.rs - table::Table<'a>::rows (line 350)	missing	impl_arg.iterator.object
+ratatui-widgets/src/table.rs - table::Table<'a>::style (line 506)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table.rs - table::Table<'a>::style (line 519)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table.rs - table::Table<'a>::widths (line 427)	missing	impl_arg.iterator.into
+ratatui-widgets/src/table/cell.rs - table::cell::Cell (line 20)	missing	lifetime.impl_for_some
+ratatui-widgets/src/table/cell.rs - table::cell::Cell (line 40)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/table/cell.rs - table::cell::Cell<'a>::column_span (line 124)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table/cell.rs - table::cell::Cell<'a>::content (line 97)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/table/cell.rs - table::cell::Cell<'a>::new (line 65)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/table/cell.rs - table::cell::Cell<'a>::style (line 151)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/table/cell.rs - table::cell::Cell<'a>::style (line 161)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/table/row.rs - table::row::Row (line 21)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table/row.rs - table::row::Row (line 29)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table/row.rs - table::row::Row (line 41)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table/row.rs - table::row::Row (line 54)	missing	lifetime.impl_for_some
+ratatui-widgets/src/table/row.rs - table::row::Row (line 63)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table/row.rs - table::row::Row<'a>::bottom_margin (line 192)	passes
+ratatui-widgets/src/table/row.rs - table::row::Row<'a>::cells (line 122)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table/row.rs - table::row::Row<'a>::height (line 152)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table/row.rs - table::row::Row<'a>::new (line 91)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table/row.rs - table::row::Row<'a>::style (line 216)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table/row.rs - table::row::Row<'a>::style (line 226)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/table/row.rs - table::row::Row<'a>::top_margin (line 172)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState (line 26)	missing	generics.rust_type
+ratatui-widgets/src/table/state.rs - table::state::TableState::new (line 66)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::offset (line 165)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::offset_mut (line 179)	missing	type.ref_mut.number.result
+ratatui-widgets/src/table/state.rs - table::state::TableState::scroll_down_by (line 469)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::scroll_left_by (line 525)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::scroll_right_by (line 507)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::scroll_up_by (line 488)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::select (line 275)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::select_cell (line 307)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::select_column (line 292)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::select_first (line 402)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::select_first_column (line 419)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::select_last (line 435)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::select_last_column (line 452)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::select_next (line 330)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::select_next_column (line 348)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::select_previous (line 365)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::select_previous_column (line 383)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::selected (line 195)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::selected_cell (line 226)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::selected_column (line 211)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::selected_column_mut (line 260)	missing	type.ref_mut.option.result
+ratatui-widgets/src/table/state.rs - table::state::TableState::selected_mut (line 244)	missing	type.ref_mut.option.result
+ratatui-widgets/src/table/state.rs - table::state::TableState::with_offset (line 85)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::with_selected (line 102)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::with_selected_cell (line 141)	passes
+ratatui-widgets/src/table/state.rs - table::state::TableState::with_selected_column (line 122)	passes
+ratatui-widgets/src/tabs.rs - tabs::Tabs (line 28)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/tabs.rs - tabs::Tabs (line 45)	missing	lifetime.impl_for_some
+ratatui-widgets/src/tabs.rs - tabs::Tabs<'_>::default (line 84)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/tabs.rs - tabs::Tabs<'_>::width (line 458)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/tabs.rs - tabs::Tabs<'_>::width_cjk (line 486)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/tabs.rs - tabs::Tabs<'a>::divider (line 264)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/tabs.rs - tabs::Tabs<'a>::divider (line 271)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/tabs.rs - tabs::Tabs<'a>::new (line 115)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/tabs.rs - tabs::Tabs<'a>::new (line 122)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/tabs.rs - tabs::Tabs<'a>::padding (line 292)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/tabs.rs - tabs::Tabs<'a>::padding (line 298)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/tabs.rs - tabs::Tabs<'a>::padding_left (line 321)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/tabs.rs - tabs::Tabs<'a>::padding_right (line 342)	missing	impl_arg.into.lifetime
+ratatui-widgets/src/tabs.rs - tabs::Tabs<'a>::select (line 208)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/tabs.rs - tabs::Tabs<'a>::select (line 216)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/tabs.rs - tabs::Tabs<'a>::titles (line 160)	missing	impl_arg.iterator.into_lifetime
+ratatui-widgets/src/tabs.rs - tabs::Tabs<'a>::titles (line 168)	missing	impl_arg.iterator.into_lifetime
+ratatui/src/prelude.rs - prelude (line 20)	passes
+ratatui/src/widgets.rs - widgets (line 198)	missing	generics.rust_type
+ratatui/src/widgets.rs - widgets (line 215)	missing	generics.rust_type
+ratatui/src/widgets.rs - widgets (line 240)	missing	generics.rust_type
+ratatui/src/widgets.rs - widgets (line 261)	missing	generics.bound.own_trait.implemented
+ratatui/src/widgets.rs - widgets (line 363)	missing	generics.bound.own_trait.implemented
+ratatui/src/widgets.rs - widgets (line 387)	missing	generics.bound.own_trait.implemented
+ratatui/src/widgets.rs - widgets (line 415)	missing	generics.bound.own_trait.implemented
+ratatui/src/widgets.rs - widgets (line 463)	missing	generics.bound.own_trait.implemented
+ratatui_core::backend::test::tests::append_lines_at_last_line	missing	type.enum.empty
+ratatui_core::backend::test::tests::append_lines_not_at_last_line	missing	type.enum.empty
+ratatui_core::backend::test::tests::append_lines_truncates_beyond_u16_max	missing	type.enum.empty
+ratatui_core::backend::test::tests::append_multiple_lines_not_at_last_line	missing	type.enum.empty
+ratatui_core::backend::test::tests::append_multiple_lines_past_last_line	missing	type.enum.empty
+ratatui_core::backend::test::tests::append_multiple_lines_where_cursor_appends_height_lines	missing	type.enum.empty
+ratatui_core::backend::test::tests::append_multiple_lines_where_cursor_at_end_appends_height_lines	missing	type.enum.empty
+ratatui_core::backend::test::tests::append_multiple_lines_where_cursor_at_end_appends_more_than_height_lines	missing	type.enum.empty
+ratatui_core::backend::test::tests::assert_buffer	passes
+ratatui_core::backend::test::tests::assert_buffer_panics	passes
+ratatui_core::backend::test::tests::assert_cursor_position	passes
+ratatui_core::backend::test::tests::assert_scrollback_panics	passes
+ratatui_core::backend::test::tests::buffer	passes
+ratatui_core::backend::test::tests::clear	missing	type.enum.empty
+ratatui_core::backend::test::tests::clear_region_after_cursor	missing	type.enum.empty
+ratatui_core::backend::test::tests::clear_region_all	missing	type.enum.empty
+ratatui_core::backend::test::tests::clear_region_before_cursor	missing	type.enum.empty
+ratatui_core::backend::test::tests::clear_region_current_line	missing	type.enum.empty
+ratatui_core::backend::test::tests::clear_region_until_new_line	missing	type.enum.empty
+ratatui_core::backend::test::tests::display	passes
+ratatui_core::backend::test::tests::draw	missing	impl_arg.iterator.lazy
+ratatui_core::backend::test::tests::flush	missing	type.enum.empty
+ratatui_core::backend::test::tests::get_cursor_position	missing	type.enum.empty
+ratatui_core::backend::test::tests::hide_cursor	missing	type.enum.empty
+ratatui_core::backend::test::tests::new	passes
+ratatui_core::backend::test::tests::resize	passes
+ratatui_core::backend::test::tests::set_cursor_position	missing	type.enum.empty
+ratatui_core::backend::test::tests::show_cursor	missing	type.enum.empty
+ratatui_core::backend::test::tests::size	missing	type.enum.empty
+ratatui_core::backend::tests::clear_type_from_str	passes
+ratatui_core::backend::tests::clear_type_tostring	passes
+ratatui_core::buffer::buffer::tests::control_sequence_rendered_full	passes
+ratatui_core::buffer::buffer::tests::control_sequence_rendered_partially	passes
+ratatui_core::buffer::buffer::tests::debug_empty_buffer	missing	trait.debug
+ratatui_core::buffer::buffer::tests::debug_grapheme_override	missing	trait.debug
+ratatui_core::buffer::buffer::tests::debug_some_example	missing	trait.debug
+ratatui_core::buffer::buffer::tests::diff_clears_trailing_cell_for_wide_grapheme	missing	type.object.vec.unnamed
+ratatui_core::buffer::buffer::tests::diff_empty_empty	missing	type.object.vec.unnamed
+ratatui_core::buffer::buffer::tests::diff_empty_filled	missing	lifetime.bound_sized
+ratatui_core::buffer::buffer::tests::diff_filled_filled	missing	type.object.vec.unnamed
+ratatui_core::buffer::buffer::tests::diff_ignores_style_only_changes_in_trailing_cells	missing	type.object.vec.unnamed
+ratatui_core::buffer::buffer::tests::diff_multi_width	missing	type.object.vec.unnamed
+ratatui_core::buffer::buffer::tests::diff_multi_width_offset	missing	type.object.vec.unnamed
+ratatui_core::buffer::buffer::tests::diff_single_width	missing	type.object.vec.unnamed
+ratatui_core::buffer::buffer::tests::diff_skip	missing	type.object.vec.unnamed
+ratatui_core::buffer::buffer::tests::index	missing	lifetime.impl_for_some
+ratatui_core::buffer::buffer::tests::index_mut	missing	lifetime.impl_for_some
+ratatui_core::buffer::buffer::tests::index_mut_out_of_bounds_panics	missing	lifetime.impl_for_some
+ratatui_core::buffer::buffer::tests::index_of_panics_on_out_of_bounds	passes
+ratatui_core::buffer::buffer::tests::index_out_of_bounds_panics	missing	lifetime.impl_for_some
+ratatui_core::buffer::buffer::tests::index_pos_of_u16_max	passes
+ratatui_core::buffer::buffer::tests::it_translates_to_and_from_coordinates	passes
+ratatui_core::buffer::buffer::tests::merge	passes
+ratatui_core::buffer::buffer::tests::merge_diff_forcedwidth	missing	type.object.vec.unnamed
+ratatui_core::buffer::buffer::tests::merge_diff_idempotent	missing	type.object.vec.unnamed
+ratatui_core::buffer::buffer::tests::merge_diff_image_sequences	missing	type.object.vec.unnamed
+ratatui_core::buffer::buffer::tests::merge_diff_link	missing	type.object.vec.unnamed
+ratatui_core::buffer::buffer::tests::merge_diff_split_link	missing	type.object.vec.unnamed
+ratatui_core::buffer::buffer::tests::merge_skip	missing	type.enum.object.construct
+ratatui_core::buffer::buffer::tests::merge_with_offset	passes
+ratatui_core::buffer::buffer::tests::renders_emoji	passes
+ratatui_core::buffer::buffer::tests::set_line_raw	passes
+ratatui_core::buffer::buffer::tests::set_line_styled	missing	type.struct.mixed
+ratatui_core::buffer::buffer::tests::set_string	passes
+ratatui_core::buffer::buffer::tests::set_string_combining_vs_halfwidth_dakuten	passes
+ratatui_core::buffer::buffer::tests::set_string_double_width	passes
+ratatui_core::buffer::buffer::tests::set_string_halfwidth_katakana_with_dakuten	passes
+ratatui_core::buffer::buffer::tests::set_string_multi_width_overwrite	passes
+ratatui_core::buffer::buffer::tests::set_string_zero_width	missing	trait.for_std_type
+ratatui_core::buffer::buffer::tests::set_style	passes
+ratatui_core::buffer::buffer::tests::set_style_does_not_panic_when_out_of_area	passes
+ratatui_core::buffer::buffer::tests::test_cell	passes
+ratatui_core::buffer::buffer::tests::test_cell_mut	passes
+ratatui_core::buffer::buffer::tests::with_lines	missing	impl_arg.iterator.into_lifetime
+ratatui_core::buffer::buffer::tests::with_lines_accepts_into_lines	missing	impl_arg.iterator.into_lifetime
+ratatui_core::buffer::cell::tests::cell_eq	passes
+ratatui_core::buffer::cell::tests::cell_ne	passes
+ratatui_core::buffer::cell::tests::default	passes
+ratatui_core::buffer::cell::tests::empty	missing	const.associated
+ratatui_core::buffer::cell::tests::new	missing	lifetime.static_param
+ratatui_core::buffer::cell::tests::reset	missing	type.struct.mixed
+ratatui_core::buffer::cell::tests::set_always_update	missing	type.enum.object.construct
+ratatui_core::buffer::cell::tests::set_bg	missing	type.struct.mixed
+ratatui_core::buffer::cell::tests::set_char	passes
+ratatui_core::buffer::cell::tests::set_fg	missing	type.struct.mixed
+ratatui_core::buffer::cell::tests::set_skip	missing	type.enum.object.construct
+ratatui_core::buffer::cell::tests::set_style	missing	type.struct.mixed
+ratatui_core::buffer::cell::tests::set_symbol	passes
+ratatui_core::buffer::cell::tests::style	passes
+ratatui_core::buffer::cell_width::tests::combining_dakuten_no_special_handling	missing	trait.for_std_type
+ratatui_core::buffer::cell_width::tests::combining_handakuten_no_special_handling	missing	trait.for_std_type
+ratatui_core::buffer::cell_width::tests::empty	missing	trait.for_std_type
+ratatui_core::buffer::cell_width::tests::halfwidth_dakuten_alone	missing	trait.for_std_type
+ratatui_core::buffer::cell_width::tests::halfwidth_handakuten_alone	missing	trait.for_std_type
+ratatui_core::buffer::cell_width::tests::halfwidth_katakana_with_dakuten	missing	trait.for_std_type
+ratatui_core::buffer::cell_width::tests::halfwidth_katakana_with_handakuten	missing	trait.for_std_type
+ratatui_core::buffer::cell_width::tests::mixed_text_unchanged	missing	trait.for_std_type
+ratatui_core::buffer::cell_width::tests::non_katakana_with_halfwidth_dakuten	missing	trait.for_std_type
+ratatui_core::buffer::cell_width::tests::wide_char	missing	trait.for_std_type
+ratatui_core::buffer::diff::tests::all_cells_changed	passes
+ratatui_core::buffer::diff::tests::always_update_cells_are_emitted_even_when_identical	missing	type.enum.object.construct
+ratatui_core::buffer::diff::tests::deprecated_skip_field_is_respected	passes
+ratatui_core::buffer::diff::tests::empty_buffers_yield_no_diffs	passes
+ratatui_core::buffer::diff::tests::forced_width_skips_trailing	missing	type.enum.object.construct
+ratatui_core::buffer::diff::tests::forced_width_takes_precedence_over_deprecated_skip	missing	type.enum.object.construct
+ratatui_core::buffer::diff::tests::identical_buffers_yield_no_diffs	passes
+ratatui_core::buffer::diff::tests::mismatched_widths_panics	passes
+ratatui_core::buffer::diff::tests::no_force_update_when_wide_char_has_default_style	passes
+ratatui_core::buffer::diff::tests::shrinking_wide_glyph_clears_trailing_background	passes
+ratatui_core::buffer::diff::tests::shrinking_wide_glyph_clears_trailing_cell	passes
+ratatui_core::buffer::diff::tests::single_cell_change	passes
+ratatui_core::buffer::diff::tests::skip_cells_are_skipped	missing	type.enum.object.construct
+ratatui_core::buffer::diff::tests::trailing_range_cell_style_change_is_emitted	passes
+ratatui_core::buffer::diff::tests::trailing_range_wide_char_trailing_not_corrupted	passes
+ratatui_core::buffer::diff::tests::uncovered_trailing_cells_emitted_when_wide_char_style_changes	passes
+ratatui_core::buffer::diff::tests::uncovered_trailing_cells_emitted_when_wide_chars_partially_replaced	passes
+ratatui_core::buffer::diff::tests::vs16_trailing_cell_unchanged	passes
+ratatui_core::layout::alignment::tests::alignment_from_str	passes
+ratatui_core::layout::alignment::tests::alignment_to_string	passes
+ratatui_core::layout::alignment::tests::vertical_alignment_from_str	passes
+ratatui_core::layout::alignment::tests::vertical_alignment_to_string	passes
+ratatui_core::layout::constraint::tests::apply	passes
+ratatui_core::layout::constraint::tests::default	passes
+ratatui_core::layout::constraint::tests::from_fills	passes
+ratatui_core::layout::constraint::tests::from_lengths	passes
+ratatui_core::layout::constraint::tests::from_maxes	passes
+ratatui_core::layout::constraint::tests::from_mins	passes
+ratatui_core::layout::constraint::tests::from_percentages	passes
+ratatui_core::layout::constraint::tests::from_ratios	passes
+ratatui_core::layout::constraint::tests::to_string	passes
+ratatui_core::layout::direction::tests::direction_from_str	passes
+ratatui_core::layout::direction::tests::direction_to_string	passes
+ratatui_core::layout::direction::tests::other	passes
+ratatui_core::layout::layout::tests::split::constraint_length	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::constraint_specification_tests_for_priority	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::constraint_specification_tests_for_priority_with_spacing	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::edge_cases	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::fill	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::fill_overlap	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::fill_spacing	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::fill_vs_flex	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::fixed_with_50_width	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::flex_constraint	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::flex_overlap	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::flex_spacing	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::flex_spacing_lower_priority_than_user_spacing	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::legacy_vs_default	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::length	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::length_is_higher_priority	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::length_is_higher_priority_in_flex	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::max	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::min	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::min_max	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::percentage	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::percentage_parameterized	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::percentage_spacebetween	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::percentage_start	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::ratio	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::ratio_spacebetween	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::ratio_start	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::split_with_spacers_and_overlap	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::split_with_spacers_and_spacing	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::split_with_spacers_and_too_much_spacing	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::split_with_spacers_no_spacing	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::table_length	missing	type.std.rc.value
+ratatui_core::layout::layout::tests::split::vertical_split_by_height	missing	type.std.rc.value
+ratatui_core::layout::margin::tests::from_u16	passes
+ratatui_core::layout::margin::tests::margin_new	passes
+ratatui_core::layout::margin::tests::margin_to_string	passes
+ratatui_core::layout::offset::tests::constants_match_expected_values	missing	const.associated
+ratatui_core::layout::offset::tests::from_position_converts_coordinates	passes
+ratatui_core::layout::offset::tests::new_sets_components	passes
+ratatui_core::layout::position::tests::add_and_subtract_offset	passes
+ratatui_core::layout::position::tests::add_assign_and_sub_assign_offset	missing	method.value.of_data.mut
+ratatui_core::layout::position::tests::from_rect	passes
+ratatui_core::layout::position::tests::from_tuple	passes
+ratatui_core::layout::position::tests::into_tuple	missing	trait.for_std_type
+ratatui_core::layout::position::tests::new	passes
+ratatui_core::layout::position::tests::offset_clamps_to_bounds	passes
+ratatui_core::layout::position::tests::offset_moves_position	passes
+ratatui_core::layout::position::tests::to_string	passes
+ratatui_core::layout::rect::iter::tests::columns	passes
+ratatui_core::layout::rect::iter::tests::columns_back	passes
+ratatui_core::layout::rect::iter::tests::columns_max	passes
+ratatui_core::layout::rect::iter::tests::columns_meet_in_the_middle	passes
+ratatui_core::layout::rect::iter::tests::columns_min	passes
+ratatui_core::layout::rect::iter::tests::positions	passes
+ratatui_core::layout::rect::iter::tests::positions_zero_by_zero	passes
+ratatui_core::layout::rect::iter::tests::positions_zero_height	passes
+ratatui_core::layout::rect::iter::tests::positions_zero_width	passes
+ratatui_core::layout::rect::iter::tests::rows	passes
+ratatui_core::layout::rect::iter::tests::rows_back	passes
+ratatui_core::layout::rect::iter::tests::rows_meet_in_the_middle	passes
+ratatui_core::layout::rect::ops::tests::add_assign_offset	missing	method.value.of_data.mut
+ratatui_core::layout::rect::ops::tests::add_offset	passes
+ratatui_core::layout::rect::ops::tests::sub_assign_offset	missing	method.value.of_data.mut
+ratatui_core::layout::rect::ops::tests::sub_offset	passes
+ratatui_core::layout::rect::tests::area	passes
+ratatui_core::layout::rect::tests::as_position	passes
+ratatui_core::layout::rect::tests::as_size	passes
+ratatui_core::layout::rect::tests::bottom	passes
+ratatui_core::layout::rect::tests::centered	passes
+ratatui_core::layout::rect::tests::centered_horizontally	passes
+ratatui_core::layout::rect::tests::centered_vertically	passes
+ratatui_core::layout::rect::tests::clamp	passes
+ratatui_core::layout::rect::tests::columns	passes
+ratatui_core::layout::rect::tests::contains	passes
+ratatui_core::layout::rect::tests::from_position_and_size	passes
+ratatui_core::layout::rect::tests::from_size	passes
+ratatui_core::layout::rect::tests::inner	passes
+ratatui_core::layout::rect::tests::intersection	passes
+ratatui_core::layout::rect::tests::intersection_underflow	passes
+ratatui_core::layout::rect::tests::intersects	passes
+ratatui_core::layout::rect::tests::is_empty	passes
+ratatui_core::layout::rect::tests::layout	missing	generics.const.open
+ratatui_core::layout::rect::tests::layout_invalid_number_of_rects	missing	generics.const.open
+ratatui_core::layout::rect::tests::layout_vec	missing	impl_arg.iterator.into
+ratatui_core::layout::rect::tests::left	passes
+ratatui_core::layout::rect::tests::mutual_intersect	passes
+ratatui_core::layout::rect::tests::negative_offset	passes
+ratatui_core::layout::rect::tests::negative_offset_saturate	passes
+ratatui_core::layout::rect::tests::new	passes
+ratatui_core::layout::rect::tests::offset	passes
+ratatui_core::layout::rect::tests::offset_saturate_max	passes
+ratatui_core::layout::rect::tests::outer	passes
+ratatui_core::layout::rect::tests::resize_clamps_at_bounds	passes
+ratatui_core::layout::rect::tests::resize_updates_size	passes
+ratatui_core::layout::rect::tests::right	passes
+ratatui_core::layout::rect::tests::rows	passes
+ratatui_core::layout::rect::tests::size_preservation	passes
+ratatui_core::layout::rect::tests::size_truncation	passes
+ratatui_core::layout::rect::tests::split	missing	generics.const.open
+ratatui_core::layout::rect::tests::split_invalid_number_of_recs	missing	generics.const.open
+ratatui_core::layout::rect::tests::to_string	passes
+ratatui_core::layout::rect::tests::top	passes
+ratatui_core::layout::rect::tests::try_layout	missing	generics.const.open
+ratatui_core::layout::rect::tests::try_layout_invalid_number_of_rects	missing	generics.const.open
+ratatui_core::layout::rect::tests::union	passes
+ratatui_core::layout::size::tests::area	passes
+ratatui_core::layout::size::tests::display	passes
+ratatui_core::layout::size::tests::from_rect	passes
+ratatui_core::layout::size::tests::from_tuple	passes
+ratatui_core::layout::size::tests::new	passes
+ratatui_core::layout::size::tests::to_tuple	missing	trait.for_std_type
+ratatui_core::style::color::tests::display	passes
+ratatui_core::style::color::tests::from_ansi_color	passes
+ratatui_core::style::color::tests::from_indexed_color	passes
+ratatui_core::style::color::tests::from_invalid_colors	passes
+ratatui_core::style::color::tests::from_rgb_color	passes
+ratatui_core::style::color::tests::from_u32	passes
+ratatui_core::style::color::tests::test_from_array_and_tuple_conversions	missing	trait.from.same_name
+ratatui_core::style::stylize::tests::all_chained	missing	trait.for_std_type
+ratatui_core::style::stylize::tests::bg	missing	trait.for_std_type
+ratatui_core::style::stylize::tests::color_modifier	missing	trait.for_std_type
+ratatui_core::style::stylize::tests::cow_string_styled	missing	trait.for_std_type
+ratatui_core::style::stylize::tests::fg	missing	trait.for_std_type
+ratatui_core::style::stylize::tests::fg_bg	missing	trait.for_std_type
+ratatui_core::style::stylize::tests::other_primitives_styled	missing	trait.for_std_type
+ratatui_core::style::stylize::tests::repeated_attributes	missing	trait.for_std_type
+ratatui_core::style::stylize::tests::reset	missing	trait.for_std_type
+ratatui_core::style::stylize::tests::str_styled	missing	trait.for_std_type
+ratatui_core::style::stylize::tests::string_styled	missing	trait.for_std_type
+ratatui_core::style::stylize::tests::temporary_string_styled	missing	trait.for_std_type
+ratatui_core::style::tests::add_modifier_can_be_stylized	passes
+ratatui_core::style::tests::bg_can_be_stylized	passes
+ratatui_core::style::tests::combine_individual_modifiers	passes
+ratatui_core::style::tests::combined_patch_gives_same_result_as_individual_patch	passes
+ratatui_core::style::tests::debug	missing	trait.debug
+ratatui_core::style::tests::fg_can_be_stylized	passes
+ratatui_core::style::tests::from_color	passes
+ratatui_core::style::tests::from_color_color	passes
+ratatui_core::style::tests::from_color_color_modifier	missing	type.tuple.object.param
+ratatui_core::style::tests::from_color_color_modifier_modifier	missing	type.tuple.object.param
+ratatui_core::style::tests::from_color_modifier	missing	type.tuple.object.param
+ratatui_core::style::tests::from_modifier	passes
+ratatui_core::style::tests::from_modifier_modifier	missing	type.tuple.object.param
+ratatui_core::style::tests::has_modifier_checks	passes
+ratatui_core::style::tests::modifier_debug	missing	trait.debug
+ratatui_core::style::tests::remove_modifier_can_be_stylized	passes
+ratatui_core::symbols::border::tests::default	missing	const.free
+ratatui_core::symbols::border::tests::double	missing	const.free
+ratatui_core::symbols::border::tests::empty	missing	const.free
+ratatui_core::symbols::border::tests::full	missing	const.free
+ratatui_core::symbols::border::tests::heavy_double_dashed	missing	const.free
+ratatui_core::symbols::border::tests::heavy_quadruple_dashed	missing	const.free
+ratatui_core::symbols::border::tests::heavy_triple_dashed	missing	const.free
+ratatui_core::symbols::border::tests::light_double_dashed	missing	const.free
+ratatui_core::symbols::border::tests::light_quadruple_dashed	missing	const.free
+ratatui_core::symbols::border::tests::light_triple_dashed	missing	const.free
+ratatui_core::symbols::border::tests::one_eighth_tall	missing	const.free
+ratatui_core::symbols::border::tests::one_eighth_wide	missing	const.free
+ratatui_core::symbols::border::tests::plain	missing	const.free
+ratatui_core::symbols::border::tests::proportional_tall	missing	const.free
+ratatui_core::symbols::border::tests::proportional_wide	missing	const.free
+ratatui_core::symbols::border::tests::quadrant_inside	missing	const.free
+ratatui_core::symbols::border::tests::quadrant_outside	missing	const.free
+ratatui_core::symbols::border::tests::rounded	missing	const.free
+ratatui_core::symbols::border::tests::thick	missing	const.free
+ratatui_core::symbols::line::tests::default	missing	const.free
+ratatui_core::symbols::line::tests::double	missing	const.free
+ratatui_core::symbols::line::tests::normal	missing	const.free
+ratatui_core::symbols::line::tests::rounded	missing	const.free
+ratatui_core::symbols::line::tests::thick	missing	const.free
+ratatui_core::symbols::marker::tests::marker_from_str	passes
+ratatui_core::symbols::marker::tests::marker_tostring	passes
+ratatui_core::symbols::merge::tests::exact_merge_strategy	passes
+ratatui_core::symbols::merge::tests::fuzzy_merge_strategy	passes
+ratatui_core::symbols::merge::tests::replace_merge_strategy	passes
+ratatui_core::terminal::backend::tests::backend_mut_allows_mutating_backend_state	missing	generics.rust_type
+ratatui_core::terminal::backend::tests::backend_returns_shared_reference	missing	generics.rust_type
+ratatui_core::terminal::backend::tests::size_queries_underlying_backend_size	missing	generics.rust_type
+ratatui_core::terminal::buffers::tests::clear_fixed_full_width_not_at_bottom	missing	generics.rust_type
+ratatui_core::terminal::buffers::tests::clear_fixed_respects_non_full_width_viewport	missing	generics.rust_type
+ratatui_core::terminal::buffers::tests::get_frame_uses_current_viewport_and_frame_count	missing	generics.rust_type
+ratatui_core::terminal::cursor::tests::get_cursor_position_queries_backend	missing	generics.rust_type
+ratatui_core::terminal::init::tests::with_options_inline_clamps_height_to_terminal	missing	generics.rust_type
+ratatui_core::terminal::inline::tests::no_scrolling_regions::insert_before_is_noop_for_non_inline_viewports	missing	generics.rust_type
+ratatui_core::terminal::inline::tests::no_scrolling_regions::insert_before_pushes_viewport_down_when_space_available	missing	generics.rust_type
+ratatui_core::terminal::inline::tests::no_scrolling_regions::insert_before_scrolls_when_viewport_is_at_bottom	missing	generics.rust_type
+ratatui_core::terminal::inline::tests::no_scrolling_regions::insert_before_then_draw_repaints_cleared_viewport	missing	generics.rust_type
+ratatui_core::terminal::render::tests::draw_inline_completed_frame_reports_terminal_size	missing	generics.rust_type
+ratatui_core::terminal::render::tests::draw_returns_completed_frame_for_current_render_pass	missing	generics.rust_type
+ratatui_core::terminal::render::tests::draw_uses_fixed_viewport_coordinates	missing	generics.rust_type
+ratatui_core::terminal::resize::tests::resize_inline_clamps_height_to_terminal_height	missing	generics.rust_type
+ratatui_core::terminal::resize::tests::resize_inline_clears_screen_on_horizontal_shrink	missing	generics.rust_type
+ratatui_core::terminal::viewport::tests::viewport_to_string	passes
+ratatui_core::text::grapheme::tests::new	missing	type.struct.borrowed.public
+ratatui_core::text::grapheme::tests::set_style	passes
+ratatui_core::text::grapheme::tests::style	passes
+ratatui_core::text::grapheme::tests::stylize	passes
+ratatui_core::text::line::tests::add_assign_span	missing	lifetime.links_params
+ratatui_core::text::line::tests::add_line	passes
+ratatui_core::text::line::tests::add_span	passes
+ratatui_core::text::line::tests::alignment	missing	type.struct.borrowed.public
+ratatui_core::text::line::tests::centered	missing	type.struct.borrowed.public
+ratatui_core::text::line::tests::collect	missing	lifetime.impl_for_some
+ratatui_core::text::line::tests::debug	missing	trait.debug
+ratatui_core::text::line::tests::display_line_from_styled_span	passes
+ratatui_core::text::line::tests::display_line_from_vec	passes
+ratatui_core::text::line::tests::display_styled_line	passes
+ratatui_core::text::line::tests::extend	missing	impl_arg.iterator.object
+ratatui_core::text::line::tests::from_iter	missing	lifetime.impl_for_some
+ratatui_core::text::line::tests::from_slice_of_spans	missing	type.slice.object.param
+ratatui_core::text::line::tests::from_slice_of_strings	missing	impl_arg.into.lifetime
+ratatui_core::text::line::tests::from_slice_of_strs	missing	impl_arg.into.lifetime
+ratatui_core::text::line::tests::from_span	missing	type.struct.borrowed.public
+ratatui_core::text::line::tests::from_str	missing	type.struct.borrowed.public
+ratatui_core::text::line::tests::from_string	missing	type.struct.borrowed.public
+ratatui_core::text::line::tests::from_vec	missing	type.object.vec.unnamed
+ratatui_core::text::line::tests::into_string	missing	trait.for_std_type
+ratatui_core::text::line::tests::iterators::for_loop_into	missing	impl_result.iterator.unnamed
+ratatui_core::text::line::tests::iterators::for_loop_mut_ref	missing	impl_result.iterator.unnamed
+ratatui_core::text::line::tests::iterators::for_loop_ref	missing	impl_result.iterator.unnamed
+ratatui_core::text::line::tests::iterators::into_iter	missing	impl_result.iterator.unnamed
+ratatui_core::text::line::tests::iterators::into_iter_mut_ref	missing	impl_result.iterator.unnamed
+ratatui_core::text::line::tests::iterators::into_iter_ref	missing	impl_result.iterator.unnamed
+ratatui_core::text::line::tests::iterators::iter	missing	impl_result.iterator.unnamed
+ratatui_core::text::line::tests::iterators::iter_mut	missing	impl_result.iterator.unnamed
+ratatui_core::text::line::tests::left_aligned	missing	type.struct.borrowed.public
+ratatui_core::text::line::tests::patch_style	passes
+ratatui_core::text::line::tests::push_span	missing	impl_arg.into.lifetime
+ratatui_core::text::line::tests::raw_str	missing	impl_arg.into.lifetime
+ratatui_core::text::line::tests::reset_style	passes
+ratatui_core::text::line::tests::right_aligned	missing	type.struct.borrowed.public
+ratatui_core::text::line::tests::spans_iter	missing	impl_arg.iterator.into_lifetime
+ratatui_core::text::line::tests::spans_vec	missing	impl_arg.iterator.into_lifetime
+ratatui_core::text::line::tests::style	passes
+ratatui_core::text::line::tests::styled_cow	missing	impl_arg.into.lifetime
+ratatui_core::text::line::tests::styled_graphemes	missing	impl_result.iterator.unnamed
+ratatui_core::text::line::tests::styled_str	missing	impl_arg.into.lifetime
+ratatui_core::text::line::tests::styled_string	missing	impl_arg.into.lifetime
+ratatui_core::text::line::tests::stylize	passes
+ratatui_core::text::line::tests::to_line	missing	trait.for_std_type
+ratatui_core::text::line::tests::widget::regression_1032	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_centered	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_only_styles_first_line	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_only_styles_line_area	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_out_of_bounds	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_right_aligned	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_right_aligned_multi_span	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_truncates	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_truncates_away_from_0x0	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_truncates_center	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_truncates_emoji	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_truncates_emoji_center	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_truncates_flag	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_truncates_left	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_truncates_right	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_truncates_very_long_line_of_many_spans	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_truncates_very_long_single_span_line	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::widget::render_with_newlines	missing	lifetime.bound_sized
+ratatui_core::text::line::tests::width	passes
+ratatui_core::text::masked::tests::debug	missing	trait.debug
+ratatui_core::text::masked::tests::display	missing	trait.display.options
+ratatui_core::text::masked::tests::into_cow	missing	trait.for_std_type
+ratatui_core::text::masked::tests::into_text	missing	impl_arg.into.lifetime
+ratatui_core::text::masked::tests::mask_char	missing	impl_arg.into.lifetime
+ratatui_core::text::masked::tests::value	missing	impl_arg.into.lifetime
+ratatui_core::text::span::tests::add	passes
+ratatui_core::text::span::tests::centered	missing	type.struct.borrowed.public
+ratatui_core::text::span::tests::debug	missing	trait.debug
+ratatui_core::text::span::tests::default	passes
+ratatui_core::text::span::tests::display_newline_span	passes
+ratatui_core::text::span::tests::display_span	missing	trait.display.options
+ratatui_core::text::span::tests::display_styled_span	missing	trait.display.options
+ratatui_core::text::span::tests::from_ref_str_borrowed_cow	missing	lifetime.impl_for_some
+ratatui_core::text::span::tests::from_ref_string_borrowed_cow	missing	lifetime.impl_for_some
+ratatui_core::text::span::tests::from_string_owned_cow	missing	lifetime.impl_for_some
+ratatui_core::text::span::tests::from_string_ref_str_borrowed_cow	missing	lifetime.impl_for_some
+ratatui_core::text::span::tests::issue_1160	missing	lifetime.bound_sized
+ratatui_core::text::span::tests::left_aligned	missing	type.struct.borrowed.public
+ratatui_core::text::span::tests::patch_style	passes
+ratatui_core::text::span::tests::raw_str	missing	impl_arg.into.lifetime
+ratatui_core::text::span::tests::raw_string	missing	impl_arg.into.lifetime
+ratatui_core::text::span::tests::reset_style	passes
+ratatui_core::text::span::tests::right_aligned	missing	type.struct.borrowed.public
+ratatui_core::text::span::tests::set_content	missing	impl_arg.into.lifetime
+ratatui_core::text::span::tests::set_style	passes
+ratatui_core::text::span::tests::styled_str	missing	impl_arg.into.lifetime
+ratatui_core::text::span::tests::styled_string	missing	impl_arg.into.lifetime
+ratatui_core::text::span::tests::stylize	passes
+ratatui_core::text::span::tests::to_span	missing	trait.for_std_type
+ratatui_core::text::span::tests::widget::render	missing	lifetime.bound_sized
+ratatui_core::text::span::tests::widget::render_first_zero_width	missing	lifetime.bound_sized
+ratatui_core::text::span::tests::widget::render_last_zero_width	missing	lifetime.bound_sized
+ratatui_core::text::span::tests::widget::render_middle_zero_width	missing	lifetime.bound_sized
+ratatui_core::text::span::tests::widget::render_multi_width_symbol	missing	lifetime.bound_sized
+ratatui_core::text::span::tests::widget::render_multi_width_symbol_truncates_entire_symbol	missing	lifetime.bound_sized
+ratatui_core::text::span::tests::widget::render_out_of_bounds	missing	lifetime.bound_sized
+ratatui_core::text::span::tests::widget::render_overflowing_area_truncates	missing	lifetime.bound_sized
+ratatui_core::text::span::tests::widget::render_patches_existing_style	missing	lifetime.bound_sized
+ratatui_core::text::span::tests::widget::render_second_zero_width	missing	lifetime.bound_sized
+ratatui_core::text::span::tests::widget::render_truncates_too_long_content	missing	lifetime.bound_sized
+ratatui_core::text::span::tests::widget::render_with_newlines	missing	lifetime.bound_sized
+ratatui_core::text::span::tests::width	passes
+ratatui_core::text::text::tests::add_assign_line	missing	lifetime.links_params
+ratatui_core::text::text::tests::add_assign_text	missing	lifetime.links_params
+ratatui_core::text::text::tests::add_line	passes
+ratatui_core::text::text::tests::add_text	passes
+ratatui_core::text::text::tests::centered	missing	type.struct.borrowed.public
+ratatui_core::text::text::tests::collect	missing	lifetime.impl_for_some
+ratatui_core::text::text::tests::debug	missing	trait.debug
+ratatui_core::text::text::tests::debug_alternate	missing	trait.debug
+ratatui_core::text::text::tests::display_extended_text	missing	lifetime.impl_for_some
+ratatui_core::text::text::tests::display_raw_text	passes
+ratatui_core::text::text::tests::display_styled_text	passes
+ratatui_core::text::text::tests::display_text_from_vec	passes
+ratatui_core::text::text::tests::extend	missing	lifetime.impl_for_some
+ratatui_core::text::text::tests::extend_from_iter	missing	lifetime.impl_for_some
+ratatui_core::text::text::tests::extend_from_iter_str	missing	lifetime.impl_for_some
+ratatui_core::text::text::tests::from_cow	missing	type.std.cow.str.param.lends
+ratatui_core::text::text::tests::from_iterator	missing	lifetime.impl_for_some
+ratatui_core::text::text::tests::from_line	missing	type.struct.borrowed.public
+ratatui_core::text::text::tests::from_slice_of_lines	missing	type.slice.object.param
+ratatui_core::text::text::tests::from_slice_of_spans	missing	type.slice.object.param
+ratatui_core::text::text::tests::from_slice_of_strings	missing	impl_arg.into.lifetime
+ratatui_core::text::text::tests::from_slice_of_strs	missing	impl_arg.into.lifetime
+ratatui_core::text::text::tests::from_span	missing	type.struct.borrowed.public
+ratatui_core::text::text::tests::from_str	missing	type.struct.borrowed.public
+ratatui_core::text::text::tests::from_string	missing	type.struct.borrowed.public
+ratatui_core::text::text::tests::from_vec_line	missing	type.object.vec.unnamed
+ratatui_core::text::text::tests::height	passes
+ratatui_core::text::text::tests::into_iter	missing	impl_result.iterator.unnamed
+ratatui_core::text::text::tests::iterators::for_loop_into	missing	impl_result.iterator.unnamed
+ratatui_core::text::text::tests::iterators::for_loop_mut_ref	missing	impl_result.iterator.unnamed
+ratatui_core::text::text::tests::iterators::for_loop_ref	missing	impl_result.iterator.unnamed
+ratatui_core::text::text::tests::iterators::into_iter	missing	impl_result.iterator.unnamed
+ratatui_core::text::text::tests::iterators::into_iter_mut_ref	missing	impl_result.iterator.unnamed
+ratatui_core::text::text::tests::iterators::into_iter_ref	missing	impl_result.iterator.unnamed
+ratatui_core::text::text::tests::iterators::iter	missing	impl_result.iterator.unnamed
+ratatui_core::text::text::tests::iterators::iter_mut	missing	impl_result.iterator.unnamed
+ratatui_core::text::text::tests::left_aligned	missing	type.struct.borrowed.public
+ratatui_core::text::text::tests::patch_style	passes
+ratatui_core::text::text::tests::push_line	missing	impl_arg.into.lifetime
+ratatui_core::text::text::tests::push_line_empty	missing	impl_arg.into.lifetime
+ratatui_core::text::text::tests::push_span	missing	impl_arg.into.lifetime
+ratatui_core::text::text::tests::push_span_empty	missing	impl_arg.into.lifetime
+ratatui_core::text::text::tests::raw	missing	impl_arg.into.lifetime
+ratatui_core::text::text::tests::reset_style	passes
+ratatui_core::text::text::tests::right_aligned	missing	type.struct.borrowed.public
+ratatui_core::text::text::tests::styled	missing	impl_arg.into.lifetime
+ratatui_core::text::text::tests::stylize	passes
+ratatui_core::text::text::tests::to_text	missing	trait.for_std_type
+ratatui_core::text::text::tests::widget::render	missing	lifetime.bound_sized
+ratatui_core::text::text::tests::widget::render_centered_even	missing	lifetime.bound_sized
+ratatui_core::text::text::tests::widget::render_centered_even_with_truncation	missing	lifetime.bound_sized
+ratatui_core::text::text::tests::widget::render_centered_odd	missing	lifetime.bound_sized
+ratatui_core::text::text::tests::widget::render_centered_odd_with_truncation	missing	lifetime.bound_sized
+ratatui_core::text::text::tests::widget::render_one_line_right	missing	lifetime.bound_sized
+ratatui_core::text::text::tests::widget::render_only_styles_line_area	missing	lifetime.bound_sized
+ratatui_core::text::text::tests::widget::render_out_of_bounds	missing	lifetime.bound_sized
+ratatui_core::text::text::tests::widget::render_right_aligned	missing	lifetime.bound_sized
+ratatui_core::text::text::tests::widget::render_right_aligned_with_truncation	missing	lifetime.bound_sized
+ratatui_core::text::text::tests::widget::render_truncates	missing	lifetime.bound_sized
+ratatui_core::text::text::tests::width	passes
+ratatui_core::widgets::stateful_widget::tests::render	missing	generics.bound.own_trait.implemented
+ratatui_core::widgets::stateful_widget::tests::render_unsized_state_type	missing	generics.bound.own_trait.implemented
+ratatui_core::widgets::widget::tests::render	missing	generics.bound.own_trait.implemented
+ratatui_core::widgets::widget::tests::render_option_str	missing	trait.for_std_type
+ratatui_core::widgets::widget::tests::render_option_string	missing	trait.for_std_type
+ratatui_core::widgets::widget::tests::render_str	missing	trait.for_std_type
+ratatui_core::widgets::widget::tests::render_str_truncate	missing	trait.for_std_type
+ratatui_core::widgets::widget::tests::render_string	missing	trait.for_std_type
+ratatui_core::widgets::widget::tests::render_string_truncate	missing	trait.for_std_type
+ratatui_widgets::as_ref::tests::calendar_widget_implements_as_ref	missing	generics.rust_type
+ratatui_widgets::as_ref::tests::widgets_implement_as_ref	missing	closure.in_type.generic
+ratatui_widgets::barchart::bar::tests::test_bar_stylized	passes
+ratatui_widgets::barchart::tests::bar_gap	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::bar_set	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::bar_set_nine_levels	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::bar_style	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::bar_width	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::block	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::can_be_stylized	passes
+ratatui_widgets::barchart::tests::data	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::default	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::first_bar_of_the_group_is_half_outside_view	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::four_lines	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::handles_zero_width	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::horizontal_empty_barchart_does_not_panic	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::label_style	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::max	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::one_lines_with_more_bars	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::regression_1928	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::render_handles_u64_max_value	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::render_in_minimal_buffer	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::render_in_zero_size_buffer	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::render_keeps_integer_precision_for_large_values	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::single_line	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::style	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::test_empty_group	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::test_group_label_center	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::test_group_label_right	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::test_group_label_style	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::test_horizontal_bars	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::test_horizontal_bars_label_width_greater_than_bar_with_style	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::test_horizontal_bars_label_width_greater_than_bar_without_style	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::test_horizontal_bars_no_space_for_all_bars	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::test_horizontal_bars_no_space_for_group_label	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::test_horizontal_label	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::test_unicode_as_value	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::three_lines	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::three_lines_double_width	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::two_lines	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::two_lines_without_bar_labels	missing	lifetime.bound_sized
+ratatui_widgets::barchart::tests::value_style	missing	lifetime.bound_sized
+ratatui_widgets::block::padding::tests::constructors	passes
+ratatui_widgets::block::padding::tests::from_u16	passes
+ratatui_widgets::block::padding::tests::new	passes
+ratatui_widgets::block::shadow::tests::custom_filter_is_applied	missing	dyn.by_blood
+ratatui_widgets::block::shadow::tests::dimmed_filter_dims_background	missing	generics.rust_type
+ratatui_widgets::block::shadow::tests::overlay_renders_style_without_changing_symbols	missing	lifetime.bound_sized
+ratatui_widgets::block::shadow::tests::render_is_clipped_to_buffer	missing	lifetime.bound_sized
+ratatui_widgets::block::shadow::tests::symbol_filters_fill_only_visible_shadow_cells	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::block_title_style	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::border_type_from_str	passes
+ratatui_widgets::block::tests::border_type_to_string	passes
+ratatui_widgets::block::tests::can_be_stylized	passes
+ratatui_widgets::block::tests::center_title_truncates_left_title	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::center_titles	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::center_titles_truncated	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::inner_takes_into_account_border_and_title	missing	impl_arg.into.lifetime
+ratatui_widgets::block::tests::inner_takes_into_account_the_borders	passes
+ratatui_widgets::block::tests::inner_takes_into_account_the_title	missing	impl_arg.into.lifetime
+ratatui_widgets::block::tests::left_titles	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::left_titles_truncated	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::merged_titles_bottom_first	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::merged_titles_top_first	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::regression::inner_saturates_when_padding_sum_overflows	passes
+ratatui_widgets::block::tests::regression::render_merged_borders_in_minimal_buffer_does_not_panic	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_border_quadrant_outside	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_custom_border_set	missing	type.struct.borrowed.public
+ratatui_widgets::block::tests::render_double_border	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_heavy_double_dashed_border	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_heavy_quadruple_dashed_border	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_heavy_triple_dashed_border	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_in_minimal_buffer	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_in_zero_size_buffer	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_light_double_dashed_border	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_light_quadruple_dashed_border	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_light_triple_dashed_border	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_merged_borders	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_partial_borders	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_plain_border	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_quadrant_inside	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_right_aligned_empty_title	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_rounded_border	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::render_solid_border	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::right_title_truncates_center_title	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::right_title_truncates_left_title	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::right_titles	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::right_titles_truncated	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::style_into_works_from_user_view	missing	type.tuple.object.param
+ratatui_widgets::block::tests::title_alignment	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::title_alignment_overrides_block_title_alignment	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::title_border_style	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::title_content_style	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::title_position	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::title_style_overrides_block_title_style	missing	lifetime.bound_sized
+ratatui_widgets::block::tests::title_top_bottom	missing	lifetime.bound_sized
+ratatui_widgets::borders::tests::border_left_right	passes
+ratatui_widgets::borders::tests::test_borders_debug	missing	trait.debug
+ratatui_widgets::calendar::tests::calendar_dimensions_examples	missing	generics.rust_type
+ratatui_widgets::calendar::tests::calendar_height_counts_weeks_and_headers	missing	generics.rust_type
+ratatui_widgets::calendar::tests::calendar_width_reflects_grid_layout	missing	generics.rust_type
+ratatui_widgets::calendar::tests::event_store	passes
+ratatui_widgets::calendar::tests::render_in_minimal_buffer	missing	generics.rust_type
+ratatui_widgets::calendar::tests::render_in_zero_size_buffer	missing	generics.rust_type
+ratatui_widgets::calendar::tests::test_today	passes
+ratatui_widgets::canvas::circle::tests::test_it_draws_a_circle	missing	closure.in_type.generic
+ratatui_widgets::canvas::line::tests::tests	missing	closure.in_type.generic
+ratatui_widgets::canvas::line::tests::tests_filled	missing	closure.in_type.generic
+ratatui_widgets::canvas::map::tests::default	passes
+ratatui_widgets::canvas::map::tests::draw_high	missing	closure.in_type.generic
+ratatui_widgets::canvas::map::tests::draw_low	missing	closure.in_type.generic
+ratatui_widgets::canvas::map::tests::map_resolution_from_str	passes
+ratatui_widgets::canvas::map::tests::map_resolution_to_string	passes
+ratatui_widgets::canvas::rectangle::tests::draw_block_lines	missing	closure.in_type.generic
+ratatui_widgets::canvas::rectangle::tests::draw_braille_lines	missing	closure.in_type.generic
+ratatui_widgets::canvas::rectangle::tests::draw_half_block_lines	missing	closure.in_type.generic
+ratatui_widgets::canvas::rectangle::tests::draw_plus_lines	missing	closure.in_type.generic
+ratatui_widgets::canvas::rectangle::tests::draw_x_lines	missing	closure.in_type.generic
+ratatui_widgets::canvas::tests::render_in_minimal_buffer	missing	closure.in_type.generic
+ratatui_widgets::canvas::tests::render_in_zero_size_buffer	missing	closure.in_type.generic
+ratatui_widgets::canvas::tests::test_diagonal_lines	missing	closure.in_type.generic
+ratatui_widgets::canvas::tests::test_horizontal_with_vertical	missing	closure.in_type.generic
+ratatui_widgets::chart::tests::axis_can_be_stylized	passes
+ratatui_widgets::chart::tests::bar_chart	missing	lifetime.bound_sized
+ratatui_widgets::chart::tests::chart_can_be_stylized	passes
+ratatui_widgets::chart::tests::dataset_can_be_stylized	passes
+ratatui_widgets::chart::tests::dataset_legend_style_is_patched	missing	lifetime.bound_sized
+ratatui_widgets::chart::tests::filled_line	missing	lifetime.bound_sized
+ratatui_widgets::chart::tests::graph_type_from_str	passes
+ratatui_widgets::chart::tests::graph_type_to_string	passes
+ratatui_widgets::chart::tests::it_does_not_panic_if_title_is_wider_than_buffer	missing	lifetime.bound_sized
+ratatui_widgets::chart::tests::it_does_not_panic_if_y_axis_has_one_label	missing	lifetime.bound_sized
+ratatui_widgets::chart::tests::overlapping_lines	missing	lifetime.bound_sized
+ratatui_widgets::chart::tests::render_in_minimal_buffer	missing	lifetime.bound_sized
+ratatui_widgets::chart::tests::render_in_zero_size_buffer	missing	lifetime.bound_sized
+ratatui_widgets::chart::tests::test_chart_have_a_long_y_axis_title_overlapping_legend	missing	lifetime.bound_sized
+ratatui_widgets::chart::tests::test_chart_have_a_topleft_legend	missing	lifetime.bound_sized
+ratatui_widgets::chart::tests::test_chart_have_overflowed_y_axis	missing	lifetime.bound_sized
+ratatui_widgets::chart::tests::test_legend_area_can_fit_same_chart_area	missing	lifetime.bound_sized
+ratatui_widgets::chart::tests::test_legend_of_chart_have_odd_margin_size	missing	lifetime.bound_sized
+ratatui_widgets::clear::tests::render	passes
+ratatui_widgets::clear::tests::render_fully_out_of_bounds	passes
+ratatui_widgets::clear::tests::render_partially_out_of_bounds	passes
+ratatui_widgets::fill::tests::accepts_owned_string_symbol	missing	impl_arg.into.lifetime
+ratatui_widgets::fill::tests::clips_area_to_buffer	missing	lifetime.bound_sized
+ratatui_widgets::fill::tests::fills_area_with_symbol_and_style	missing	lifetime.bound_sized
+ratatui_widgets::fill::tests::render_fully_out_of_bounds_is_noop	missing	lifetime.bound_sized
+ratatui_widgets::fill::tests::renders_with_offset_buffer_area	missing	lifetime.bound_sized
+ratatui_widgets::fill::tests::stylize_shorthand_works	missing	lifetime.bound_sized
+ratatui_widgets::fill::tests::symbol_setter_replaces_symbol	missing	impl_arg.into.lifetime
+ratatui_widgets::gauge::tests::gauge_can_be_stylized	passes
+ratatui_widgets::gauge::tests::gauge_invalid_percentage	passes
+ratatui_widgets::gauge::tests::gauge_invalid_ratio_lower_bound	passes
+ratatui_widgets::gauge::tests::gauge_invalid_ratio_upper_bound	passes
+ratatui_widgets::gauge::tests::line_gauge_can_be_stylized	passes
+ratatui_widgets::gauge::tests::render_in_minimal_buffer_gauge	missing	lifetime.bound_sized
+ratatui_widgets::gauge::tests::render_in_minimal_buffer_line_gauge	missing	lifetime.bound_sized
+ratatui_widgets::gauge::tests::render_in_zero_size_buffer_gauge	missing	lifetime.bound_sized
+ratatui_widgets::gauge::tests::render_in_zero_size_buffer_line_gauge	missing	lifetime.bound_sized
+ratatui_widgets::list::item::tests::can_be_stylized	missing	impl_arg.into.lifetime
+ratatui_widgets::list::item::tests::height	missing	impl_arg.into.lifetime
+ratatui_widgets::list::item::tests::width	missing	impl_arg.into.lifetime
+ratatui_widgets::list::rendering::tests::alignment_even_line_even_area	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::alignment_even_line_odd_area	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::alignment_line_equal_to_width	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::alignment_line_greater_than_width	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::alignment_line_less_than_width	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::alignment_odd_line_even_area	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::alignment_odd_line_odd_area	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::alignment_zero_area_width	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::alignment_zero_line_width	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::block	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::can_be_stylized	passes
+ratatui_widgets::list::rendering::tests::combinations	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::does_not_render_in_small_space	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::empty_list	passes
+ratatui_widgets::list::rendering::tests::empty_strings	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::highlight_spacing_default_always	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::highlight_spacing_default_never	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::highlight_spacing_default_when_selected	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::highlight_symbol_and_style	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::highlight_symbol_overflow	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::highlight_symbol_style_and_style	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::items	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::list_direction	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::long_lines	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::offset_renders_shifted	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::padding_flicker	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::padding_inconsistent_item_sizes	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::padding_offset_pushback_break	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::repeat_highlight_symbol	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::selected_item_ensures_selected_item_is_visible_when_offset_is_after_visible_range	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::selected_item_ensures_selected_item_is_visible_when_offset_is_before_visible_range	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::single_item	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::style	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::truncate_items	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::with_alignment	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::rendering::tests::with_padding	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::state::tests::select	passes
+ratatui_widgets::list::state::tests::selected	passes
+ratatui_widgets::list::state::tests::state_navigation	passes
+ratatui_widgets::list::tests::can_be_stylized	passes
+ratatui_widgets::list::tests::collect_list_from_iterator	missing	lifetime.impl_for_some
+ratatui_widgets::list::tests::no_style	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::tests::render_in_minimal_buffer	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::tests::render_in_zero_size_buffer	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::tests::style_inheritance	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::tests::styled_highlight	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::tests::styled_list_item	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::tests::styled_text	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::list::tests::styled_text_and_list_item	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::logo::tests::render_in_minimal_buffer	passes
+ratatui_widgets::logo::tests::render_in_zero_size_buffer	passes
+ratatui_widgets::logo::tests::render_small	passes
+ratatui_widgets::logo::tests::render_tiny	passes
+ratatui_widgets::mascot::tests::render_in_minimal_buffer	passes
+ratatui_widgets::mascot::tests::render_in_zero_size_buffer	passes
+ratatui_widgets::mascot::tests::render_mascot	passes
+ratatui_widgets::paragraph::tests::can_be_stylized	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::paragraph_block_text_style	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::partial_out_of_bounds	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::render_in_minimal_buffer	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::render_in_zero_size_buffer	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_empty_paragraph	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_line_spans_styled	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_line_styled	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_multi_line_paragraph	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_out_of_bounds	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_with_ascii_and_background	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_with_block	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_with_block_with_bottom_title_and_border	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_with_center_alignment	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_with_fullwidth_and_background	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_with_halfwidth_katakana_dakuten_and_background	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_with_left_alignment	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_with_line_truncation	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_with_right_alignment	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_with_scroll_offset	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_with_special_characters	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_with_styled_text	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_with_unicode_characters	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_with_word_wrap	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_with_zero_height_area	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_paragraph_with_zero_width_area	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_single_line_paragraph	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::test_render_wrapped_paragraph_with_whitespace_only_line	missing	impl_arg.into.lifetime
+ratatui_widgets::paragraph::tests::zero_width_char_at_end_of_line	missing	impl_arg.into.lifetime
+ratatui_widgets::scrollbar::tests::custom_viewport_length	passes
+ratatui_widgets::scrollbar::tests::do_not_render_with_empty_area	passes
+ratatui_widgets::scrollbar::tests::render_in_minimal_buffer	passes
+ratatui_widgets::scrollbar::tests::render_in_zero_size_buffer	passes
+ratatui_widgets::scrollbar::tests::render_scrollbar_almost_fullbar	passes
+ratatui_widgets::scrollbar::tests::render_scrollbar_fullbar	passes
+ratatui_widgets::scrollbar::tests::render_scrollbar_horizontal_bottom	passes
+ratatui_widgets::scrollbar::tests::render_scrollbar_horizontal_top	passes
+ratatui_widgets::scrollbar::tests::render_scrollbar_keeps_end_symbol_for_large_thumb	passes
+ratatui_widgets::scrollbar::tests::render_scrollbar_nobar	passes
+ratatui_widgets::scrollbar::tests::render_scrollbar_simple	passes
+ratatui_widgets::scrollbar::tests::render_scrollbar_simplest	passes
+ratatui_widgets::scrollbar::tests::render_scrollbar_vertical_left	passes
+ratatui_widgets::scrollbar::tests::render_scrollbar_vertical_right	passes
+ratatui_widgets::scrollbar::tests::render_scrollbar_with_symbols	passes
+ratatui_widgets::scrollbar::tests::render_scrollbar_without_symbols	passes
+ratatui_widgets::scrollbar::tests::render_scrollbar_without_track_symbols	passes
+ratatui_widgets::scrollbar::tests::render_scrollbar_without_track_symbols_over_content	passes
+ratatui_widgets::scrollbar::tests::scroll_direction_from_str	passes
+ratatui_widgets::scrollbar::tests::scroll_direction_to_string	passes
+ratatui_widgets::scrollbar::tests::scrollbar_orientation_from_str	passes
+ratatui_widgets::scrollbar::tests::scrollbar_orientation_to_string	passes
+ratatui_widgets::scrollbar::tests::thumb_visible_on_very_small_track	passes
+ratatui_widgets::sparkline::tests::can_be_stylized	passes
+ratatui_widgets::sparkline::tests::it_does_not_panic_if_max_is_set_to_zero	missing	lifetime.bound_sized
+ratatui_widgets::sparkline::tests::it_does_not_panic_if_max_is_zero	missing	lifetime.bound_sized
+ratatui_widgets::sparkline::tests::it_draws	missing	lifetime.bound_sized
+ratatui_widgets::sparkline::tests::it_draws_double_height	missing	lifetime.bound_sized
+ratatui_widgets::sparkline::tests::it_renders_left_to_right	missing	lifetime.bound_sized
+ratatui_widgets::sparkline::tests::it_renders_right_to_left	missing	lifetime.bound_sized
+ratatui_widgets::sparkline::tests::it_renders_with_absent_value_style	missing	lifetime.bound_sized
+ratatui_widgets::sparkline::tests::it_renders_with_absent_value_style_double_height	missing	lifetime.bound_sized
+ratatui_widgets::sparkline::tests::it_renders_with_custom_absent_value_style	missing	lifetime.bound_sized
+ratatui_widgets::sparkline::tests::it_renders_with_custom_bar_styles	missing	lifetime.bound_sized
+ratatui_widgets::sparkline::tests::render_direction_from_str	passes
+ratatui_widgets::sparkline::tests::render_direction_to_string	passes
+ratatui_widgets::sparkline::tests::render_handles_u64_max_value	missing	lifetime.bound_sized
+ratatui_widgets::sparkline::tests::render_in_minimal_buffer	missing	lifetime.bound_sized
+ratatui_widgets::sparkline::tests::render_in_zero_size_buffer	missing	lifetime.bound_sized
+ratatui_widgets::sparkline::tests::render_keeps_integer_precision_for_large_values	missing	lifetime.bound_sized
+ratatui_widgets::table::cell::tests::style	passes
+ratatui_widgets::table::cell::tests::stylize	missing	lifetime.impl_for_some
+ratatui_widgets::table::highlight_spacing::tests::from_str	passes
+ratatui_widgets::table::highlight_spacing::tests::to_string	passes
+ratatui_widgets::table::row::tests::style	passes
+ratatui_widgets::table::row::tests::stylize	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::table::state::tests::new	passes
+ratatui_widgets::table::state::tests::offset	passes
+ratatui_widgets::table::state::tests::offset_mut	missing	type.ref_mut.number.result
+ratatui_widgets::table::state::tests::select	passes
+ratatui_widgets::table::state::tests::select_cell	passes
+ratatui_widgets::table::state::tests::select_cell_none	passes
+ratatui_widgets::table::state::tests::select_column	passes
+ratatui_widgets::table::state::tests::select_column_none	passes
+ratatui_widgets::table::state::tests::select_none	passes
+ratatui_widgets::table::state::tests::selected	passes
+ratatui_widgets::table::state::tests::selected_cell	passes
+ratatui_widgets::table::state::tests::selected_column	passes
+ratatui_widgets::table::state::tests::selected_column_mut	missing	type.ref_mut.option.result
+ratatui_widgets::table::state::tests::selected_mut	missing	type.ref_mut.option.result
+ratatui_widgets::table::state::tests::test_table_state_navigation	passes
+ratatui_widgets::table::state::tests::with_offset	passes
+ratatui_widgets::table::state::tests::with_selected	passes
+ratatui_widgets::table::state::tests::with_selected_cell_none	passes
+ratatui_widgets::table::state::tests::with_selected_column	passes
+ratatui_widgets::table::tests::column_widths::excess_area_highlight_symbol_and_column_spacing_allocation	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::table::tests::column_widths::insufficient_area_highlight_symbol_allocation_with_no_column_spacing	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::table::tests::column_widths::insufficient_area_highlight_symbol_and_column_spacing_allocation	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::table::tests::render::render_default	missing	lifetime.bound_sized
+ratatui_widgets::table::tests::render::render_empty_area	missing	lifetime.bound_sized
+ratatui_widgets::table::tests::render::render_with_alignment	missing	lifetime.bound_sized
+ratatui_widgets::table::tests::render::render_with_block	missing	lifetime.bound_sized
+ratatui_widgets::table::tests::render::render_with_footer	missing	lifetime.bound_sized
+ratatui_widgets::table::tests::render::render_with_footer_margin	missing	lifetime.bound_sized
+ratatui_widgets::table::tests::render::render_with_header	missing	lifetime.bound_sized
+ratatui_widgets::table::tests::render::render_with_header_and_footer	missing	lifetime.bound_sized
+ratatui_widgets::table::tests::render::render_with_header_margin	missing	lifetime.bound_sized
+ratatui_widgets::table::tests::render::render_with_overflow_does_not_panic	missing	lifetime.bound_sized
+ratatui_widgets::table::tests::render::render_with_row_margin	missing	lifetime.bound_sized
+ratatui_widgets::table::tests::render::render_with_selected	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::table::tests::render::render_with_selected_cell	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::table::tests::render::render_with_selected_column	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::table::tests::render::render_with_selected_column_and_incorrect_width_count_does_not_panic	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::table::tests::render::render_with_selected_row_and_column	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::table::tests::render::render_with_selected_row_and_column_and_cell	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::table::tests::render::render_with_selection_and_offset	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::table::tests::render::render_with_tall_row	missing	lifetime.bound_sized
+ratatui_widgets::table::tests::render::test_colspans_2_cols	missing	lifetime.bound_sized
+ratatui_widgets::table::tests::render::test_colspans_3_cols	missing	lifetime.bound_sized
+ratatui_widgets::table::tests::render_in_minimal_buffer	missing	lifetime.bound_sized
+ratatui_widgets::table::tests::render_in_zero_size_buffer	missing	lifetime.bound_sized
+ratatui_widgets::table::tests::state::test_list_state_empty_list	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::table::tests::state::test_list_state_single_item	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::table::tests::stylize	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::table::tests::table_invalid_percentages	missing	impl_arg.iterator.into
+ratatui_widgets::table::tests::test_table_with_selection_and_column_spans	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::tabs::tests::can_be_stylized	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::tabs::tests::new_from_vec_of_str	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::tabs::tests::render_divider	missing	impl_arg.into.lifetime
+ratatui_widgets::tabs::tests::render_in_minimal_buffer	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::tabs::tests::render_in_zero_size_buffer	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::tabs::tests::render_left_padding	missing	impl_arg.into.lifetime
+ratatui_widgets::tabs::tests::render_more_padding	missing	impl_arg.into.lifetime
+ratatui_widgets::tabs::tests::render_new	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::tabs::tests::render_no_padding	missing	impl_arg.into.lifetime
+ratatui_widgets::tabs::tests::render_right_padding	missing	impl_arg.into.lifetime
+ratatui_widgets::tabs::tests::render_select	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::tabs::tests::render_style	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::tabs::tests::render_style_and_selected	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::tabs::tests::render_with_block	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::tabs::tests::unicode_width_basic	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::tabs::tests::unicode_width_cjk	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::tabs::tests::unicode_width_cjk_custom_padding_and_divider	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::tabs::tests::unicode_width_custom_divider_and_padding	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::tabs::tests::unicode_width_empty_titles	missing	impl_arg.iterator.into_lifetime
+ratatui_widgets::tabs::tests::unicode_width_no_padding	missing	impl_arg.iterator.into_lifetime
+tests/stylize.rs - barchart_can_be_stylized	missing	generics.rust_type
+tests/stylize.rs - block_can_be_stylized	missing	generics.rust_type
+tests/stylize.rs - paragraph_can_be_stylized	missing	generics.rust_type
+tests/terminal.rs - swap_buffer_clears_prev_buffer	missing	generics.rust_type
+tests/terminal.rs - terminal_draw_increments_frame_count	missing	generics.rust_type
+tests/terminal.rs - terminal_draw_returns_the_completed_frame	missing	generics.rust_type
+tests/terminal.rs - terminal_insert_before_large_viewport	missing	generics.rust_type
+tests/terminal.rs - terminal_insert_before_moves_viewport	missing	generics.rust_type
+tests/terminal.rs - terminal_insert_before_scrolls_on_large_input	missing	generics.rust_type
+tests/terminal.rs - terminal_insert_before_scrolls_on_many_inserts	missing	generics.rust_type
+tests/widgets_barchart.rs - widgets_barchart_group	missing	generics.rust_type
+tests/widgets_barchart.rs - widgets_barchart_not_full_below_max_value	missing	generics.rust_type
+tests/widgets_block.rs - widgets_block_multiple_titles	missing	generics.rust_type
+tests/widgets_block.rs - widgets_block_renders	missing	generics.rust_type
+tests/widgets_block.rs - widgets_block_renders_on_small_areas	missing	generics.rust_type
+tests/widgets_block.rs - widgets_block_title_alignment_bottom	missing	generics.rust_type
+tests/widgets_block.rs - widgets_block_title_alignment_top	missing	generics.rust_type
+tests/widgets_block.rs - widgets_block_titles_overlap	missing	generics.rust_type
+tests/widgets_calendar.rs - days_layout	missing	generics.rust_type
+tests/widgets_calendar.rs - days_layout_show_surrounding	missing	generics.rust_type
+tests/widgets_calendar.rs - show_combo	missing	generics.rust_type
+tests/widgets_calendar.rs - show_month_header	missing	generics.rust_type
+tests/widgets_calendar.rs - show_weekdays_header	missing	generics.rust_type
+tests/widgets_canvas.rs - widgets_canvas_draw_labels	missing	closure.in_type.generic
+tests/widgets_chart.rs - widgets_chart_can_have_axis_with_zero_length_bounds	missing	generics.rust_type
+tests/widgets_chart.rs - widgets_chart_can_have_empty_datasets	missing	generics.rust_type
+tests/widgets_chart.rs - widgets_chart_can_render_on_small_areas	missing	generics.rust_type
+tests/widgets_chart.rs - widgets_chart_handles_long_labels	missing	generics.rust_type
+tests/widgets_chart.rs - widgets_chart_handles_overflows	missing	generics.rust_type
+tests/widgets_chart.rs - widgets_chart_handles_x_axis_labels_alignments	missing	generics.rust_type
+tests/widgets_chart.rs - widgets_chart_handles_y_axis_labels_alignments	missing	generics.rust_type
+tests/widgets_chart.rs - widgets_chart_top_line_styling_is_correct	missing	generics.rust_type
+tests/widgets_gauge.rs - widgets_gauge_applies_styles	missing	generics.rust_type
+tests/widgets_gauge.rs - widgets_gauge_renders	missing	generics.rust_type
+tests/widgets_gauge.rs - widgets_gauge_renders_no_unicode	missing	generics.rust_type
+tests/widgets_gauge.rs - widgets_gauge_supports_large_labels	missing	generics.rust_type
+tests/widgets_gauge.rs - widgets_line_gauge_renders	missing	generics.rust_type
+tests/widgets_list.rs - list_should_shows_the_length	missing	impl_arg.iterator.into_lifetime
+tests/widgets_list.rs - widget_list_should_not_ignore_empty_string_items	missing	generics.rust_type
+tests/widgets_list.rs - widgets_list_enable_always_highlight_spacing	missing	generics.rust_type
+tests/widgets_list.rs - widgets_list_should_clamp_offset_if_items_are_removed	missing	generics.rust_type
+tests/widgets_list.rs - widgets_list_should_display_multiline_items	missing	generics.rust_type
+tests/widgets_list.rs - widgets_list_should_highlight_the_selected_item	missing	generics.rust_type
+tests/widgets_list.rs - widgets_list_should_highlight_the_selected_item_wide_symbol	missing	generics.rust_type
+tests/widgets_list.rs - widgets_list_should_repeat_highlight_symbol	missing	generics.rust_type
+tests/widgets_list.rs - widgets_list_should_truncate_items	missing	generics.rust_type
+tests/widgets_paragraph.rs - widgets_paragraph_can_align_spans	missing	generics.rust_type
+tests/widgets_paragraph.rs - widgets_paragraph_can_scroll_horizontally	missing	generics.rust_type
+tests/widgets_paragraph.rs - widgets_paragraph_can_wrap_its_content	missing	generics.rust_type
+tests/widgets_paragraph.rs - widgets_paragraph_can_wrap_with_a_trailing_nbsp	missing	generics.rust_type
+tests/widgets_paragraph.rs - widgets_paragraph_renders_double_width_graphemes	missing	generics.rust_type
+tests/widgets_paragraph.rs - widgets_paragraph_renders_mixed_width_graphemes	missing	generics.rust_type
+tests/widgets_paragraph.rs - widgets_paragraph_works_with_padding	missing	generics.rust_type
+tests/widgets_table.rs - widgets_table_can_have_elements_styled_individually	missing	generics.rust_type
+tests/widgets_table.rs - widgets_table_can_have_rows_with_multi_lines	missing	generics.rust_type
+tests/widgets_table.rs - widgets_table_column_spacing_can_be_changed	missing	generics.rust_type
+tests/widgets_table.rs - widgets_table_columns_dont_panic	missing	generics.rust_type
+tests/widgets_table.rs - widgets_table_columns_widths_can_use_fixed_length_constraints	missing	generics.rust_type
+tests/widgets_table.rs - widgets_table_columns_widths_can_use_mixed_constraints	missing	generics.rust_type
+tests/widgets_table.rs - widgets_table_columns_widths_can_use_percentage_constraints	missing	generics.rust_type
+tests/widgets_table.rs - widgets_table_columns_widths_can_use_ratio_constraints	missing	generics.rust_type
+tests/widgets_table.rs - widgets_table_enable_always_highlight_spacing	missing	generics.rust_type
+tests/widgets_table.rs - widgets_table_should_clamp_offset_if_rows_are_removed	missing	generics.rust_type
+tests/widgets_table.rs - widgets_table_should_render_even_if_empty	missing	generics.rust_type
+tests/widgets_tabs.rs - widgets_tabs_should_not_panic_on_narrow_areas	missing	generics.rust_type
+tests/widgets_tabs.rs - widgets_tabs_should_truncate_the_last_item	missing	generics.rust_type

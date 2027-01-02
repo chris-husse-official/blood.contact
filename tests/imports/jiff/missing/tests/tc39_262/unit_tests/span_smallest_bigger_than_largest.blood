@@ -1,0 +1,6 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262
+
+test "tests/lib.rs - tc39_262::unit::span_smallest_bigger_than_largest" { provide { jiff.Rust } {
+    assert jiff_tests.err(jiff_tests.span().hours(15).round(jiff.SpanRound.new().smallest(.Hour).largest(.Second)))? == "largest unit ('second') cannot be smaller than smallest unit ('hour')"
+} }

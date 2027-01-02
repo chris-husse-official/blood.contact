@@ -1,0 +1,14 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span::round (line 2315)" { provide { jiff.Rust } {
+    let span1 = jiff_tests.span().months(10).days(15)
+    let round = jiff.SpanRound.new()
+        .smallest(.Month)
+        .increment(3)
+        .mode(.Trunc)
+        // A relative datetime must be provided when rounding involves calendar units.
+        .relative(jiff.SpanRelativeTo.from_date(jiff.civil.date(2024, 1, 1)))
+    let span2 = jiff_tests.ok(span1.round(round))?
+    assert span2.get_months() / 3 == 3
+} }

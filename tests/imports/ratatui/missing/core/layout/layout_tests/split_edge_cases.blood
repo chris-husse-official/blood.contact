@@ -1,0 +1,33 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::layout::tests::split::edge_cases" { provide { ratatui.Rust } {
+    // stretches into last
+    let layout_1 = ratatui.layout.Layout.default().constraints([.Percentage(50), .Percentage(50), .Min(0)])
+    defer layout_1.release()
+    let areas_1 = layout_1.split(ratatui.layout.Rect.new(0, 0, 1, 1))
+    defer areas_1.release()
+    assert areas_1.as_ref() == [ratatui.layout.Rect.new(0, 0, 1, 1), ratatui.layout.Rect.new(0, 1, 1, 0), ratatui.layout.Rect.new(0, 1, 1, 0)]
+
+    // stretches into last
+    let layout_2 = ratatui.layout.Layout.default().constraints([.Max(1), .Percentage(99), .Min(0)])
+    defer layout_2.release()
+    let areas_2 = layout_2.split(ratatui.layout.Rect.new(0, 0, 1, 1))
+    defer areas_2.release()
+    assert areas_2.as_ref() == [ratatui.layout.Rect.new(0, 0, 1, 0), ratatui.layout.Rect.new(0, 0, 1, 1), ratatui.layout.Rect.new(0, 1, 1, 0)]
+
+    // minimal bug from
+    // https://github.com/ratatui/ratatui/pull/404#issuecomment-1681850644
+    let layout_3 = ratatui.layout.Layout.default().constraints([.Min(1), .Length(0), .Min(1)]).direction(.Horizontal)
+    defer layout_3.release()
+    let areas_3 = layout_3.split(ratatui.layout.Rect.new(0, 0, 1, 1))
+    defer areas_3.release()
+    assert areas_3.as_ref() == [ratatui.layout.Rect.new(0, 0, 1, 1), ratatui.layout.Rect.new(1, 0, 0, 1), ratatui.layout.Rect.new(1, 0, 0, 1)]
+
+    // This stretches the 2nd last length instead of the last min based on ranking
+    let layout_4 = ratatui.layout.Layout.default().constraints([.Length(3), .Min(4), .Length(1), .Min(4)]).direction(.Horizontal)
+    defer layout_4.release()
+    let areas_4 = layout_4.split(ratatui.layout.Rect.new(0, 0, 7, 1))
+    defer areas_4.release()
+    assert areas_4.as_ref() == [ratatui.layout.Rect.new(0, 0, 0, 1), ratatui.layout.Rect.new(0, 0, 4, 1), ratatui.layout.Rect.new(4, 0, 0, 1), ratatui.layout.Rect.new(4, 0, 3, 1)]
+} }

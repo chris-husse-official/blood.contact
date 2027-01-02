@@ -1,0 +1,151 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.list
+
+priv fn rendering_case(items: [str], expected: [str]) needs { ratatui.Rust, std.test.Asserts } {
+    let list = ratatui.widgets.List.new([ratatui.widgets.ListItem.from(text) for text in items]).highlight_symbol(">>")
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 5))
+    defer buffer.release()
+    list.render_(buffer.area(), mut buffer)
+    let wanted = ratatui_tests.widgets.list_lines(expected)
+    defer wanted.release()
+    assert buffer.eq(wanted)
+}
+
+priv fn rendering_case_stateful(items: [str], selected: Option<u64>, expected: [str]) needs { ratatui.Rust, std.test.Asserts } {
+    let list = ratatui.widgets.List.new([ratatui.widgets.ListItem.from(text) for text in items]).highlight_symbol(">>")
+    let state = ratatui.widgets.ListState.default().with_selected(selected)
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 5))
+    defer buffer.release()
+    list.render(buffer.area(), mut buffer, mut state)
+    let wanted = ratatui_tests.widgets.list_lines(expected)
+    defer wanted.release()
+    assert buffer.eq(wanted)
+}
+
+// Differs: the texts become list items in the function that renders them. `Buffer::with_lines` is `list_lines`, which sets each line with `set_line`.
+test "ratatui_widgets::list::rendering::tests::combinations" { provide { ratatui.Rust } {
+    let empty_items: Vec<str> = []
+    let single_item = ["Item 0"]
+    let multiple_items = ["Item 0", "Item 1", "Item 2"]
+    let multi_line_items = ["Item 0\nLine 2", "Item 1", "Item 2"]
+
+    // empty list
+    rendering_case(empty_items, [
+        "          ",
+        "          ",
+        "          ",
+        "          ",
+        "          ",
+    ])
+    rendering_case_stateful(empty_items, .None, [
+        "          ",
+        "          ",
+        "          ",
+        "          ",
+        "          ",
+    ])
+    rendering_case_stateful(empty_items, .Some(0), [
+        "          ",
+        "          ",
+        "          ",
+        "          ",
+        "          ",
+    ])
+
+    // single item
+    rendering_case(single_item, [
+        "Item 0    ",
+        "          ",
+        "          ",
+        "          ",
+        "          ",
+    ])
+    rendering_case_stateful(single_item, .None, [
+        "Item 0    ",
+        "          ",
+        "          ",
+        "          ",
+        "          ",
+    ])
+    rendering_case_stateful(single_item, .Some(0), [
+        ">>Item 0  ",
+        "          ",
+        "          ",
+        "          ",
+        "          ",
+    ])
+    rendering_case_stateful(single_item, .Some(1), [
+        ">>Item 0  ",
+        "          ",
+        "          ",
+        "          ",
+        "          ",
+    ])
+
+    // multiple items
+    rendering_case(multiple_items, [
+        "Item 0    ",
+        "Item 1    ",
+        "Item 2    ",
+        "          ",
+        "          ",
+    ])
+    rendering_case_stateful(multiple_items, .None, [
+        "Item 0    ",
+        "Item 1    ",
+        "Item 2    ",
+        "          ",
+        "          ",
+    ])
+    rendering_case_stateful(multiple_items, .Some(0), [
+        ">>Item 0  ",
+        "  Item 1  ",
+        "  Item 2  ",
+        "          ",
+        "          ",
+    ])
+    rendering_case_stateful(multiple_items, .Some(1), [
+        "  Item 0  ",
+        ">>Item 1  ",
+        "  Item 2  ",
+        "          ",
+        "          ",
+    ])
+    rendering_case_stateful(multiple_items, .Some(3), [
+        "  Item 0  ",
+        "  Item 1  ",
+        ">>Item 2  ",
+        "          ",
+        "          ",
+    ])
+
+    // multi line items
+    rendering_case(multi_line_items, [
+        "Item 0    ",
+        "Line 2    ",
+        "Item 1    ",
+        "Item 2    ",
+        "          ",
+    ])
+    rendering_case_stateful(multi_line_items, .None, [
+        "Item 0    ",
+        "Line 2    ",
+        "Item 1    ",
+        "Item 2    ",
+        "          ",
+    ])
+    rendering_case_stateful(multi_line_items, .Some(0), [
+        ">>Item 0  ",
+        "  Line 2  ",
+        "  Item 1  ",
+        "  Item 2  ",
+        "          ",
+    ])
+    rendering_case_stateful(multi_line_items, .Some(1), [
+        "  Item 0  ",
+        "  Line 2  ",
+        ">>Item 1  ",
+        "  Item 2  ",
+        "          ",
+    ])
+} }

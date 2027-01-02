@@ -1,0 +1,27 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `Span.raw(..).red()` stands for `"..".red()`, and `add_span` for each element stands for `Line::from(vec![..])`.
+test "ratatui_widgets::table::tests::render::render_with_selected_row_and_column" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 20, 4))
+    defer buf.release()
+    let rows: Vec<ratatui.widgets.Row> = [
+        ratatui.widgets.Row.new(["Cell1", "Cell2", "Cell3"]),
+        ratatui.widgets.Row.new(["Cell4", "Cell5", "Cell6"]),
+        ratatui.widgets.Row.new(["Cell7", "Cell8", "Cell9"]),
+    ]
+    let table = ratatui.widgets.Table.new(move rows, [ratatui.layout.Constraint.Length(5), .Length(5), .Length(5)])
+        .highlight_symbol(">>")
+        .row_highlight_style(ratatui.prelude.Style.new().red())
+        .column_highlight_style(ratatui.prelude.Style.new().blue())
+    let state = ratatui.widgets.TableState.new().with_selected(.Some(1)).with_selected_column(.Some(2))
+    table.render(ratatui.layout.Rect.new(0, 0, 20, 4), mut buf, mut state)
+    let expected = ratatui.buffer.Buffer.with_lines([
+        ratatui.prelude.Line.default().add_span(ratatui.prelude.Span.from("  Cell1 ")).add_span(ratatui.prelude.Span.from("Cell2 ")).add_span(ratatui.prelude.Span.raw("Cell3").blue()),
+        ratatui.prelude.Line.default().add_span(ratatui.prelude.Span.raw(">>Cell4 Cell5 ").red()).add_span(ratatui.prelude.Span.raw("Cell6").blue()).add_span(ratatui.prelude.Span.raw(" ").red()),
+        ratatui.prelude.Line.default().add_span(ratatui.prelude.Span.from("  Cell7 ")).add_span(ratatui.prelude.Span.from("Cell8 ")).add_span(ratatui.prelude.Span.raw("Cell9").blue()),
+        ratatui.prelude.Line.default().add_span(ratatui.prelude.Span.from("              ")).add_span(ratatui.prelude.Span.raw("     ").blue()).add_span(ratatui.prelude.Span.from(" ")),
+    ])
+    defer expected.release()
+    assert buf.eq(expected)
+} }

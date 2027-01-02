@@ -6,6 +6,7 @@ use super::gives::Gives;
 use super::{Collector, Shape, fills};
 use crate::borrows::{self, Source};
 use crate::kinds::closure::bounds::Bounds;
+use crate::reasons;
 use rustc_middle::ty::{self, FnSig, Ty};
 
 impl<'tcx> Collector<'_, 'tcx> {
@@ -36,7 +37,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         };
         let bounds = closures.without(bounds).into_iter();
         let bounds = bounds.filter(|bound| !self.is_of_value(*bound) && !is_for_call(bound)).collect();
-        borrows::check_bounds(tcx, bounds)
+        borrows::check_bounds(tcx, bounds).map_err(without_advice)
     }
 
     /// What each lifetime in the result comes from, for a `signature` without closures. [`Self::check_bounds`] has to come
@@ -49,6 +50,12 @@ impl<'tcx> Collector<'_, 'tcx> {
         gives: &Gives<'tcx>,
     ) -> Result<Vec<Vec<Source>>, String> {
         let known = borrows::Known::in_body(self.tcx, asked.item, asked.args, signature, gives.output);
-        borrows::sources(&known, signature, gives.ok, &gives.result, parameters, &|ty| self.alias(ty))
+        let sources =
+            borrows::sources(&known, signature, gives.ok, &gives.result, parameters, &|ty| self.alias(ty));
+        sources.map_err(without_advice)
     }
+}
+
+fn without_advice(why: String) -> String {
+    reasons::advised(&why).to_string()
 }

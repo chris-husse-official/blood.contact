@@ -1,0 +1,10 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+test "ratatui-core/src/text/span.rs - text::span::Span<'a>::styled (line 151)" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().yellow().on_green().italic()
+    let borrowed = ratatui.prelude.Span.styled("test content", style)
+    defer borrowed.release()
+    let owned = ratatui.prelude.Span.styled("test content".clone(), style)
+    defer owned.release()
+} }

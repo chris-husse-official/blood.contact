@@ -1,0 +1,17 @@
+// missing: type.object.vec.unnamed
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line stands for `Span::raw`; `from_str` and `style` stand for `Line::styled`.
+test "ratatui_core::text::line::tests::from_vec" { provide { ratatui.Rust } {
+    let hello = ratatui.prelude.Line.from_str("Hello,")
+    defer hello.release()
+    let world = ratatui.prelude.Line.from_str(" world!")
+    defer world.release()
+    let first = hello.to_span().style(ratatui.prelude.Style.default().fg(.Red))
+    defer first.release()
+    let second = world.to_span().style(ratatui.prelude.Style.default().fg(.Green))
+    defer second.release()
+    let line = ratatui.prelude.Line.from_vec([first.duplicate(), second.duplicate()])
+    defer line.release()
+    assert line.spans.len() == 2 && line.spans[0].eq(first) && line.spans[1].eq(second)
+} }

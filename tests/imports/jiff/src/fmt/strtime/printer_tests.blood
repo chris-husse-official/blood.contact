@@ -1,0 +1,492 @@
+namespace jiff_tests.fmt.strtime
+
+// Each of these is the closure `f` of a test in Rust: `format(fmt, value).unwrap()`.
+
+priv fn printer_date(format: [u8], value: jiff.civil.Date) -> str needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    jiff_tests.ok(jiff.fmt.strtime.format(format, jiff.fmt.strtime.BrokenDownTime.from_date(value)))?
+}
+
+priv fn printer_time(format: [u8], value: jiff.civil.Time) -> str needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    jiff_tests.ok(jiff.fmt.strtime.format(format, jiff.fmt.strtime.BrokenDownTime.from_time(value)))?
+}
+
+priv fn printer_datetime(format: [u8], value: jiff.civil.DateTime) -> str needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    jiff_tests.ok(jiff.fmt.strtime.format(format, jiff.fmt.strtime.BrokenDownTime.from_date_time(value)))?
+}
+
+priv fn printer_timestamp(format: [u8], value: jiff.Timestamp) -> str needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    jiff_tests.ok(jiff.fmt.strtime.format(format, jiff.fmt.strtime.BrokenDownTime.from_timestamp(value)))?
+}
+
+priv fn printer_zoned(format: [u8], value: jiff.ZonedDateTime) -> str needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    jiff_tests.ok(jiff.fmt.strtime.format(format, jiff.fmt.strtime.BrokenDownTime.from_zoned_date_time(value)))?
+}
+
+priv fn printer_offset_text(format: [u8], offset: jiff.tz.Offset) -> str needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    let tm = jiff.fmt.strtime.BrokenDownTime.default()
+    defer tm.release()
+    tm.set_offset(.Some(offset))
+    jiff_tests.ok(tm.to_string(format))?
+}
+
+/// `Offset::hms`, which jiff has for its own tests only.
+priv fn printer_offset(hours: i32, minutes: i32, seconds: i32) -> jiff.tz.Offset needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    jiff_tests.ok(jiff.tz.Offset.from_seconds(hours * 3600 + minutes * 60 + seconds))?
+}
+
+/// Rust's `strftime(..).to_string()`.
+priv fn printer_shown(move display: jiff.fmt.strtime.Display) -> str needs { jiff.Rust } {
+    defer display.release()
+    display.to_string()
+}
+
+// Differs: `BrokenDownTime.from_date` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_american_date" {
+    provide { jiff.Rust } {
+        assert printer_date(b"%D", jiff.civil.date(2024, 7, 9))? == "07/09/24"
+        assert printer_date(b"%-D", jiff.civil.date(2024, 7, 9))? == "07/09/24"
+        assert printer_date(b"%3D", jiff.civil.date(2024, 7, 9))? == "07/09/24"
+        assert printer_date(b"%03D", jiff.civil.date(2024, 7, 9))? == "07/09/24"
+    }
+}
+
+// Differs: `BrokenDownTime.from_date` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_day" {
+    provide { jiff.Rust } {
+        assert printer_date(b"%d", jiff.civil.date(2024, 7, 9))? == "09"
+        assert printer_date(b"%0d", jiff.civil.date(2024, 7, 9))? == "09"
+        assert printer_date(b"%-d", jiff.civil.date(2024, 7, 9))? == "9"
+        assert printer_date(b"%_d", jiff.civil.date(2024, 7, 9))? == " 9"
+        assert printer_date(b"%e", jiff.civil.date(2024, 7, 9))? == " 9"
+        assert printer_date(b"%0e", jiff.civil.date(2024, 7, 9))? == "09"
+        assert printer_date(b"%-e", jiff.civil.date(2024, 7, 9))? == "9"
+        assert printer_date(b"%_e", jiff.civil.date(2024, 7, 9))? == " 9"
+    }
+}
+
+// Differs: `BrokenDownTime.from_date` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_iso_date" {
+    provide { jiff.Rust } {
+        assert printer_date(b"%F", jiff.civil.date(2024, 7, 9))? == "2024-07-09"
+        assert printer_date(b"%-F", jiff.civil.date(2024, 7, 9))? == "2024-07-09"
+        assert printer_date(b"%3F", jiff.civil.date(2024, 7, 9))? == "2024-07-09"
+        assert printer_date(b"%03F", jiff.civil.date(2024, 7, 9))? == "2024-07-09"
+    }
+}
+
+// Differs: `BrokenDownTime.from_date` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_month" {
+    provide { jiff.Rust } {
+        assert printer_date(b"%m", jiff.civil.date(2024, 7, 14))? == "07"
+        assert printer_date(b"%m", jiff.civil.date(2024, 12, 14))? == "12"
+        assert printer_date(b"%0m", jiff.civil.date(2024, 7, 14))? == "07"
+        assert printer_date(b"%0m", jiff.civil.date(2024, 12, 14))? == "12"
+        assert printer_date(b"%-m", jiff.civil.date(2024, 7, 14))? == "7"
+        assert printer_date(b"%-m", jiff.civil.date(2024, 12, 14))? == "12"
+        assert printer_date(b"%_m", jiff.civil.date(2024, 7, 14))? == " 7"
+        assert printer_date(b"%_m", jiff.civil.date(2024, 12, 14))? == "12"
+    }
+}
+
+// Differs: `BrokenDownTime.from_date` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_month_name" {
+    provide { jiff.Rust } {
+        assert printer_date(b"%B", jiff.civil.date(2024, 7, 14))? == "July"
+        assert printer_date(b"%b", jiff.civil.date(2024, 7, 14))? == "Jul"
+        assert printer_date(b"%h", jiff.civil.date(2024, 7, 14))? == "Jul"
+        assert printer_date(b"%#B", jiff.civil.date(2024, 7, 14))? == "July"
+        assert printer_date(b"%^B", jiff.civil.date(2024, 7, 14))? == "JULY"
+    }
+}
+
+// Differs: `BrokenDownTime.from_date` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_weekday_name" {
+    provide { jiff.Rust } {
+        assert printer_date(b"%A", jiff.civil.date(2024, 7, 14))? == "Sunday"
+        assert printer_date(b"%a", jiff.civil.date(2024, 7, 14))? == "Sun"
+        assert printer_date(b"%#A", jiff.civil.date(2024, 7, 14))? == "Sunday"
+        assert printer_date(b"%^A", jiff.civil.date(2024, 7, 14))? == "SUNDAY"
+        assert printer_date(b"%u", jiff.civil.date(2024, 7, 14))? == "7"
+        assert printer_date(b"%w", jiff.civil.date(2024, 7, 14))? == "0"
+    }
+}
+
+// Differs: `BrokenDownTime.from_date` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_year" {
+    provide { jiff.Rust } {
+        assert printer_date(b"%Y", jiff.civil.date(2024, 7, 14))? == "2024"
+        assert printer_date(b"%Y", jiff.civil.date(24, 7, 14))? == "0024"
+        assert printer_date(b"%Y", jiff.civil.date(-24, 7, 14))? == "-024"
+        assert printer_date(b"%C", jiff.civil.date(2024, 7, 14))? == "20"
+        assert printer_date(b"%C", jiff.civil.date(1815, 7, 14))? == "18"
+        assert printer_date(b"%C", jiff.civil.date(915, 7, 14))? == "9"
+        assert printer_date(b"%C", jiff.civil.date(1, 7, 14))? == "0"
+        assert printer_date(b"%C", jiff.civil.date(0, 7, 14))? == "0"
+        assert printer_date(b"%C", jiff.civil.date(-1, 7, 14))? == "0"
+        assert printer_date(b"%C", jiff.civil.date(-2024, 7, 14))? == "-20"
+        assert printer_date(b"%C", jiff.civil.date(-1815, 7, 14))? == "-18"
+        assert printer_date(b"%C", jiff.civil.date(-915, 7, 14))? == "-9"
+    }
+}
+
+// Differs: `BrokenDownTime.from_date` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_year_negative_padded" {
+    provide { jiff.Rust } {
+        assert printer_date(b"%06Y", jiff.civil.date(-2025, 1, 13))? == "-02025"
+        assert printer_date(b"%06Y", jiff.civil.date(-25, 1, 13))? == "-00025"
+        assert printer_date(b"%06Y", jiff.civil.date(-1, 1, 13))? == "-00001"
+        assert printer_date(b"%08Y", jiff.civil.date(-2025, 1, 13))? == "-0002025"
+        assert printer_date(b"%_6Y", jiff.civil.date(-2025, 1, 13))? == " -2025"
+        assert printer_date(b"%_6Y", jiff.civil.date(-25, 1, 13))? == "   -25"
+        assert printer_date(b"%_6Y", jiff.civil.date(-1, 1, 13))? == "    -1"
+        assert printer_date(b"%_8Y", jiff.civil.date(-2025, 1, 13))? == "   -2025"
+        assert printer_date(b"%06Y", jiff.civil.date(2025, 1, 13))? == "002025"
+        assert printer_date(b"%_6Y", jiff.civil.date(2025, 1, 13))? == "  2025"
+        assert printer_date(b"%Y", jiff.civil.date(-2025, 1, 13))? == "-2025"
+        assert printer_date(b"%Y", jiff.civil.date(-25, 1, 13))? == "-025"
+        assert printer_date(b"%_Y", jiff.civil.date(-2025, 1, 13))? == "-2025"
+        assert printer_date(b"%_Y", jiff.civil.date(-25, 1, 13))? == " -25"
+        assert printer_date(b"%03Y", jiff.civil.date(-2025, 1, 13))? == "-2025"
+        assert printer_date(b"%_3Y", jiff.civil.date(-2025, 1, 13))? == "-2025"
+        assert printer_date(b"%-6Y", jiff.civil.date(-2025, 1, 13))? == "-2025"
+        assert printer_date(b"%04Y", jiff.civil.date(-2025, 1, 13))? == "-2025"
+        assert printer_date(b"%05Y", jiff.civil.date(-2025, 1, 13))? == "-2025"
+    }
+}
+
+// Differs: `BrokenDownTime.from_date` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_year_2digit" {
+    provide { jiff.Rust } {
+        assert printer_date(b"%y", jiff.civil.date(2024, 7, 14))? == "24"
+        assert printer_date(b"%y", jiff.civil.date(2001, 7, 14))? == "01"
+        assert printer_date(b"%-y", jiff.civil.date(2001, 7, 14))? == "1"
+        assert printer_date(b"%5y", jiff.civil.date(2001, 7, 14))? == "00001"
+        assert printer_date(b"%-5y", jiff.civil.date(2001, 7, 14))? == "1"
+        assert printer_date(b"%05y", jiff.civil.date(2001, 7, 14))? == "00001"
+        assert printer_date(b"%_y", jiff.civil.date(2001, 7, 14))? == " 1"
+        assert printer_date(b"%_5y", jiff.civil.date(2001, 7, 14))? == "    1"
+        assert printer_date(b"%y", jiff.civil.date(1824, 7, 14))? == "24"
+        assert printer_date(b"%g", jiff.civil.date(1824, 7, 14))? == "24"
+    }
+}
+
+// Differs: `BrokenDownTime.from_date` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_iso_week_year" {
+    provide { jiff.Rust } {
+        assert printer_date(b"%G", jiff.civil.date(2019, 11, 30))? == "2019"
+        assert printer_date(b"%G", jiff.civil.date(19, 11, 30))? == "0019"
+        assert printer_date(b"%G", jiff.civil.date(-19, 11, 30))? == "-019"
+        assert printer_date(b"%G", jiff.civil.date(2019, 12, 30))? == "2020"
+    }
+}
+
+// Differs: `BrokenDownTime.from_date` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_week_num" {
+    provide { jiff.Rust } {
+        assert printer_date(b"%U", jiff.civil.date(2025, 1, 4))? == "00"
+        assert printer_date(b"%U", jiff.civil.date(2025, 1, 5))? == "01"
+        assert printer_date(b"%W", jiff.civil.date(2025, 1, 5))? == "00"
+        assert printer_date(b"%W", jiff.civil.date(2025, 1, 6))? == "01"
+    }
+}
+
+// Differs: `BrokenDownTime.from_date` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_quarter" {
+    provide { jiff.Rust } {
+        assert printer_date(b"%q", jiff.civil.date(2024, 3, 31))? == "1"
+        assert printer_date(b"%q", jiff.civil.date(2024, 4, 1))? == "2"
+        assert printer_date(b"%q", jiff.civil.date(2024, 7, 14))? == "3"
+        assert printer_date(b"%q", jiff.civil.date(2024, 12, 31))? == "4"
+        assert printer_date(b"%2q", jiff.civil.date(2024, 3, 31))? == "01"
+        assert printer_date(b"%02q", jiff.civil.date(2024, 3, 31))? == "01"
+        assert printer_date(b"%_2q", jiff.civil.date(2024, 3, 31))? == " 1"
+    }
+}
+
+// Differs: `BrokenDownTime.from_time` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_ampm" {
+    provide { jiff.Rust } {
+        assert printer_time(b"%H%P", jiff.civil.time(9, 0, 0, 0))? == "09am"
+        assert printer_time(b"%H%P", jiff.civil.time(11, 0, 0, 0))? == "11am"
+        assert printer_time(b"%H%P", jiff.civil.time(23, 0, 0, 0))? == "23pm"
+        assert printer_time(b"%H%P", jiff.civil.time(0, 0, 0, 0))? == "00am"
+        assert printer_time(b"%H%p", jiff.civil.time(9, 0, 0, 0))? == "09AM"
+        assert printer_time(b"%H%p", jiff.civil.time(11, 0, 0, 0))? == "11AM"
+        assert printer_time(b"%H%p", jiff.civil.time(23, 0, 0, 0))? == "23PM"
+        assert printer_time(b"%H%p", jiff.civil.time(0, 0, 0, 0))? == "00AM"
+        assert printer_time(b"%H%#p", jiff.civil.time(9, 0, 0, 0))? == "09am"
+    }
+}
+
+// Differs: `BrokenDownTime.from_time` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_clock" {
+    provide { jiff.Rust } {
+        assert printer_time(b"%R", jiff.civil.time(23, 59, 8, 0))? == "23:59"
+        assert printer_time(b"%T", jiff.civil.time(23, 59, 8, 0))? == "23:59:08"
+    }
+}
+
+// Differs: `BrokenDownTime.from_time` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_hour" {
+    provide { jiff.Rust } {
+        assert printer_time(b"%H", jiff.civil.time(9, 0, 0, 0))? == "09"
+        assert printer_time(b"%H", jiff.civil.time(11, 0, 0, 0))? == "11"
+        assert printer_time(b"%H", jiff.civil.time(23, 0, 0, 0))? == "23"
+        assert printer_time(b"%H", jiff.civil.time(0, 0, 0, 0))? == "00"
+        assert printer_time(b"%I", jiff.civil.time(9, 0, 0, 0))? == "09"
+        assert printer_time(b"%I", jiff.civil.time(11, 0, 0, 0))? == "11"
+        assert printer_time(b"%I", jiff.civil.time(23, 0, 0, 0))? == "11"
+        assert printer_time(b"%I", jiff.civil.time(0, 0, 0, 0))? == "12"
+        assert printer_time(b"%k", jiff.civil.time(9, 0, 0, 0))? == " 9"
+        assert printer_time(b"%k", jiff.civil.time(11, 0, 0, 0))? == "11"
+        assert printer_time(b"%k", jiff.civil.time(23, 0, 0, 0))? == "23"
+        assert printer_time(b"%k", jiff.civil.time(0, 0, 0, 0))? == " 0"
+        assert printer_time(b"%l", jiff.civil.time(9, 0, 0, 0))? == " 9"
+        assert printer_time(b"%l", jiff.civil.time(11, 0, 0, 0))? == "11"
+        assert printer_time(b"%l", jiff.civil.time(23, 0, 0, 0))? == "11"
+        assert printer_time(b"%l", jiff.civil.time(0, 0, 0, 0))? == "12"
+    }
+}
+
+// Differs: `BrokenDownTime.from_time` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_minute" {
+    provide { jiff.Rust } {
+        assert printer_time(b"%M", jiff.civil.time(0, 9, 0, 0))? == "09"
+        assert printer_time(b"%M", jiff.civil.time(0, 11, 0, 0))? == "11"
+        assert printer_time(b"%M", jiff.civil.time(0, 23, 0, 0))? == "23"
+        assert printer_time(b"%M", jiff.civil.time(0, 0, 0, 0))? == "00"
+    }
+}
+
+// Differs: `BrokenDownTime.from_time` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_second" {
+    provide { jiff.Rust } {
+        assert printer_time(b"%S", jiff.civil.time(0, 0, 9, 0))? == "09"
+        assert printer_time(b"%S", jiff.civil.time(0, 0, 11, 0))? == "11"
+        assert printer_time(b"%S", jiff.civil.time(0, 0, 23, 0))? == "23"
+        assert printer_time(b"%S", jiff.civil.time(0, 0, 0, 0))? == "00"
+    }
+}
+
+// Differs: `BrokenDownTime.from_time` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_subsec_nanosecond" {
+    provide { jiff.Rust } {
+        assert printer_time(b"%f", jiff.civil.time(0, 0, 0, 123_000_000))? == "123"
+        assert printer_time(b"%f", jiff.civil.time(0, 0, 0, 0))? == "0"
+        assert printer_time(b"%3f", jiff.civil.time(0, 0, 0, 0))? == "000"
+        assert printer_time(b"%3f", jiff.civil.time(0, 0, 0, 123_000_000))? == "123"
+        assert printer_time(b"%6f", jiff.civil.time(0, 0, 0, 123_000_000))? == "123000"
+        assert printer_time(b"%9f", jiff.civil.time(0, 0, 0, 123_000_000))? == "123000000"
+        assert printer_time(b"%255f", jiff.civil.time(0, 0, 0, 123_000_000))? == "123000000"
+        assert printer_time(b"%.f", jiff.civil.time(0, 0, 0, 123_000_000))? == ".123"
+        assert printer_time(b"%.f", jiff.civil.time(0, 0, 0, 0))? == ""
+        assert printer_time(b"%3.f", jiff.civil.time(0, 0, 0, 0))? == ""
+        assert printer_time(b"%.3f", jiff.civil.time(0, 0, 0, 0))? == ".000"
+        assert printer_time(b"%.3f", jiff.civil.time(0, 0, 0, 123_000_000))? == ".123"
+        assert printer_time(b"%.6f", jiff.civil.time(0, 0, 0, 123_000_000))? == ".123000"
+        assert printer_time(b"%.9f", jiff.civil.time(0, 0, 0, 123_000_000))? == ".123000000"
+        assert printer_time(b"%.255f", jiff.civil.time(0, 0, 0, 123_000_000))? == ".123000000"
+        assert printer_time(b"%3f", jiff.civil.time(0, 0, 0, 123_456_789))? == "123"
+        assert printer_time(b"%6f", jiff.civil.time(0, 0, 0, 123_456_789))? == "123456"
+        assert printer_time(b"%9f", jiff.civil.time(0, 0, 0, 123_456_789))? == "123456789"
+        assert printer_time(b"%.0f", jiff.civil.time(0, 0, 0, 123_456_789))? == ""
+        assert printer_time(b"%.3f", jiff.civil.time(0, 0, 0, 123_456_789))? == ".123"
+        assert printer_time(b"%.6f", jiff.civil.time(0, 0, 0, 123_456_789))? == ".123456"
+        assert printer_time(b"%.9f", jiff.civil.time(0, 0, 0, 123_456_789))? == ".123456789"
+        assert printer_time(b"%N", jiff.civil.time(0, 0, 0, 123_000_000))? == "123000000"
+        assert printer_time(b"%N", jiff.civil.time(0, 0, 0, 0))? == "000000000"
+        assert printer_time(b"%N", jiff.civil.time(0, 0, 0, 123_000))? == "000123000"
+        assert printer_time(b"%3N", jiff.civil.time(0, 0, 0, 0))? == "000"
+        assert printer_time(b"%3N", jiff.civil.time(0, 0, 0, 123_000_000))? == "123"
+        assert printer_time(b"%6N", jiff.civil.time(0, 0, 0, 123_000_000))? == "123000"
+        assert printer_time(b"%9N", jiff.civil.time(0, 0, 0, 123_000_000))? == "123000000"
+        assert printer_time(b"%255N", jiff.civil.time(0, 0, 0, 123_000_000))? == "123000000"
+    }
+}
+
+// Differs: `BrokenDownTime.from_date_time` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_default_locale" {
+    provide { jiff.Rust } {
+        assert printer_datetime(b"%c", jiff.civil.date(2024, 7, 14).at(0, 0, 0, 0))? == "2024 M07 14, Sun 00:00:00"
+        assert printer_datetime(b"%c", jiff.civil.date(24, 7, 14).at(0, 0, 0, 0))? == "0024 M07 14, Sun 00:00:00"
+        assert printer_datetime(b"%c", jiff.civil.date(-24, 7, 14).at(0, 0, 0, 0))? == "-024 M07 14, Wed 00:00:00"
+        assert printer_datetime(b"%c", jiff.civil.date(2024, 7, 14).at(17, 31, 59, 123_456_789))? == "2024 M07 14, Sun 17:31:59"
+        assert printer_datetime(b"%r", jiff.civil.date(2024, 7, 14).at(8, 30, 0, 0))? == "8:30:00 AM"
+        assert printer_datetime(b"%r", jiff.civil.date(2024, 7, 14).at(17, 31, 59, 123_456_789))? == "5:31:59 PM"
+        assert printer_datetime(b"%x", jiff.civil.date(2024, 7, 14).at(0, 0, 0, 0))? == "2024 M07 14"
+        assert printer_datetime(b"%X", jiff.civil.date(2024, 7, 14).at(8, 30, 0, 0))? == "08:30:00"
+        assert printer_datetime(b"%X", jiff.civil.date(2024, 7, 14).at(17, 31, 59, 123_456_789))? == "17:31:59"
+    }
+}
+
+// Differs: `BrokenDownTime.from_date_time` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_compound_uppercase" {
+    provide { jiff.Rust } {
+        assert printer_datetime(b"%^c", jiff.civil.date(2024, 7, 14).at(0, 0, 0, 0))? == "2024 M07 14, SUN 00:00:00"
+        assert printer_datetime(b"%^x", jiff.civil.date(2024, 7, 14).at(0, 0, 0, 0))? == "2024 M07 14"
+        assert printer_datetime(b"%^X", jiff.civil.date(2024, 7, 14).at(8, 30, 0, 0))? == "08:30:00"
+        assert printer_datetime(b"%^r", jiff.civil.date(2024, 7, 14).at(8, 30, 0, 0))? == "8:30:00 AM"
+    }
+}
+
+// Differs: `Offset.from_seconds` stands for `Offset::hms`, which jiff has for its own tests only.
+test "fmt::strtime::printer::tests::ok_format_offset_plain" {
+    provide { jiff.Rust } {
+        assert printer_offset_text(b"%z", printer_offset(0, 0, 0)?)? == "+0000"
+        assert printer_offset_text(b"%:z", printer_offset(0, 0, 0)?)? == "+00:00"
+        assert printer_offset_text(b"%::z", printer_offset(0, 0, 0)?)? == "+00:00:00"
+        assert printer_offset_text(b"%:::z", printer_offset(0, 0, 0)?)? == "+00"
+        assert printer_offset_text(b"%z", printer_offset(4, 0, 0)?.neg())? == "-0400"
+        assert printer_offset_text(b"%:z", printer_offset(4, 0, 0)?.neg())? == "-04:00"
+        assert printer_offset_text(b"%::z", printer_offset(4, 0, 0)?.neg())? == "-04:00:00"
+        assert printer_offset_text(b"%:::z", printer_offset(4, 0, 0)?.neg())? == "-04"
+        assert printer_offset_text(b"%z", printer_offset(5, 30, 0)?)? == "+0530"
+        assert printer_offset_text(b"%:z", printer_offset(5, 30, 0)?)? == "+05:30"
+        assert printer_offset_text(b"%::z", printer_offset(5, 30, 0)?)? == "+05:30:00"
+        assert printer_offset_text(b"%:::z", printer_offset(5, 30, 0)?)? == "+05:30"
+        assert printer_offset_text(b"%z", printer_offset(5, 30, 15)?)? == "+053015"
+        assert printer_offset_text(b"%:z", printer_offset(5, 30, 15)?)? == "+05:30:15"
+        assert printer_offset_text(b"%::z", printer_offset(5, 30, 15)?)? == "+05:30:15"
+        assert printer_offset_text(b"%:::z", printer_offset(5, 30, 15)?)? == "+05:30:15"
+        assert printer_offset_text(b"%z", printer_offset(5, 0, 15)?)? == "+050015"
+        assert printer_offset_text(b"%:z", printer_offset(5, 0, 15)?)? == "+05:00:15"
+        assert printer_offset_text(b"%::z", printer_offset(5, 0, 15)?)? == "+05:00:15"
+        assert printer_offset_text(b"%:::z", printer_offset(5, 0, 15)?)? == "+05:00:15"
+    }
+}
+
+// Differs: `BrokenDownTime.from_zoned_date_time` stands for the `Into` of the parameter of `format`, and `ZonedDateTimeArithmetic.from_span` for that of `checked_add`.
+test "fmt::strtime::printer::tests::ok_format_offset_from_zoned" {
+    provide { jiff.Rust } {
+        if !jiff.tz.db().is_definitively_empty() {
+            let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 14).at(22, 24, 0, 0).in_tz("America/New_York"))?
+            defer zdt.release()
+            assert printer_zoned(b"%z", zdt)? == "-0400"
+            assert printer_zoned(b"%:z", zdt)? == "-04:00"
+
+            let later = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff.Span.new().months(5))))?
+            defer later.release()
+            assert printer_zoned(b"%z", later)? == "-0500"
+            assert printer_zoned(b"%:z", later)? == "-05:00"
+        }
+    }
+}
+
+// Differs: `BrokenDownTime.from_zoned_date_time` stands for the `Into` of the parameter of `format`, and `ZonedDateTimeArithmetic.from_span` for that of `checked_add`.
+test "fmt::strtime::printer::tests::ok_format_tzabbrev" {
+    provide { jiff.Rust } {
+        if !jiff.tz.db().is_definitively_empty() {
+            let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 14).at(22, 24, 0, 0).in_tz("America/New_York"))?
+            defer zdt.release()
+            assert printer_zoned(b"%Z", zdt)? == "EDT"
+            assert printer_zoned(b"%^Z", zdt)? == "EDT"
+            assert printer_zoned(b"%#Z", zdt)? == "edt"
+
+            let later = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff.Span.new().months(5))))?
+            defer later.release()
+            assert printer_zoned(b"%Z", later)? == "EST"
+        }
+    }
+}
+
+// Differs: `Timestamp.constant` stands for the constants `Timestamp::MIN` and `MAX`, `Timestamp.default` for `UNIX_EPOCH`, and `BrokenDownTime.from_timestamp` for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_tzabbrev_timestamp" {
+    provide { jiff.Rust } {
+        let ts = jiff_tests.ok(jiff.Timestamp.from_str("2024-07-14T22:24:00-04"))?
+        let min = jiff.Timestamp.constant(-377705023201, 0)
+        let max = jiff.Timestamp.constant(253402207200, 999_999_999)
+        for one in [min, jiff.Timestamp.default(), max, ts] {
+            assert printer_shown(one.strftime(b"%Z")) == "UTC"
+            assert printer_timestamp(b"%Z", one)? == "UTC"
+            assert printer_timestamp(b"%^Z", one)? == "UTC"
+            assert printer_timestamp(b"%#Z", one)? == "utc"
+        }
+        assert printer_timestamp(b"%F %T %Z %z", ts)? == "2024-07-15 02:24:00 UTC +0000"
+    }
+}
+
+// Differs: `TimeZone.get("UTC")` stands for the constant `TimeZone::UTC`, and `BrokenDownTime.from_zoned_date_time` for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_iana" {
+    provide { jiff.Rust } {
+        if !jiff.tz.db().is_definitively_empty() {
+            let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 7, 14).at(22, 24, 0, 0).in_tz("America/New_York"))?
+            defer zdt1.release()
+            assert printer_zoned(b"%Q", zdt1)? == "America/New_York"
+            assert printer_zoned(b"%:Q", zdt1)? == "America/New_York"
+
+            let zdt2 = jiff_tests.ok(jiff.civil.date(2024, 7, 14).at(22, 24, 0, 0).to_zoned_datetime(jiff.tz.offset(-4).to_time_zone()))?
+            defer zdt2.release()
+            assert printer_zoned(b"%Q", zdt2)? == "-0400"
+            assert printer_zoned(b"%:Q", zdt2)? == "-04:00"
+
+            let zdt3 = jiff_tests.ok(jiff.civil.date(2024, 7, 14).at(22, 24, 0, 0).to_zoned_datetime(jiff_tests.ok(jiff.tz.TimeZone.get("UTC"))?))?
+            defer zdt3.release()
+            assert printer_zoned(b"%Q", zdt3)? == "UTC"
+            assert printer_zoned(b"%:Q", zdt3)? == "UTC"
+        }
+    }
+}
+
+// Differs: `BrokenDownTime.from_timestamp` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::ok_format_timestamp" {
+    provide { jiff.Rust } {
+        let epoch = jiff_tests.ok(jiff.Timestamp.from_str("1970-01-01T00:00Z"))?
+        assert printer_timestamp(b"%s", epoch)? == "0"
+        assert printer_timestamp(b"%3s", epoch)? == "  0"
+        assert printer_timestamp(b"%03s", epoch)? == "000"
+        assert printer_timestamp(b"%2s", epoch)? == " 0"
+
+        let ts = jiff_tests.ok(jiff.Timestamp.from_str("2025-01-20T13:09-05[America/New_York]"))?
+        assert printer_timestamp(b"%s", ts)? == "1737396540"
+
+        let half = jiff_tests.ok(jiff.Timestamp.from_millisecond(1_735_300_000_500))?
+        assert printer_timestamp(b"%s", half)? == "1735300000"
+        assert printer_timestamp(b"%s%.3f", half)? == "1735300000.500"
+        assert printer_timestamp(b"%s%.3f", jiff_tests.ok(jiff.Timestamp.from_millisecond(-500))?)? == "-1.500"
+        assert printer_timestamp(b"%s%.3f", jiff_tests.ok(jiff.Timestamp.from_millisecond(-1_250))?)? == "-2.750"
+        assert printer_timestamp(b"%s%.3f", jiff_tests.ok(jiff.Timestamp.from_millisecond(-2_000))?)? == "-2.000"
+    }
+}
+
+// Differs: `BrokenDownTime.from_time` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::err_format_subsec_nanosecond" {
+    provide { jiff.Rust } {
+        let error = jiff_tests.err(jiff.fmt.strtime.format(b"%00f", jiff.fmt.strtime.BrokenDownTime.from_time(jiff.civil.time(0, 0, 0, 123_456_789))))?
+        assert error == "strftime formatting failed: %f failed: zero precision with %f is not allowed"
+    }
+}
+
+// Differs: `BrokenDownTime.from_date_time` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::err_format_timestamp" {
+    provide { jiff.Rust } {
+        let dt = jiff.civil.date(2025, 1, 20).at(13, 9, 0, 0)
+        let error = jiff_tests.err(jiff.fmt.strtime.format(b"%s", jiff.fmt.strtime.BrokenDownTime.from_date_time(dt)))?
+        assert error == "strftime formatting failed: %s failed: requires instant (a timestamp or a date, time and offset)"
+    }
+}
+
+// Differs: `BrokenDownTime.from_date` stands for the `Into` of the parameter of `format`.
+test "fmt::strtime::printer::tests::err_invalid_utf8" {
+    provide { jiff.Rust } {
+        let d = jiff.civil.date(2025, 1, 20)
+        assert printer_date(b"abc %F xyz", d)? == "abc 2025-01-20 xyz"
+        let error = jiff_tests.err(jiff.fmt.strtime.format(b"abc %F \xFFxyz", jiff.fmt.strtime.BrokenDownTime.from_date(d)))?
+        assert error == "strftime formatting failed: invalid format string, it must be valid UTF-8"
+    }
+}
+
+test "fmt::strtime::printer::tests::regression_timestamp_2s" {
+    provide { jiff.Rust } {
+        let ts = jiff_tests.ok(jiff.Timestamp.from_str("2024-07-09T20:24:00Z"))?
+        assert printer_shown(ts.strftime(b"%2s")) == "1720556640"
+
+        let ts2 = jiff_tests.ok(jiff.Timestamp.from_str("2024-07-09T20:24:00Z"))?
+        assert printer_shown(ts2.strftime(b"%_2s")) == "1720556640"
+
+        let ts3 = jiff_tests.ok(jiff.Timestamp.from_str("2024-07-09T20:24:00Z"))?
+        assert printer_shown(ts3.strftime(b"%02s")) == "1720556640"
+
+        let ts4 = jiff_tests.ok(jiff.Timestamp.from_str("2024-07-09T20:24:00Z"))?
+        assert printer_shown(ts4.strftime(b"%04s")) == "1720556640"
+    }
+}

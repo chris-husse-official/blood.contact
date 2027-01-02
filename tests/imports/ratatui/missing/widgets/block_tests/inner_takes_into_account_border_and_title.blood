@@ -1,0 +1,18 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+// Differs: functions stand for the constants of `Borders`.
+test "ratatui_widgets::block::tests::inner_takes_into_account_border_and_title" { provide { ratatui.Rust } {
+    for (at_top, borders, expected) in [
+        (true, borders_top(), ratatui.layout.Rect.new(0, 1, 0, 1)),
+        (true, borders_bottom(), ratatui.layout.Rect.new(0, 1, 0, 0)),
+        (false, borders_top(), ratatui.layout.Rect.new(0, 1, 0, 0)),
+        (false, borders_bottom(), ratatui.layout.Rect.new(0, 0, 0, 1)),
+    ] {
+        let titled = if at_top { ratatui.widgets.Block.new().title_top(ratatui.prelude.Line.from_str("Test")) } else { ratatui.widgets.Block.new().title_bottom(ratatui.prelude.Line.from_str("Test")) }
+        let block = titled.borders(borders)
+        defer block.release()
+        let area = ratatui.layout.Rect.new(0, 0, 0, 2)
+        assert block.inner(area) == expected
+    }
+} }

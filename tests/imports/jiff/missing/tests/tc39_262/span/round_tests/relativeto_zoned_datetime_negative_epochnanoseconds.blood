@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/round/relativeto-zoneddatetime-negative-epochnanoseconds.js
+// Differs: `tz.TimeZone.fixed(tz.offset(0))` for `TimeZone::UTC`.
+test "tests/lib.rs - tc39_262::span::round::relativeto_zoned_datetime_negative_epochnanoseconds" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.Timestamp.from_nanosecond(-13849764999999999))?.to_zoned_datetime(jiff.tz.TimeZone.fixed(jiff.tz.offset(0)))
+    defer zdt.release()
+    let sp = jiff_tests.span().days(1)
+    let result = jiff_tests.ok(sp.round(jiff.SpanRound.new().largest(.Day).relative(jiff.SpanRelativeTo.from(zdt))))?
+    assert result.eq(jiff_tests.span().days(1).fieldwise())
+} }

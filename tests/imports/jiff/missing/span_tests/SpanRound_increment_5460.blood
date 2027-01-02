@@ -1,0 +1,7 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::SpanRound<'a>::increment (line 5460)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().hours(4).minutes(2).seconds(30)
+    assert jiff_tests.ok(span.round(jiff.SpanRound.from_unit_i64((.Minute, 5))))?.eq(jiff_tests.span().hours(4).minutes(5).fieldwise())
+} }

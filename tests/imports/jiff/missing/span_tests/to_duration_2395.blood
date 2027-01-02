@@ -1,0 +1,11 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span::to_duration (line 2395)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().years(1)
+
+    let leap = jiff_tests.ok(span.to_duration(jiff.SpanRelativeTo.from_date(jiff.civil.date(2024, 1, 1))))?
+    assert leap.eq(jiff.SignedDuration.from_secs(31_622_400))
+    let other = jiff_tests.ok(span.to_duration(jiff.SpanRelativeTo.from_date(jiff.civil.date(2023, 1, 1))))?
+    assert other.eq(jiff.SignedDuration.from_secs(31_536_000))
+} }

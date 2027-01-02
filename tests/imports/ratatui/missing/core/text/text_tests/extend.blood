@@ -1,0 +1,17 @@
+// missing: lifetime.impl_for_some
+namespace ratatui_tests.core.text
+
+test "ratatui_core::text::text::tests::extend" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("The first line\nThe second line")
+    defer text.release()
+    text.extend([ratatui.prelude.Line.from_str("The third line"), ratatui.prelude.Line.from_str("The fourth line")])
+    let first = ratatui.prelude.Line.from_str("The first line")
+    defer first.release()
+    let second = ratatui.prelude.Line.from_str("The second line")
+    defer second.release()
+    let third = ratatui.prelude.Line.from_str("The third line")
+    defer third.release()
+    let fourth = ratatui.prelude.Line.from_str("The fourth line")
+    defer fourth.release()
+    assert text.lines.len() == 4 && text.lines[0].eq(first) && text.lines[1].eq(second) && text.lines[2].eq(third) && text.lines[3].eq(fourth)
+} }

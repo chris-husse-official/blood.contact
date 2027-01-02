@@ -1,0 +1,23 @@
+// missing: generics.rust_type
+namespace image_tests.imageops
+
+// Differs: `from_raw` with the four pixels, row by row, stands for `from_fn`.
+test "imageops::sample::tests::test_sample_nearest_correctness" { provide { image.Rust } {
+    let assert .Some(img) = image.RgbaImage.from_raw(2, 2, [
+        255u8, 0, 0, 0, // (0, 0)
+        0, 0, 255, 0, // (1, 0)
+        0, 255, 0, 0, // (0, 1)
+        0, 0, 0, 255, // (1, 1)
+    ])
+    defer img.release()
+    assert image.imageops.sample_nearest(img, 0.0, 0.0) is .Some(pixel) && pixel == image.Rgba { f0: [255u8, 0, 0, 0] }
+    assert image.imageops.sample_nearest(img, 0.0, 1.0) is .Some(pixel) && pixel == image.Rgba { f0: [0u8, 255, 0, 0] }
+    assert image.imageops.sample_nearest(img, 1.0, 0.0) is .Some(pixel) && pixel == image.Rgba { f0: [0u8, 0, 255, 0] }
+    assert image.imageops.sample_nearest(img, 1.0, 1.0) is .Some(pixel) && pixel == image.Rgba { f0: [0u8, 0, 0, 255] }
+
+    assert image.imageops.sample_nearest(img, 0.5, 0.5) is .Some(pixel) && pixel == image.Rgba { f0: [0u8, 0, 0, 255] }
+    assert image.imageops.sample_nearest(img, 0.5, 0.0) is .Some(pixel) && pixel == image.Rgba { f0: [0u8, 0, 255, 0] }
+    assert image.imageops.sample_nearest(img, 0.0, 0.5) is .Some(pixel) && pixel == image.Rgba { f0: [0u8, 255, 0, 0] }
+    assert image.imageops.sample_nearest(img, 0.5, 1.0) is .Some(pixel) && pixel == image.Rgba { f0: [0u8, 0, 0, 255] }
+    assert image.imageops.sample_nearest(img, 1.0, 0.5) is .Some(pixel) && pixel == image.Rgba { f0: [0u8, 0, 0, 255] }
+} }

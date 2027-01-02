@@ -1,0 +1,10 @@
+// missing: trait.display.options
+namespace ratatui_tests.core.text
+
+// `Masked::new` is missing too: impl_arg.into.lifetime.
+test "ratatui_core::text::masked::tests::display" { provide { ratatui.Rust } {
+    let masked = ratatui.prelude.Masked.new("12345", 'x')
+    defer masked.release()
+    assert masked.to_string() == "xxxxx"
+    std.test.assert_msg(masked.to_string_as("{:.3}") == "xxx", "Display truncates")
+} }

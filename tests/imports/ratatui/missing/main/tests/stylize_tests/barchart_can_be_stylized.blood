@@ -1,0 +1,45 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "tests/stylize.rs - barchart_can_be_stylized" { provide { ratatui.Rust } {
+    let barchart = ratatui.widgets.BarChart.default()
+        .on_white()
+        .bar_style(ratatui.prelude.Style.new().red())
+        .bar_width(2)
+        .value_style(ratatui.prelude.Style.new().green())
+        .label_style(ratatui.prelude.Style.new().blue())
+        .data([("A", 1), ("B", 2), ("C", 3)])
+        .max(3)
+
+    let area = ratatui.layout.Rect.new(0, 0, 9, 5)
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(9, 6))?
+    defer terminal.release()
+    terminal.draw({ mut f =>
+        f.render_widget(barchart, area)
+    })?.release()
+
+    let expected = ratatui_tests.widgets.chart_lines([
+        "      ██ ",
+        "   ▅▅ ██ ",
+        "▂▂ ██ ██ ",
+        "1█ 2█ 3█ ",
+        "A  B  C  ",
+        "         ",
+    ])
+    defer expected.release()
+    for y in area.y..area.height {
+        // background
+        for x in area.x..area.width { ratatui_tests.widgets.chart_bg(mut expected, x, y, .White) }
+        // bars
+        for x in [0u16, 1, 3, 4, 6, 7] { ratatui_tests.widgets.chart_fg(mut expected, x, y, .Red) }
+    }
+    // values
+    for x in 0..3u16 { ratatui_tests.widgets.chart_fg(mut expected, x * 3, 3, .Green) }
+    // labels
+    for x in 0..3u16 {
+        ratatui_tests.widgets.chart_fg(mut expected, x * 3, 4, .Blue)
+        ratatui_tests.widgets.chart_fg(mut expected, x * 3 + 1, 4, .Reset)
+    }
+    terminal.backend().assert_buffer(expected)
+} }

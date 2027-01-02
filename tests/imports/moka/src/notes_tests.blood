@@ -1,0 +1,40 @@
+/// What tests of eviction listeners share: a list of what the listener was told, which the test reads afterwards.
+namespace moka_tests
+
+/// `Arc::new(Mutex::new(Vec::new()))` for the keys, values and causes.
+pub fn notes_new<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable>() -> std.sync.Shared<std.sync.Mutex<Vec<(K, str, moka.notification.RemovalCause)>>> {
+    std.sync.Shared.new_mutex<Vec<(K, str, moka.notification.RemovalCause)>>(Vec.new())
+}
+
+/// What the listener does: `a1.lock().push((k, v, cause))`.
+pub fn notes_add<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable>(notes: std.sync.Shared<std.sync.Mutex<Vec<(K, str, moka.notification.RemovalCause)>>>, key: K, value: str, cause: moka.notification.RemovalCause) {
+    notes.with_mutex({ mut all => all.push((key.clone(), value.clone(), cause)) })
+}
+
+/// Waits until there are as many notes as expected, as `verify_notification_vec` does. `run` is `cache.run_pending_tasks()`.
+priv fn notes_wait<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable>(run: || -> (), notes: std.sync.Shared<std.sync.Mutex<Vec<(K, str, moka.notification.RemovalCause)>>>, count: u64) -> Vec<(K, str, moka.notification.RemovalCause)> needs { std.tasks.Tasks } {
+    for _ in 0..7u64 {
+        moka_tests.threads_pause(500)
+        if notes.with_mutex({ mut all => all.len() }) == count { break }
+        run()
+    }
+    notes.with_mutex({ mut all => all.clone() })
+}
+
+/// `verify_notification_vec`: the same notes in the same order.
+pub fn notes_verify<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable>(run: || -> (), notes: std.sync.Shared<std.sync.Mutex<Vec<(K, str, moka.notification.RemovalCause)>>>, expected: [(K, str, moka.notification.RemovalCause)]) needs { std.tasks.Tasks, std.test.Asserts } {
+    let actual = notes_wait(run, notes, expected.len())
+    assert actual.len() == expected.len()
+    for i in 0..expected.len() { assert actual[i] == expected[i] }
+}
+
+/// `verify_notification_map`: the same notes in any order.
+pub fn notes_verify_any_order<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable>(run: || -> (), notes: std.sync.Shared<std.sync.Mutex<Vec<(K, str, moka.notification.RemovalCause)>>>, expected: [(K, str, moka.notification.RemovalCause)]) needs { std.tasks.Tasks, std.test.Asserts } {
+    let actual = notes_wait(run, notes, expected.len())
+    assert actual.len() == expected.len()
+    for note in expected {
+        let found = false
+        for other in actual { if other == note { found = true } }
+        assert found
+    }
+}

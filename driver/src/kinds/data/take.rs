@@ -9,6 +9,7 @@ use crate::kinds::plain::take::HOLDS_MORE;
 use crate::kinds::scalar::take::{look_ordering, scalar};
 use crate::kinds::{array, option, outcome, text, tuple};
 use crate::marks::ExposedType;
+use crate::reasons;
 use crate::subset::{Collector, Refusal, STAYS, Shape, UNSUPPORTED, is_loose};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, AdtDef, GenericArgsRef, Ty};
@@ -88,7 +89,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     /// The type as data, where `added` notes what this has found out. Each arm asks the module of a kind, and the order of the
     /// arms is a part of the answer, as in [`crate::subset::recognise`].
     pub fn look(&self, ty: Ty<'tcx>, added: &mut Added<'tcx>) -> Result<Data, NotData<'tcx>> {
-        let refuse = |why| Err(NotData::of(ty, why));
+        let refuse = |why: &'static str| Err(NotData::of(ty, why));
         if let Some(name) = scalar(ty) {
             return Ok(Data::Scalar(name));
         }
@@ -100,7 +101,10 @@ impl<'tcx> Collector<'_, 'tcx> {
             return refuse(GROWS);
         }
         if let Some(part) = self.nameless(ty) {
-            return Err(NotData::of(part, NO_DEPENDENCY));
+            return Err(match (reasons::is_import(), part.ty_adt_def()) {
+                (true, Some(adt)) => NotData::of(part, self.how_to_expose(adt.did())),
+                _ => NotData::of(part, NO_DEPENDENCY),
+            });
         }
         match *ty.kind() {
             ty::Char => Ok(Data::Scalar("char")),
@@ -200,6 +204,6 @@ pub fn parameter<'tcx>(
 pub fn result<'tcx>(ty: Ty<'tcx>, nested: &Nested, shape: &Shape) -> Result<Shape, Refusal<'tcx>> {
     match nested.passed {
         Passed::ByValue => Ok(shape.clone()),
-        Passed::ByRef | Passed::AsSlice | Passed::AsTexts => Err(Refusal::of(ty, STAYS)),
+        Passed::ByRef | Passed::AsSlice | Passed::AsTexts => Err(Refusal::of(ty, reasons::advised(STAYS))),
     }
 }

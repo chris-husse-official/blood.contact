@@ -1,0 +1,10 @@
+// missing: trait.for_std_type
+namespace jiff_tests
+
+test "src/span.rs - span::Span::checked_mul (line 1484)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().days(4).seconds(8)
+    assert span.mul(2).eq(jiff_tests.span().days(8).seconds(16).fieldwise())
+    assert 2i64.mul(span).eq(jiff_tests.span().days(8).seconds(16).fieldwise())
+    assert span.mul(-3).eq(jiff_tests.span().days(12).seconds(24).neg().fieldwise())
+    assert (-3i64).mul(span).eq(jiff_tests.span().days(12).seconds(24).neg().fieldwise())
+} }

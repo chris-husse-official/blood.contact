@@ -1,0 +1,29 @@
+// missing: generics.rust_type
+namespace ratatui_tests.core.terminal
+
+// Differs: the private `viewport_area` is read with `get_frame().area()`.
+// Differs: `set_symbol` on the empty cell for `= Cell::new(..)`.
+test "ratatui_core::terminal::render::tests::draw_inline_completed_frame_reports_terminal_size" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(6, 5)
+    backend.set_cursor_position(ratatui.layout.Position { x: 0, y: 2 })?
+    let terminal = ratatui.Terminal.with_options(move backend, ratatui.TerminalOptions { viewport: .Inline(3) })?
+    defer terminal.release()
+
+    let viewport_area_frame = terminal.get_frame()
+    let viewport_area = viewport_area_frame.area()
+    viewport_area_frame.release()
+    // Counted, so that the assertion in the closure is known to run.
+    let drawn: u64 = 0
+    // `CompletedFrame` borrows the terminal, so backend assertions happen after it ends.
+    let completed = terminal.draw({ mut frame =>
+        assert frame.area() == viewport_area
+        drawn += 1
+        ratatui_tests.term_symbol(frame.buffer_mut(), viewport_area.x, viewport_area.y, "i")
+    })?
+    assert completed.area == ratatui.layout.Rect.new(0, 0, 6, 5)
+    assert completed.buffer.area() == viewport_area
+    completed.release()
+    assert drawn == 1
+
+    assert terminal.backend().buffer().get(viewport_area.x, viewport_area.y).symbol() == "i"
+} }

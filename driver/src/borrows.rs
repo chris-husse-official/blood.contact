@@ -7,6 +7,7 @@
 //! through an alias count like written ones.
 
 use crate::generic;
+use crate::reasons;
 use crate::subset::{Object, Passed, Plain, PlainKind, Shape};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
@@ -130,9 +131,7 @@ pub fn sources<'tcx>(
         // have it in a type that is not looked at here.
         let takes_closure = parameters.iter().any(|(_, shape)| matches!(shape, Shape::Closure(_)));
         if sources.is_empty() && takes_closure {
-            return Err("its result borrows from none of its parameters. One that keeps a closure of Blood's borrows \
-                        nothing: write `'static` for its lifetime there"
-                .into());
+            return Err(reasons::borrows_from_nothing().into());
         }
         all.push(sources);
     }
@@ -377,7 +376,7 @@ fn check_source(
         // Blood lets others read the elements of a list that lends, so nothing may still change them. A slice
         // or a text as the result cannot, but an object could, and so could a `&mut` slice.
         Shape::Slice { mutable: true, .. } if result.opaque().is_some() || result.has_places() => {
-            "which is a `&mut` slice. Take a `&` slice"
+            if reasons::is_import() { "which is a `&mut` slice" } else { "which is a `&mut` slice. Take a `&` slice" }
         }
         Shape::Ref { to, .. } => match &**to {
             Shape::Object(Object { name: of, drop_symbol: None, .. }) => {

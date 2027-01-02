@@ -1,0 +1,15 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span (line 418)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 7, 7).at(15, 23, 0, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(jiff.civil.date(2024, 11, 5).at(8, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt2.release()
+
+    // To make arithmetic reversible, the default largest unit for spans of
+    // time computed from zoned datetimes is hours:
+    assert jiff_tests.ok(zdt1.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(zdt2)))?.eq(jiff_tests.span().hours(2_897).minutes(37).fieldwise())
+    // But we can ask for the span to be balanced up to years:
+    assert jiff_tests.ok(zdt1.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(zdt2).largest(.Year)))?.eq(jiff_tests.span().months(3).days(28).hours(16).minutes(37).fieldwise())
+} }

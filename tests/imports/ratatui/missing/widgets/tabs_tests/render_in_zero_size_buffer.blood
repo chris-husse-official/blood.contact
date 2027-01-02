@@ -1,0 +1,11 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `Rect.new(0, 0, 0, 0)` stands for the constant `Rect::ZERO`.
+test "ratatui_widgets::tabs::tests::render_in_zero_size_buffer" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 0, 0))
+    defer buffer.release()
+    let tabs = ratatui.widgets.Tabs.new(["Tab1", "Tab2", "Tab3", "Tab4"]).select(.Some(1)).divider("|")
+    // This should not panic, even if the buffer has zero size.
+    tabs.render(buffer.area(), mut buffer)
+} }

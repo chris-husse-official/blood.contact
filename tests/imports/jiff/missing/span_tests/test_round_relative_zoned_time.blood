@@ -1,0 +1,17 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "span::tests::test_round_relative_zoned_time" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+
+    for (span, start, expected) in [
+        (jiff_tests.span().hours(2756), jiff.civil.date(2020, 1, 1), jiff_tests.span().months(3).days(23).hours(21)),
+        (jiff_tests.span().hours(2756), jiff.civil.date(2020, 9, 1), jiff_tests.span().months(3).days(23).hours(19)),
+        (jiff_tests.span().hours(3), jiff.civil.date(2020, 3, 8), jiff_tests.span().hours(3)),
+    ] {
+        let relative = jiff_tests.ok(start.at(0, 0, 0, 0).in_tz("America/New_York"))?
+        defer relative.release()
+        let options = jiff.SpanRound.new().largest(.Year).relative(jiff.SpanRelativeTo.from(relative))
+        assert jiff_tests.ok(span.round(options))?.fieldwise().eq(expected.fieldwise())
+    }
+} }

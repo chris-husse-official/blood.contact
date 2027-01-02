@@ -1,0 +1,7 @@
+// missing: type.object.vec.unnamed
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/chart.rs - chart::Chart<'a>::legend_position (line 739)" { provide { ratatui.Rust } {
+    let chart = ratatui.widgets.Chart.new([]).legend_position(.None)
+    chart.release()
+} }

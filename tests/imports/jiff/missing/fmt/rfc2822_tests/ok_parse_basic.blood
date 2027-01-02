@@ -1,0 +1,23 @@
+// missing: trait.debug
+namespace jiff_tests.fmt
+
+test "fmt::rfc2822::tests::ok_parse_basic" {
+    provide { jiff.Rust } {
+        let parser = jiff.fmt.rfc2822.DateTimeParser.new()
+        defer parser.release()
+        for (input, expected) in [
+            ("Wed, 10 Jan 2024 05:34:45 -0500", "2024-01-10T05:34:45-05:00[-05:00]"),
+            ("Tue, 9 Jan 2024 05:34:45 -0500", "2024-01-09T05:34:45-05:00[-05:00]"),
+            ("Tue, 09 Jan 2024 05:34:45 -0500", "2024-01-09T05:34:45-05:00[-05:00]"),
+            ("10 Jan 2024 05:34:45 -0500", "2024-01-10T05:34:45-05:00[-05:00]"),
+            ("10 Jan 2024 05:34 -0500", "2024-01-10T05:34:00-05:00[-05:00]"),
+            ("10 Jan 2024 05:34:45 +0500", "2024-01-10T05:34:45+05:00[+05:00]"),
+            ("Thu, 29 Feb 2024 05:34 -0500", "2024-02-29T05:34:00-05:00[-05:00]"),
+            ("10 Jan 2024 05:34:60 -0500", "2024-01-10T05:34:59-05:00[-05:00]"),
+        ] {
+            let zdt = jiff_tests.ok(parser.parse_zoned_datetime(std.bytes.of_str(input).view_of()))?
+            defer zdt.release()
+            assert zdt.to_debug() == expected
+        }
+    }
+}

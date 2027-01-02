@@ -1,0 +1,42 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `Span.raw(x)` for `Span::from(x)`.
+test "tests/widgets_chart.rs - widgets_chart_handles_y_axis_labels_alignments" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.layout.HorizontalAlignment, Vec<str>)> = [
+        (.Left, [
+            "D   │               ",
+            "    │               ",
+            "C   │               ",
+            "    └───────────────",
+            "AAAAA              B",
+        ]),
+        (.Center, [
+            " D  │               ",
+            "    │               ",
+            " C  │               ",
+            "    └───────────────",
+            "AAAAA              B",
+        ]),
+        (.Right, [
+            "   D│               ",
+            "    │               ",
+            "   C│               ",
+            "    └───────────────",
+            "AAAAA              B",
+        ]),
+    ]
+    for (alignment, lines) in cases {
+        let x_axis = ratatui.widgets.Axis.default().labels([ratatui.prelude.Span.raw("AAAAA"), ratatui.prelude.Span.raw("B")])
+        let y_axis = ratatui.widgets.Axis.default()
+            .labels([ratatui.prelude.Span.raw("C"), ratatui.prelude.Span.raw("D")])
+            .labels_alignment(alignment)
+        let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(20, 5))?
+        defer terminal.release()
+        terminal.draw({ mut f =>
+            let chart = ratatui.widgets.Chart.new([]).x_axis(x_axis).y_axis(y_axis)
+            f.render_widget(chart, f.area())
+        })?.release()
+        terminal.backend().assert_buffer_lines(lines)
+    }
+} }

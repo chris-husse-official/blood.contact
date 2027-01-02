@@ -1,0 +1,12 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+test "images::buffer::test::zero_width_zero_height" { provide { image.Rust } {
+    let img = image.RgbImage.new(0, 0)
+    defer img.release()
+
+    assert img.rows_mut().count() == 0
+    assert img.pixels_mut().count() == 0
+    assert img.rows().count() == 0
+    assert img.pixels().count() == 0
+} }

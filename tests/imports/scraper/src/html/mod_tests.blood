@@ -1,0 +1,63 @@
+namespace scraper_tests.html
+
+test "html::tests::root_element_fragment" { provide { scraper.Rust } {
+    let fragment = scraper.Html.parse_fragment(r#"<a href="http://github.com">1</a>"#)
+    defer fragment.release()
+    let root_ref = fragment.root_element()
+    let selector = scraper.Selector.parse("a")?
+    defer selector.release()
+    let found = root_ref.select(selector)
+    defer found.release()
+    let assert .Some(href) = found.next()
+    assert href.inner_html() == "1"
+    assert href.value().attr("href") is .Some("http://github.com")
+} }
+
+test "html::tests::root_element_document_doctype" { provide { scraper.Rust } {
+    let document = scraper.Html.parse_document("<!DOCTYPE html>\n<title>abc</title>")
+    defer document.release()
+    let root_ref = document.root_element()
+    let selector = scraper.Selector.parse("title")?
+    defer selector.release()
+    let found = root_ref.select(selector)
+    defer found.release()
+    let assert .Some(title) = found.next()
+    assert title.inner_html() == "abc"
+} }
+
+test "html::tests::root_element_document_comment" { provide { scraper.Rust } {
+    let document = scraper.Html.parse_document("<!-- comment --><title>abc</title>")
+    defer document.release()
+    let root_ref = document.root_element()
+    let selector = scraper.Selector.parse("title")?
+    defer selector.release()
+    let found = root_ref.select(selector)
+    defer found.release()
+    let assert .Some(title) = found.next()
+    assert title.inner_html() == "abc"
+} }
+
+// Differs: a loop of `next_back` stands for `rev`, which calls nothing else.
+test "html::tests::select_is_reversible" { provide { scraper.Rust } {
+    let document = scraper.Html.parse_document("<p>element1</p><p>element2</p><p>element3</p>")
+    defer document.release()
+    let selector = scraper.Selector.parse("p")?
+    defer selector.release()
+    let found = document.select(selector)
+    defer found.release()
+    let result: Vec<str> = []
+    while found.next_back() is .Some(e) { result.push(e.inner_html()) }
+    assert result == ["element3", "element2", "element1"]
+} }
+
+test "html::tests::select_has_a_size_hint" { provide { scraper.Rust } {
+    let document = scraper.Html.parse_document("<p>element1</p><p>element2</p><p>element3</p>")
+    defer document.release()
+    let selector = scraper.Selector.parse("p")?
+    defer selector.release()
+    let found = document.select(selector)
+    defer found.release()
+    let (lower, upper) = found.size_hint()
+    assert lower == 0
+    assert upper == .Some(10)
+} }

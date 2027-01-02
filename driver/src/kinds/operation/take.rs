@@ -63,13 +63,11 @@ impl<'tcx> Collector<'_, 'tcx> {
         if self.is_name_taken(owner, &name) {
             return Err(format!("the crate has a function `{name}` already"));
         }
-        let of = function.symbol.strip_prefix(&format!("{}__", self.prefix)).expect("starts so");
         Ok(Start {
             spawn,
             type_name: names::type_name(function),
-            // No function or type has a name that starts with a digit, so none can have such a symbol.
-            symbol: format!("{}__0start_{of}", self.prefix),
-            wait: format!("{}__0wait_{of}", self.prefix),
+            symbol: self.symbol_beside(function, "start_"),
+            wait: self.symbol_beside(function, "wait_"),
             lent,
             taken,
         })

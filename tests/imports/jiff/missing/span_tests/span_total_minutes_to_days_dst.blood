@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "span::tests::span_total_minutes_to_days_dst" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 11, 3).at(1, 50, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let float = jiff_tests.ok(jiff_tests.span().minutes(10).total(jiff.SpanTotal.from_unit_zoned_date_time((.Day, zdt))))?
+    // The next calendar day is 25 elapsed hours after zdt.
+    assert float == 10.0 / (25.0 * 60.0)
+} }

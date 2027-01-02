@@ -1,0 +1,11 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/block.rs - block::Block<'a>::title_top (line 382)" { provide { ratatui.Rust } {
+    ratatui.widgets.Block.bordered()
+        .title_top(ratatui.prelude.Line.from_str("Left1")) // By default in the top left corner
+        .title_top(ratatui.prelude.Line.from_str("Left2").left_aligned())
+        .title_top(ratatui.prelude.Line.from_str("Right").right_aligned())
+        .title_top(ratatui.prelude.Line.from_str("Center").centered())
+        .release()
+} }

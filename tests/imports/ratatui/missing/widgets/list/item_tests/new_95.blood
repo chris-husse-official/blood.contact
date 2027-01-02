@@ -1,0 +1,10 @@
+// missing: lifetime.impl_for_some
+namespace ratatui_tests.widgets.list
+
+// Differs: `Line::from` for `Line::raw`.
+test "ratatui-widgets/src/list/item.rs - list::item::ListItem<'a>::new (line 95)" { provide { ratatui.Rust } {
+    let item1 = ratatui.widgets.ListItem.from("Item 1")
+    item1.release()
+    let item2 = ratatui.widgets.ListItem.from(ratatui.prelude.Line.from_str("Item 2"))
+    item2.release()
+} }

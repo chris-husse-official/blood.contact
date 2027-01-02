@@ -1,0 +1,12 @@
+// missing: generics.bound.own_trait.implemented
+namespace url_tests.tests
+
+test "tests/unit.rs - form_urlencoded_encoding_override" { provide { url.Rust } {
+    let serializer = url.form_urlencoded.Serializer.new("")
+    defer serializer.release()
+    serializer.encoding_override(.Some({ s => std.bytes.of_str(std.text.ascii_upper_str(s)) })).release()
+    serializer.append_pair("foo", "bar").release()
+    serializer.append_key_only("xml").release()
+    let encoded = serializer.finish()
+    assert encoded == "FOO=BAR&XML"
+} }

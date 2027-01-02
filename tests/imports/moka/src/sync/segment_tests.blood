@@ -1,0 +1,140 @@
+/// Tests of `src/sync/segment.rs` of moka.
+namespace moka_tests.sync
+
+test "src/sync/segment.rs - sync::segment::SegmentedCache<K,V,S>::entry_count (line 152)" { provide { moka.Rust } {
+    let cache = moka.sync.SegmentedCache.new<u32, str>(10, 4)
+    defer cache.release()
+    cache.insert('n', "Netherland Dwarf")
+    cache.insert('l', "Lop Eared")
+    cache.insert('d', "Dutch")
+
+    // Ensure an entry exists.
+    assert cache.contains_key('n')
+
+    // These may be stale: zeros instead of threes.
+    let _ = cache.entry_count()
+    let _ = cache.weighted_size()
+
+    cache.run_pending_tasks()
+
+    // These are the actual numbers.
+    let _ = cache.entry_count()
+    let _ = cache.weighted_size()
+} }
+
+// Differs: `reconfigure_for_testing` is private. It stops the cache from doing its pending tasks by itself, which changes nothing here.
+test "sync::segment::tests::max_capacity_zero" { provide { moka.Rust } {
+    let cache = moka.sync.SegmentedCache.new<i32, ()>(0, 1)
+    defer cache.release()
+
+    cache.insert(0, ())
+
+    assert !cache.contains_key(0)
+    assert cache.get(0) is .None
+    cache.run_pending_tasks()
+    assert !cache.contains_key(0)
+    assert cache.get(0) is .None
+    assert cache.entry_count() == 0
+} }
+
+// Differs: `reconfigure_for_testing` is private. It stops the cache from doing its pending tasks by itself, which changes nothing here.
+test "sync::segment::tests::basic_multi_threads" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // needs threads
+    let num_threads: u64 = 4
+    let shared = moka.sync.SegmentedCache.new<i32, str>(100, num_threads)
+    defer shared.release()
+
+    scope {
+        let handles = [fork {
+            let cache = shared.duplicate()
+            defer cache.release()
+            cache.insert(10, "${id}-100")
+            let _ = cache.get(10)
+            cache.run_pending_tasks()
+            cache.insert(20, "${id}-200")
+            cache.invalidate(10)
+        } for id in 0..num_threads]
+        for h in move handles { h.join_ok() }
+    }
+
+    shared.run_pending_tasks()
+
+    assert shared.get(10) is .None
+    assert shared.get(20) is .Some(_)
+    assert !shared.contains_key(10)
+    assert shared.contains_key(20)
+} }
+
+// Differs: The threads wait for each other instead of for a time, so no result depends on the speed of the machine.
+// `is_waiter_map_empty` is private.
+test "sync::segment::tests::get_with" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // needs threads
+    let key: u32 = 0
+    let cache = moka.sync.SegmentedCache.new<u32, str>(100, 4)
+    defer cache.release()
+    let begun = std.sync.Latch.new(1)
+    let asked = std.sync.Latch.new(1)
+    let looked = std.sync.Latch.new(1)
+    let stored = std.sync.Latch.new(1)
+
+    scope {
+        // Thread1 is the first to call `get_with` for the key, so its closure runs and its value is inserted.
+        let thread1 = fork {
+            let cache1 = cache.duplicate()
+            defer cache1.release()
+            let v = cache1.get_with(key, { =>
+                begun.count_down()
+                looked.wait()
+                asked.wait()
+                moka_tests.threads_pause(300)
+                "thread1"
+            })
+            assert v == "thread1"
+            stored.count_down()
+        }
+
+        // Thread2 calls it while the closure of thread1 runs, and gets the value of thread1. Its own closure doesn't run.
+        let thread2 = fork {
+            let cache2 = cache.duplicate()
+            defer cache2.release()
+            begun.wait()
+            asked.count_down()
+            let v = cache2.get_with(key, { => moka_tests.threads_unreachable() })
+            assert v == "thread1"
+        }
+
+        // Thread3 calls it when the value is there.
+        let thread3 = fork {
+            let cache3 = cache.duplicate()
+            defer cache3.release()
+            stored.wait()
+            let v = cache3.get_with(key, { => moka_tests.threads_unreachable() })
+            assert v == "thread1"
+        }
+
+        // Thread4 calls `get` while the closure of thread1 still runs, so there is nothing yet.
+        let thread4 = fork {
+            let cache4 = cache.duplicate()
+            defer cache4.release()
+            begun.wait()
+            let maybe_v = cache4.get(key)
+            assert maybe_v is .None
+            looked.count_down()
+        }
+
+        // Thread5 calls `get` when the value is there.
+        let thread5 = fork {
+            let cache5 = cache.duplicate()
+            defer cache5.release()
+            stored.wait()
+            let maybe_v = cache5.get(key)
+            assert maybe_v == .Some("thread1")
+        }
+
+        thread1.join_ok()
+        thread2.join_ok()
+        thread3.join_ok()
+        thread4.join_ok()
+        thread5.join_ok()
+    }
+} }

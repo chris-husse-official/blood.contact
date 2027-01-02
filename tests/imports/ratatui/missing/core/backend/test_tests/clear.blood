@@ -1,0 +1,17 @@
+// missing: type.enum.empty
+namespace ratatui_tests.core.backend
+
+// Differs: `Cell.from(std.text.Char('a'))` for `Cell::new("a")`.
+// Differs: `assert_buffer` with the lines as a buffer, which is all that `assert_buffer_lines` does.
+test "ratatui_core::backend::test::tests::clear" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(4, 2)
+    defer backend.release()
+    let cell = ratatui.buffer.Cell.from(std.text.Char('a'))
+    defer cell.release()
+    backend.draw([(0u16, 0u16, cell)])?
+    backend.draw([(0u16, 1u16, cell)])?
+    backend.clear()?
+    let expected = ratatui_tests.term_lines(["    ", "    "])
+    defer expected.release()
+    backend.assert_buffer(expected)
+} }

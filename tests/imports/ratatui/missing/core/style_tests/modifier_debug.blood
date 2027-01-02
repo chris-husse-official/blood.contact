@@ -1,0 +1,21 @@
+// missing: trait.debug
+namespace ratatui_tests.core
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui_core::style::tests::modifier_debug" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.prelude.Modifier, str)> = [
+        (ratatui.prelude.Modifier.empty(), "NONE"),
+        (ratatui_tests.rstyle_modifier("BOLD"), "BOLD"),
+        (ratatui_tests.rstyle_modifier("DIM"), "DIM"),
+        (ratatui_tests.rstyle_modifier("ITALIC"), "ITALIC"),
+        (ratatui_tests.rstyle_modifier("UNDERLINED"), "UNDERLINED"),
+        (ratatui_tests.rstyle_modifier("SLOW_BLINK"), "SLOW_BLINK"),
+        (ratatui_tests.rstyle_modifier("RAPID_BLINK"), "RAPID_BLINK"),
+        (ratatui_tests.rstyle_modifier("REVERSED"), "REVERSED"),
+        (ratatui_tests.rstyle_modifier("HIDDEN"), "HIDDEN"),
+        (ratatui_tests.rstyle_modifier("CROSSED_OUT"), "CROSSED_OUT"),
+        (ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("DIM")), "BOLD | DIM"),
+        (ratatui.prelude.Modifier.all(), "BOLD | DIM | ITALIC | UNDERLINED | SLOW_BLINK | RAPID_BLINK | REVERSED | HIDDEN | CROSSED_OUT"),
+    ]
+    for (modifier, expected) in cases { assert modifier.to_debug() == expected }
+} }

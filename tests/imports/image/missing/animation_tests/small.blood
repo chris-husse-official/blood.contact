@@ -1,0 +1,14 @@
+// missing: trait.for_std_type
+namespace image_tests
+
+// Differs: `numer_denom_ms` and a division for `into_ratio` and `to_integer`, which are private.
+test "animation::tests::small" { provide { image.Rust } {
+    // Not quite a delay of `1 ms`.
+    let delay = image.Delay.from_numer_denom_ms(65_536, 65_537)
+    let duration = std.time.Duration.from_delay(delay)
+    assert duration.ns / 1_000_000 == 0
+    // Not precisely the original, but it should be smaller than 1.
+    let delay = image.Delay.from_saturating_duration(duration)
+    let (numer, denom) = delay.numer_denom_ms()
+    assert numer / denom == 0
+} }

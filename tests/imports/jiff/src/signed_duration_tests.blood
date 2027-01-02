@@ -1,0 +1,610 @@
+namespace jiff_tests
+
+/// `SignedDuration::ZERO`, which is a constant.
+priv fn signed_duration_zero() -> jiff.SignedDuration needs { jiff.Rust } { jiff.SignedDuration.new(0, 0) }
+
+/// `SignedDuration::MIN`.
+priv fn signed_duration_min() -> jiff.SignedDuration needs { jiff.Rust } { jiff.SignedDuration.new(std.i64.MIN, -999_999_999) }
+
+/// `SignedDuration::MAX`.
+priv fn signed_duration_max() -> jiff.SignedDuration needs { jiff.Rust } { jiff.SignedDuration.new(std.i64.MAX, 999_999_999) }
+
+/// Rust's `text.parse::<SignedDuration>()?`, as `signed_duration_from_str(text)?`.
+priv fn signed_duration_from_str(text: str) -> jiff.SignedDuration needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    jiff_tests.ok(jiff.SignedDuration.from_str(text))?
+}
+
+/// The closure `add` of two of Rust's tests: `checked_add` of two durations.
+priv fn signed_duration_checked_add(a: (i64, i32), b: (i64, i32)) -> Option<(i64, i32)> needs { jiff.Rust } {
+    let d1 = jiff.SignedDuration.new(a.0, a.1)
+    let d2 = jiff.SignedDuration.new(b.0, b.1)
+    match d1.checked_add(d2) {
+        .Some(sum) => .Some((sum.as_secs(), sum.subsec_nanos()))
+        .None => .None
+    }
+}
+
+test "signed_duration::tests::new" { provide { jiff.Rust } {
+    let a = jiff.SignedDuration.new(12, std.i32.MAX)
+    assert a.as_secs() == 14
+    assert a.subsec_nanos() == 147_483_647
+
+    let b = jiff.SignedDuration.new(-12, std.i32.MIN)
+    assert b.as_secs() == -14
+    assert b.subsec_nanos() == -147_483_648
+
+    let c = jiff.SignedDuration.new(std.i64.MAX, std.i32.MIN)
+    assert c.as_secs() == std.i64.MAX - 3
+    assert c.subsec_nanos() == 852_516_352
+
+    let d = jiff.SignedDuration.new(std.i64.MIN, std.i32.MAX)
+    assert d.as_secs() == std.i64.MIN + 3
+    assert d.subsec_nanos() == -852_516_353
+} }
+
+test "signed_duration::tests::new_fail_positive" { provide { std.test.TrapChild, std.os.Libc, jiff.Rust } {
+    let _ = jiff_tests.panicked({ => let _ = jiff.SignedDuration.new(std.i64.MAX, 1_000_000_000) })?
+} }
+
+test "signed_duration::tests::new_fail_negative" { provide { std.test.TrapChild, std.os.Libc, jiff.Rust } {
+    let _ = jiff_tests.panicked({ => let _ = jiff.SignedDuration.new(std.i64.MIN, -1_000_000_000) })?
+} }
+
+test "signed_duration::tests::from_hours_limits" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.from_hours(2_562_047_788_015_215).as_secs() == 9223372036854774000
+    assert jiff.SignedDuration.from_hours(-2_562_047_788_015_215).as_secs() == -9223372036854774000
+} }
+
+test "signed_duration::tests::from_hours_fail_positive" { provide { std.test.TrapChild, std.os.Libc, jiff.Rust } {
+    let _ = jiff_tests.panicked({ => let _ = jiff.SignedDuration.from_hours(2_562_047_788_015_216) })?
+} }
+
+test "signed_duration::tests::from_hours_fail_negative" { provide { std.test.TrapChild, std.os.Libc, jiff.Rust } {
+    let _ = jiff_tests.panicked({ => let _ = jiff.SignedDuration.from_hours(-2_562_047_788_015_216) })?
+} }
+
+test "signed_duration::tests::from_minutes_limits" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.from_mins(153_722_867_280_912_930).as_secs() == 9223372036854775800
+    assert jiff.SignedDuration.from_mins(-153_722_867_280_912_930).as_secs() == -9223372036854775800
+} }
+
+test "signed_duration::tests::from_minutes_fail_positive" { provide { std.test.TrapChild, std.os.Libc, jiff.Rust } {
+    let _ = jiff_tests.panicked({ => let _ = jiff.SignedDuration.from_mins(153_722_867_280_912_931) })?
+} }
+
+test "signed_duration::tests::from_minutes_fail_negative" { provide { std.test.TrapChild, std.os.Libc, jiff.Rust } {
+    let _ = jiff_tests.panicked({ => let _ = jiff.SignedDuration.from_mins(-153_722_867_280_912_931) })?
+} }
+
+// Differs: `SignedDuration::MIN` is made with `new`.
+test "signed_duration::tests::abs_fail_min" { provide { std.test.TrapChild, std.os.Libc, jiff.Rust } {
+    let _ = jiff_tests.panicked({ => let _ = signed_duration_min().abs() })?
+} }
+
+test "signed_duration::tests::add" { provide { jiff.Rust } {
+    assert signed_duration_checked_add((1, 1), (1, 1)) == .Some((2, 2))
+    assert signed_duration_checked_add((1, 1), (-1, -1)) == .Some((0, 0))
+    assert signed_duration_checked_add((-1, -1), (1, 1)) == .Some((0, 0))
+    assert signed_duration_checked_add((-1, -1), (-1, -1)) == .Some((-2, -2))
+
+    assert signed_duration_checked_add((1, 500_000_000), (1, 500_000_000)) == .Some((3, 0))
+    assert signed_duration_checked_add((-1, -500_000_000), (-1, -500_000_000)) == .Some((-3, 0))
+    assert signed_duration_checked_add((5, 200_000_000), (-1, -500_000_000)) == .Some((3, 700_000_000))
+    assert signed_duration_checked_add((-5, -200_000_000), (1, 500_000_000)) == .Some((-3, -700_000_000))
+} }
+
+test "signed_duration::tests::add_overflow" { provide { jiff.Rust } {
+    assert signed_duration_checked_add((std.i64.MAX, 0), (1, 0)) is .None
+    assert signed_duration_checked_add((std.i64.MIN, 0), (-1, 0)) is .None
+    assert signed_duration_checked_add((std.i64.MAX, 1), (0, 999_999_999)) is .None
+    assert signed_duration_checked_add((std.i64.MIN, -1), (0, -999_999_999)) is .None
+} }
+
+// Differs: `SignedDuration::ZERO` and `MAX` are made with `new`, and nothing is computed by the compiler.
+test "signed_duration::tests::sub_min_seconds" { provide { jiff.Rust } {
+    let min_secs = jiff.SignedDuration.from_secs(std.i64.MIN)
+    assert min_secs.checked_sub(min_secs) is .Some(diff) && diff.eq(signed_duration_zero())
+    assert jiff.SignedDuration.new(0, -1).checked_sub(min_secs) is .Some(most) && most.eq(signed_duration_max())
+    assert min_secs.saturating_sub(min_secs).eq(signed_duration_zero())
+    assert min_secs.sub(min_secs).eq(signed_duration_zero())
+    let duration = min_secs
+    duration.sub_assign(min_secs)
+    assert duration.eq(signed_duration_zero())
+} }
+
+test "signed_duration::tests::from_str" { provide { jiff.Rust } {
+    assert signed_duration_from_str("1 hour")?.to_string() == "PT1H"
+    assert signed_duration_from_str("+1 hour")?.to_string() == "PT1H"
+    assert signed_duration_from_str("-1 hour")?.to_string() == "-PT1H"
+    assert signed_duration_from_str("PT1h")?.to_string() == "PT1H"
+    assert signed_duration_from_str("+PT1h")?.to_string() == "PT1H"
+    assert signed_duration_from_str("-PT1h")?.to_string() == "-PT1H"
+
+    assert jiff_tests.err(jiff.SignedDuration.from_str(""))? == "an empty string is not a valid duration in either the ISO 8601 format or Jiff's \"friendly\" format"
+    assert jiff_tests.err(jiff.SignedDuration.from_str("+"))? == "found nothing after sign `+`, which is not a valid duration in either the ISO 8601 format or Jiff's \"friendly\" format"
+    assert jiff_tests.err(jiff.SignedDuration.from_str("-"))? == "found nothing after sign `-`, which is not a valid duration in either the ISO 8601 format or Jiff's \"friendly\" format"
+} }
+
+test "signed_duration::tests::panic_try_from_secs_f64" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.SignedDuration.try_from_secs_f64(0.999999999999))?.eq(jiff.SignedDuration.from_secs(1))
+    assert jiff_tests.ok(jiff.SignedDuration.try_from_secs_f64(-0.999999999999))?.eq(jiff.SignedDuration.from_secs(-1))
+
+    let max = 9223372036854775807.999999999f64
+    assert jiff_tests.ok(jiff.SignedDuration.try_from_secs_f64(max))?.eq(jiff.SignedDuration.new(9223372036854775807, 0))
+
+    let min = -9223372036854775808.999999999f64
+    assert jiff_tests.ok(jiff.SignedDuration.try_from_secs_f64(min))?.eq(jiff.SignedDuration.new(std.i64.MIN, 0))
+} }
+
+test "signed_duration::tests::panic_try_from_secs_f32" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.SignedDuration.try_from_secs_f32(0.999999999))?.eq(jiff.SignedDuration.from_secs(1))
+    assert jiff_tests.ok(jiff.SignedDuration.try_from_secs_f32(-0.999999999))?.eq(jiff.SignedDuration.from_secs(-1))
+
+    // Indeed, this is why the above never panicked.
+    let x: f32 = 1.0
+    let y: f32 = 0.999999999
+    assert x == y
+    assert std.f32.fract(y) == 0.0f32
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration (line 70)" { provide { jiff.Rust } {
+    assert jiff_tests.err(jiff.SignedDuration.from_str("P1d"))? == "parsing ISO 8601 duration in this context requires that the duration contain a time component and no components of days or greater"
+} }
+
+// Differs: `SignedDuration::ZERO` is made with `new`.
+test "src/signed_duration.rs - signed_duration::SignedDuration (line 103)" { provide { jiff.Rust } {
+    let durations: Vec<(str, jiff.SignedDuration)> = [
+        // ISO 8601
+        ("PT2H30M", jiff.SignedDuration.from_secs(2 * 60 * 60 + 30 * 60)),
+        ("PT2.5h", jiff.SignedDuration.from_secs(2 * 60 * 60 + 30 * 60)),
+        ("PT1m", jiff.SignedDuration.from_mins(1)),
+        ("PT1.5m", jiff.SignedDuration.from_secs(90)),
+        ("PT0.0021s", jiff.SignedDuration.new(0, 2_100_000)),
+        ("PT0s", signed_duration_zero()),
+        ("PT0.000000001s", jiff.SignedDuration.from_nanos(1)),
+        // Jiff's "friendly" format
+        ("2h30m", jiff.SignedDuration.from_secs(2 * 60 * 60 + 30 * 60)),
+        ("2 hrs 30 mins", jiff.SignedDuration.from_secs(2 * 60 * 60 + 30 * 60)),
+        ("2 hours 30 minutes", jiff.SignedDuration.from_secs(2 * 60 * 60 + 30 * 60)),
+        ("2.5h", jiff.SignedDuration.from_secs(2 * 60 * 60 + 30 * 60)),
+        ("1m", jiff.SignedDuration.from_mins(1)),
+        ("1.5m", jiff.SignedDuration.from_secs(90)),
+        ("0.0021s", jiff.SignedDuration.new(0, 2_100_000)),
+        ("0s", signed_duration_zero()),
+        ("0.000000001s", jiff.SignedDuration.from_nanos(1)),
+    ]
+    for (string, duration) in durations {
+        let parsed = signed_duration_from_str(string)?
+        assert duration.eq(parsed)
+    }
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration (line 225)" { provide { jiff.Rust } {
+    let ts1 = jiff_tests.ok(jiff.Timestamp.from_second(1_123_456_789))?
+    assert ts1.to_string() == "2005-08-07T23:19:49Z"
+
+    let duration = jiff.SignedDuration.new(59, 999_999_999)
+    // Timestamp::checked_add is polymorphic! It can accept a
+    // span or a duration.
+    let ts2 = jiff_tests.ok(ts1.checked_add(jiff.TimestampArithmetic.from_signed_duration(duration)))?
+    assert ts2.to_string() == "2005-08-07T23:20:48.999999999Z"
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration (line 253)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 10).at(1, 59, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    // Time on the clock skipped an hour, but in this time
+    // zone, 03:59 is actually precisely 1 hour later than
+    // 01:59.
+    let want = jiff_tests.ok(jiff.civil.date(2024, 3, 10).at(3, 59, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    let by_duration = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_signed_duration(jiff.SignedDuration.from_hours(1))))?
+    defer by_duration.release()
+    assert by_duration.eq(want)
+    // The same would apply if you used a `Span`:
+    let by_span = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff.Span.new().hours(1))))?
+    defer by_span.release()
+    assert by_span.eq(want)
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration (line 283)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 8).at(17, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_signed_duration(jiff.SignedDuration.from_hours(7 * 24))))?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 3, 15).at(18, 0, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration (line 301)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 8).at(17, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().weeks(1))))?
+    defer got.release()
+    // The expected time!
+    let want = jiff_tests.ok(jiff.civil.date(2024, 3, 15).at(17, 0, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::new (line 392)" { provide { jiff.Rust } {
+    let a = jiff.SignedDuration.new(12, 0)
+    assert a.as_secs() == 12
+    assert a.subsec_nanos() == 0
+
+    let b = jiff.SignedDuration.new(12, -1)
+    assert b.as_secs() == 11
+    assert b.subsec_nanos() == 999_999_999
+
+    let c = jiff.SignedDuration.new(12, 1_000_000_000)
+    assert c.as_secs() == 13
+    assert c.subsec_nanos() == 0
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::from_secs (line 489)" { provide { jiff.Rust } {
+    let duration = jiff.SignedDuration.from_secs(12)
+    assert duration.as_secs() == 12
+    assert duration.subsec_nanos() == 0
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::from_millis (line 511)" { provide { jiff.Rust } {
+    let a = jiff.SignedDuration.from_millis(12_456)
+    assert a.as_secs() == 12
+    assert a.subsec_nanos() == 456_000_000
+
+    let b = jiff.SignedDuration.from_millis(-12_456)
+    assert b.as_secs() == -12
+    assert b.subsec_nanos() == -456_000_000
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::from_micros (line 587)" { provide { jiff.Rust } {
+    let a = jiff.SignedDuration.from_micros(12_000_456)
+    assert a.as_secs() == 12
+    assert a.subsec_nanos() == 456_000
+
+    let b = jiff.SignedDuration.from_micros(-12_000_456)
+    assert b.as_secs() == -12
+    assert b.subsec_nanos() == -456_000
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::from_nanos (line 665)" { provide { jiff.Rust } {
+    let a = jiff.SignedDuration.from_nanos(12_000_000_456)
+    assert a.as_secs() == 12
+    assert a.subsec_nanos() == 456
+
+    let b = jiff.SignedDuration.from_nanos(-12_000_000_456)
+    assert b.as_secs() == -12
+    assert b.subsec_nanos() == -456
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::from_hours (line 740)" { provide { jiff.Rust } {
+    let a = jiff.SignedDuration.from_hours(24)
+    assert a.as_secs() == 86_400
+    assert a.subsec_nanos() == 0
+
+    let b = jiff.SignedDuration.from_hours(-24)
+    assert b.as_secs() == -86_400
+    assert b.subsec_nanos() == 0
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::from_mins (line 774)" { provide { jiff.Rust } {
+    let a = jiff.SignedDuration.from_mins(1_440)
+    assert a.as_secs() == 86_400
+    assert a.subsec_nanos() == 0
+
+    let b = jiff.SignedDuration.from_mins(-1_440)
+    assert b.as_secs() == -86_400
+    assert b.subsec_nanos() == 0
+} }
+
+// Differs: `SignedDuration::ZERO`, `MIN` and `MAX` are made with `new`.
+test "src/signed_duration.rs - signed_duration::SignedDuration::is_zero (line 802)" { provide { jiff.Rust } {
+    assert signed_duration_zero().is_zero()
+    assert !signed_duration_min().is_zero()
+    assert !signed_duration_max().is_zero()
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::as_secs (line 824)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(12, 999_999_999).as_secs() == 12
+    assert jiff.SignedDuration.new(-12, -999_999_999).as_secs() == -12
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::subsec_millis (line 849)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(12, 123_456_789).subsec_millis() == 123
+    assert jiff.SignedDuration.new(-12, -123_456_789).subsec_millis() == -123
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::subsec_micros (line 875)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(12, 123_456_789).subsec_micros() == 123_456
+    assert jiff.SignedDuration.new(-12, -123_456_789).subsec_micros() == -123_456
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::subsec_nanos (line 901)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(12, 123_456_789).subsec_nanos() == 123_456_789
+    assert jiff.SignedDuration.new(-12, -123_456_789).subsec_nanos() == -123_456_789
+} }
+
+// Differs: `SignedDuration::MAX` is made with `new`.
+test "src/signed_duration.rs - signed_duration::SignedDuration::checked_add (line 1025)" { provide { jiff.Rust } {
+    let duration1 = jiff.SignedDuration.new(12, 500_000_000)
+    let duration2 = jiff.SignedDuration.new(0, 500_000_000)
+    assert duration1.checked_add(duration2) is .Some(sum) && sum.eq(jiff.SignedDuration.new(13, 0))
+
+    assert signed_duration_max().checked_add(jiff.SignedDuration.new(0, 1)) is .None
+} }
+
+// Differs: `SignedDuration::MAX` and `MIN` are made with `new`.
+test "src/signed_duration.rs - signed_duration::SignedDuration::saturating_add (line 1102)" { provide { jiff.Rust } {
+    assert signed_duration_max().saturating_add(jiff.SignedDuration.new(0, 1)).eq(signed_duration_max())
+    assert signed_duration_min().saturating_add(jiff.SignedDuration.new(0, -1)).eq(signed_duration_min())
+} }
+
+// Differs: `SignedDuration::MIN` is made with `new`.
+test "src/signed_duration.rs - signed_duration::SignedDuration::checked_sub (line 1130)" { provide { jiff.Rust } {
+    let duration1 = jiff.SignedDuration.new(12, 500_000_000)
+    let duration2 = jiff.SignedDuration.new(0, 500_000_000)
+    assert duration1.checked_sub(duration2) is .Some(rest) && rest.eq(jiff.SignedDuration.new(12, 0))
+
+    assert signed_duration_min().checked_sub(jiff.SignedDuration.new(0, 1)) is .None
+} }
+
+// Differs: `SignedDuration::MAX` and `MIN` are made with `new`.
+test "src/signed_duration.rs - signed_duration::SignedDuration::saturating_sub (line 1173)" { provide { jiff.Rust } {
+    assert signed_duration_max().saturating_sub(jiff.SignedDuration.new(0, -1)).eq(signed_duration_max())
+    assert signed_duration_min().saturating_sub(jiff.SignedDuration.new(0, 1)).eq(signed_duration_min())
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::checked_mul (line 1201)" { provide { jiff.Rust } {
+    let duration = jiff.SignedDuration.new(12, 500_000_000)
+    assert duration.checked_mul(2) is .Some(got) && got.eq(jiff.SignedDuration.new(25, 0))
+} }
+
+// Differs: `SignedDuration::MAX` and `MIN` are made with `new`.
+test "src/signed_duration.rs - signed_duration::SignedDuration::saturating_mul (line 1230)" { provide { jiff.Rust } {
+    let most = jiff.SignedDuration.new(std.i64.MAX, 0)
+    assert most.saturating_mul(2).eq(signed_duration_max())
+    assert most.saturating_mul(-2).eq(signed_duration_min())
+
+    let least = jiff.SignedDuration.new(std.i64.MIN, 0)
+    assert least.saturating_mul(2).eq(signed_duration_min())
+    assert least.saturating_mul(-2).eq(signed_duration_max())
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::checked_div (line 1259)" { provide { jiff.Rust } {
+    let above = jiff.SignedDuration.new(12, 500_000_000)
+    assert above.checked_div(2) is .Some(a) && a.eq(jiff.SignedDuration.new(6, 250_000_000))
+    assert above.checked_div(-2) is .Some(b) && b.eq(jiff.SignedDuration.new(-6, -250_000_000))
+
+    let below = jiff.SignedDuration.new(-12, -500_000_000)
+    assert below.checked_div(2) is .Some(c) && c.eq(jiff.SignedDuration.new(-6, -250_000_000))
+    assert below.checked_div(-2) is .Some(d) && d.eq(jiff.SignedDuration.new(6, 250_000_000))
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::as_secs_f64 (line 1307)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(12, 123_456_789).as_secs_f64() == 12.123456789f64
+    assert jiff.SignedDuration.new(-12, -123_456_789).as_secs_f64() == -12.123456789f64
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::as_secs_f32 (line 1326)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(12, 123_456_789).as_secs_f32() == 12.123456789f32
+    assert jiff.SignedDuration.new(-12, -123_456_789).as_secs_f32() == -12.123456789f32
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::as_millis_f64 (line 1346)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(12, 123_456_789).as_millis_f64() == 12123.456789f64
+    assert jiff.SignedDuration.new(-12, -123_456_789).as_millis_f64() == -12123.456789f64
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::as_millis_f32 (line 1367)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(12, 123_456_789).as_millis_f32() == 12123.456789f32
+    assert jiff.SignedDuration.new(-12, -123_456_789).as_millis_f32() == -12123.456789f32
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::from_secs_f64 (line 1393)" { provide { jiff.Rust } {
+    let a = jiff.SignedDuration.from_secs_f64(12.123456789)
+    assert a.as_secs() == 12
+    assert a.subsec_nanos() == 123_456_789
+
+    let b = jiff.SignedDuration.from_secs_f64(-12.123456789)
+    assert b.as_secs() == -12
+    assert b.subsec_nanos() == -123_456_789
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::from_secs_f32 (line 1423)" { provide { jiff.Rust } {
+    let a = jiff.SignedDuration.from_secs_f32(12.123456789)
+    assert a.as_secs() == 12
+    // loss of precision!
+    assert a.subsec_nanos() == 123_456_952
+
+    let b = jiff.SignedDuration.from_secs_f32(-12.123456789)
+    assert b.as_secs() == -12
+    // loss of precision!
+    assert b.subsec_nanos() == -123_456_952
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::try_from_secs_f64 (line 1453)" { provide { jiff.Rust } {
+    let a = jiff_tests.ok(jiff.SignedDuration.try_from_secs_f64(12.123456789))?
+    assert a.as_secs() == 12
+    assert a.subsec_nanos() == 123_456_789
+
+    let b = jiff_tests.ok(jiff.SignedDuration.try_from_secs_f64(-12.123456789))?
+    assert b.as_secs() == -12
+    assert b.subsec_nanos() == -123_456_789
+
+    assert jiff_tests.err(jiff.SignedDuration.try_from_secs_f64(std.f64.NAN))?.len() > 0
+    assert jiff_tests.err(jiff.SignedDuration.try_from_secs_f64(std.f64.INFINITY))?.len() > 0
+    assert jiff_tests.err(jiff.SignedDuration.try_from_secs_f64(std.f64.NEG_INFINITY))?.len() > 0
+    assert jiff_tests.err(jiff.SignedDuration.try_from_secs_f64(std.f64.MIN))?.len() > 0
+    assert jiff_tests.err(jiff.SignedDuration.try_from_secs_f64(std.f64.MAX))?.len() > 0
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::try_from_secs_f32 (line 1508)" { provide { jiff.Rust } {
+    let a = jiff_tests.ok(jiff.SignedDuration.try_from_secs_f32(12.123456789))?
+    assert a.as_secs() == 12
+    // loss of precision!
+    assert a.subsec_nanos() == 123_456_952
+
+    let b = jiff_tests.ok(jiff.SignedDuration.try_from_secs_f32(-12.123456789))?
+    assert b.as_secs() == -12
+    // loss of precision!
+    assert b.subsec_nanos() == -123_456_952
+
+    assert jiff_tests.err(jiff.SignedDuration.try_from_secs_f32(std.f32.NAN))?.len() > 0
+    assert jiff_tests.err(jiff.SignedDuration.try_from_secs_f32(std.f32.INFINITY))?.len() > 0
+    assert jiff_tests.err(jiff.SignedDuration.try_from_secs_f32(std.f32.NEG_INFINITY))?.len() > 0
+    assert jiff_tests.err(jiff.SignedDuration.try_from_secs_f32(std.f32.MIN))?.len() > 0
+    assert jiff_tests.err(jiff.SignedDuration.try_from_secs_f32(std.f32.MAX))?.len() > 0
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::mul_f64 (line 1567)" { provide { jiff.Rust } {
+    let duration = jiff.SignedDuration.new(12, 300_000_000)
+    assert duration.mul_f64(2.0).eq(jiff.SignedDuration.new(24, 600_000_000))
+    assert duration.mul_f64(-2.0).eq(jiff.SignedDuration.new(-24, -600_000_000))
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::mul_f32 (line 1595)" { provide { jiff.Rust } {
+    let duration = jiff.SignedDuration.new(12, 300_000_000)
+    // loss of precision!
+    assert duration.mul_f32(2.0).eq(jiff.SignedDuration.new(24, 600_000_384))
+    // loss of precision!
+    assert duration.mul_f32(-2.0).eq(jiff.SignedDuration.new(-24, -600_000_384))
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::div_f64 (line 1625)" { provide { jiff.Rust } {
+    let duration = jiff.SignedDuration.new(12, 300_000_000)
+    assert duration.div_f64(2.0).eq(jiff.SignedDuration.new(6, 150_000_000))
+    assert duration.div_f64(-2.0).eq(jiff.SignedDuration.new(-6, -150_000_000))
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::div_f32 (line 1653)" { provide { jiff.Rust } {
+    let duration = jiff.SignedDuration.new(12, 300_000_000)
+    // loss of precision!
+    assert duration.div_f32(2.0).eq(jiff.SignedDuration.new(6, 150_000_096))
+    // loss of precision!
+    assert duration.div_f32(-2.0).eq(jiff.SignedDuration.new(-6, -150_000_096))
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::div_duration_f64 (line 1678)" { provide { jiff.Rust } {
+    let above = jiff.SignedDuration.new(12, 600_000_000)
+    let below = jiff.SignedDuration.new(-12, -600_000_000)
+    assert above.div_duration_f64(jiff.SignedDuration.new(6, 300_000_000)) == 2.0f64
+    assert below.div_duration_f64(jiff.SignedDuration.new(6, 300_000_000)) == -2.0f64
+    assert below.div_duration_f64(jiff.SignedDuration.new(-6, -300_000_000)) == 2.0f64
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::div_duration_f32 (line 1707)" { provide { jiff.Rust } {
+    let above = jiff.SignedDuration.new(12, 600_000_000)
+    let below = jiff.SignedDuration.new(-12, -600_000_000)
+    assert above.div_duration_f32(jiff.SignedDuration.new(6, 300_000_000)) == 2.0f32
+    assert below.div_duration_f32(jiff.SignedDuration.new(6, 300_000_000)) == -2.0f32
+    assert below.div_duration_f32(jiff.SignedDuration.new(-6, -300_000_000)) == 2.0f32
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::try_from_hours (line 1745)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.try_from_hours(std.i64.MAX) is .None
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::try_from_mins (line 1772)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.try_from_mins(std.i64.MAX) is .None
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::as_hours (line 1886)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(86_400, 999_999_999).as_hours() == 24
+    assert jiff.SignedDuration.new(-86_400, -999_999_999).as_hours() == -24
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::as_mins (line 1909)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(3_600, 999_999_999).as_mins() == 60
+    assert jiff.SignedDuration.new(-3_600, -999_999_999).as_mins() == -60
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::abs (line 1935)" { provide { jiff.Rust } {
+    let duration = jiff.SignedDuration.new(1, -1_999_999_999)
+    assert duration.abs().eq(jiff.SignedDuration.new(0, 999_999_999))
+} }
+
+// Differs: `SignedDuration::MIN` is made with `new`.
+test "src/signed_duration.rs - signed_duration::SignedDuration::checked_neg (line 1985)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(12, 123_456_789).checked_neg() is .Some(a) && a.eq(jiff.SignedDuration.new(-12, -123_456_789))
+    assert jiff.SignedDuration.new(-12, -123_456_789).checked_neg() is .Some(b) && b.eq(jiff.SignedDuration.new(12, 123_456_789))
+    // Negating the minimum seconds isn't possible.
+    assert signed_duration_min().checked_neg() is .None
+} }
+
+// Differs: `SignedDuration::ZERO` is made with `new`.
+test "src/signed_duration.rs - signed_duration::SignedDuration::signum (line 2039)" { provide { jiff.Rust } {
+    assert 0 == signed_duration_zero().signum()
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::is_positive (line 2077)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(0, 1).is_positive()
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::is_negative (line 2093)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(0, -1).is_negative()
+} }
+
+// Differs: `SystemTime::UNIX_EPOCH` is made with `try_from_timestamp`.
+test "src/signed_duration.rs - signed_duration::SignedDuration::system_until (line 2170)" { provide { jiff.Rust } {
+    let time1 = jiff_tests.ok(jiff.SystemTime.try_from_timestamp(jiff.Timestamp.constant(0, 0)))?
+    let assert .Some(time2) = time1.checked_add(std.time.seconds(86_400))
+    assert jiff_tests.ok(jiff.SignedDuration.system_until(time1, time2))?.eq(jiff.SignedDuration.from_hours(24))
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::round (line 2250)" { provide { jiff.Rust } {
+    // rounds up
+    let up = jiff.SignedDuration.new(4 * 60 * 60 + 50 * 60 + 32, 500_000_000)
+    assert jiff_tests.ok(up.round(jiff.SignedDurationRound.from_unit(.Second)))?.eq(jiff.SignedDuration.new(4 * 60 * 60 + 50 * 60 + 33, 0))
+    // rounds down
+    let down = jiff.SignedDuration.new(4 * 60 * 60 + 50 * 60 + 32, 499_999_999)
+    assert jiff_tests.ok(down.round(jiff.SignedDurationRound.from_unit(.Second)))?.eq(jiff.SignedDuration.new(4 * 60 * 60 + 50 * 60 + 32, 0))
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::round (line 2274)" { provide { jiff.Rust } {
+    let options = jiff.SignedDurationRound.new().smallest(.Second).increment(30)
+
+    // rounds up
+    let up = jiff.SignedDuration.from_secs(4 * 60 * 60 + 50 * 60 + 15)
+    assert jiff_tests.ok(up.round(options))?.eq(jiff.SignedDuration.from_secs(4 * 60 * 60 + 50 * 60 + 30))
+    // rounds down
+    let down = jiff.SignedDuration.from_secs(4 * 60 * 60 + 50 * 60 + 14)
+    assert jiff_tests.ok(down.round(options))?.eq(jiff.SignedDuration.from_secs(4 * 60 * 60 + 50 * 60))
+} }
+
+// Differs: `SignedDuration::MAX` and `MIN` are made with `new`.
+test "src/signed_duration.rs - signed_duration::SignedDuration::round (line 2302)" { provide { jiff.Rust } {
+    assert jiff_tests.err(signed_duration_max().round(jiff.SignedDurationRound.from_unit(.Hour)))? == "rounding signed duration to nearest hour resulted in a value outside the supported range of a `jiff::SignedDuration`: parameter 'signed duration seconds' is not in the required range of -9223372036854775808..=9223372036854775807"
+    assert jiff_tests.err(signed_duration_min().round(jiff.SignedDurationRound.from_unit(.Hour)))? == "rounding signed duration to nearest hour resulted in a value outside the supported range of a `jiff::SignedDuration`: parameter 'signed duration seconds' is not in the required range of -9223372036854775808..=9223372036854775807"
+} }
+
+// Differs: `SignedDuration::ZERO` is made with `new`.
+test "src/signed_duration.rs - signed_duration::SignedDuration::round (line 2323)" { provide { jiff.Rust } {
+    assert jiff_tests.err(signed_duration_zero().round(jiff.SignedDurationRound.from_unit(.Day)))? == "rounding `jiff::SignedDuration` failed because the smallest unit provided, 'days', is a calendar unit (to round by calendar units, you must use a `jiff::Span`)"
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDurationRound::smallest (line 2866)" { provide { jiff.Rust } {
+    let duration = jiff.SignedDuration.new(15 * 60 + 46, 0)
+    assert jiff_tests.ok(duration.round(jiff.SignedDurationRound.from_unit(.Minute)))?.eq(jiff.SignedDuration.from_mins(16))
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDurationRound::increment (line 2932)" { provide { jiff.Rust } {
+    let duration = jiff.SignedDuration.new(4 * 60 * 60 + 2 * 60 + 30, 0)
+    assert jiff_tests.ok(duration.round(jiff.SignedDurationRound.from_unit_i64((.Minute, 5))))?.eq(jiff.SignedDuration.new(4 * 60 * 60 + 5 * 60, 0))
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDurationRound (line 2820)" { provide { jiff.Rust } {
+    let dur = jiff.SignedDuration.new(4 * 60 * 60 + 17 * 60 + 1, 123_456_789)
+    let rounded = jiff_tests.ok(dur.round(jiff.SignedDurationRound.new().smallest(.Second).increment(30).mode(.Expand)))?
+    assert rounded.eq(jiff.SignedDuration.from_secs(4 * 60 * 60 + 17 * 60 + 30))
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDurationRound::mode (line 2889)" { provide { jiff.Rust } {
+    let duration = jiff.SignedDuration.new(15 * 60 + 46, 0)
+    // The default round mode does rounding like
+    // how you probably learned in school, and would
+    // result in rounding up to 16 minutes. But we
+    // change it to truncation here, which makes it
+    // round down.
+    assert jiff_tests.ok(duration.round(jiff.SignedDurationRound.new().smallest(.Minute).mode(.Trunc)))?.eq(jiff.SignedDuration.from_mins(15))
+} }

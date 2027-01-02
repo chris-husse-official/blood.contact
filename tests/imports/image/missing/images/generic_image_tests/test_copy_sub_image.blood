@@ -1,0 +1,14 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+// Differs: `from_raw` with the bytes of all pixels for `from_pixel`.
+test "images::generic_image::tests::test_copy_sub_image" { provide { image.Rust } {
+    let source = generic_image_red()
+    defer source.release()
+    let part = source.view(0, 0, 3, 3)
+    defer part.release()
+    // The view is `Copy` in Rust: it is assigned, and used after that.
+    let view2 = part.duplicate()
+    defer view2.release()
+    part.to_image().release()
+} }

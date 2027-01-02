@@ -1,0 +1,11 @@
+// missing: impl_arg.iterator.into
+namespace ratatui_tests.core.layout
+
+test "ratatui-core/src/layout/constraint.rs - layout::constraint::Constraint::from_percentages (line 286)" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.default()
+    let constraints = ratatui.layout.Constraint.from_percentages([25, 50, 25])
+    let layout = ratatui.layout.Layout.default().constraints(constraints)
+    defer layout.release()
+    let areas = layout.split(area)
+    areas.release()
+} }

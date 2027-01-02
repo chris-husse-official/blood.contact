@@ -1,0 +1,22 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+// Differs: Rust's ranges are pairs of their two ends.
+test "ratatui_core::layout::layout::tests::split::min_max" { provide { ratatui.Rust } {
+    let cases: Vec<(Vec<ratatui.layout.Constraint>, Vec<(u16, u16)>)> = [
+        ([.Max(100), .Min(0)], [(0, 100), (100, 100)]), // max_min
+        ([.Min(0), .Max(100)], [(0, 0), (0, 100)]), // min_max
+        ([.Length(std.u16.MAX), .Min(10)], [(0, 90), (90, 100)]), // length_min
+        ([.Min(10), .Length(std.u16.MAX)], [(0, 10), (10, 100)]), // min_length
+        ([.Length(0), .Max(10)], [(0, 90), (90, 100)]), // length_max
+        ([.Max(10), .Length(0)], [(0, 10), (10, 100)]), // max_length
+    ]
+    for (constraints, expected) in cases {
+        let rect = ratatui.layout.Rect.new(0, 0, 100, 1)
+        let layout = ratatui.layout.Layout.horizontal(constraints).flex(.Legacy)
+        defer layout.release()
+        let areas = layout.split(rect)
+        defer areas.release()
+        assert layout_ranges(areas.as_ref()) == expected
+    }
+} }

@@ -1,0 +1,10 @@
+// missing: generics.const.open
+namespace ratatui_tests.core.layout
+
+// Differs: the length of the array stands in its type, as in `try_layout::<3>`.
+test "ratatui_core::layout::rect::tests::try_layout_invalid_number_of_rects" { provide { ratatui.Rust } {
+    let layout = ratatui.layout.Layout.horizontal([.Length(1)])
+    defer layout.release()
+    let areas: std.Result<[ratatui.layout.Rect; 3], str> = try ratatui.layout.Rect.new(0, 0, 10, 10).try_layout(layout)
+    assert areas is .Err(_)
+} }

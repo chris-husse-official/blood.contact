@@ -1,0 +1,83 @@
+/// Everything of a crate is where Rust has it: types and functions of each module, under the crate's own names.
+namespace imports_app
+
+test "one name at the top and in a module" {
+    provide { front.Rust } {
+        let (top, other) = (front.Top.new(7), front.paths.Top.new())
+        defer { top.release(); other.release() }
+        assert top.get() == 7 && other.get() == 2
+        assert front.free(.Number(5)) == 5 && front.free(.Empty) == 0
+        assert front.paths.free(other) == .Number(2)
+    }
+}
+
+test "an enum in a module" {
+    provide { front.Rust } {
+        let right: front.paths.Turn = .Right(1)
+        assert front.paths.turned(.Left) == right && front.paths.turned(right) == .Left
+    }
+}
+
+test "an enum that may get more variants" {
+    provide { front.Rust } {
+        let often: front.paths.Mode = .Times(3)
+        assert front.paths.mode(3) == often && front.paths.mode(1) == .Once
+        assert front.paths.count(often) == 3 && front.paths.count(.Once) == 1
+    }
+}
+
+test "one name in two modules" {
+    provide { front.Rust } {
+        let (a, b) = (front.map.Keys.new(), front.set.Keys.new())
+        defer { a.release(); b.release() }
+        assert a.count() == 1 && b.count() == 2
+    }
+}
+
+test "an item is at its shortest path, and at the first of two" {
+    provide { front.Rust } {
+        let (short, equal) = (front.Short.new(3), front.paths.y.Equal.new(4))
+        defer { short.release(); equal.release() }
+        assert short.get() == 3 && equal.get() == 4
+    }
+}
+
+/// `exact_name` has a line in the crate itself that asks for it, `front.Rgb` and others are in `require`.
+test "what is required is there" {
+    provide { front.Rust } {
+        assert front.exact_name() == "front"
+    }
+}
+
+test "a name for one form of a type" {
+    provide { front.Rust } {
+        let image = front.Rgb.new(20)
+        defer { image.release() }
+        assert image.bytes() == 60
+    }
+}
+
+/// It is one type in both crates, under the first one.
+test "a type of Rust's standard library" {
+    provide { front.Rust, back.Rust } {
+        assert front.NonZeroUsize.new(0) is .None
+        if front.NonZeroUsize.new(9) is .Some(nine) {
+            assert nine.get() == 9 && front.room(nine) == 9 && back.half(nine) == 4
+        } else { assert false }
+    }
+}
+
+test "what stands beside items that are left out" {
+    provide { front.Rust } {
+        assert front.left_out.good(1) == 2
+        assert front.left_out.is_default("") && !front.left_out.is_default("x") && front.left_out.is_default(0u64)
+    }
+}
+
+test "a type with the name of what Blood makes for a lent value" {
+    provide { front.Rust } {
+        let place = front.Place.new(3)
+        defer place.release()
+        assert place.number() == 3
+    }
+}

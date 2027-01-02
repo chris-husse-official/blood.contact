@@ -1,0 +1,319 @@
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::rect::tests::to_string" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(1, 2, 3, 4).to_string() == "3x4+1+2"
+} }
+
+test "ratatui_core::layout::rect::tests::new" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(1, 2, 3, 4) == ratatui.layout.Rect { x: 1, y: 2, width: 3, height: 4 }
+} }
+
+test "ratatui_core::layout::rect::tests::area" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(1, 2, 3, 4).area() == 12
+} }
+
+test "ratatui_core::layout::rect::tests::is_empty" { provide { ratatui.Rust } {
+    assert !ratatui.layout.Rect.new(1, 2, 3, 4).is_empty()
+    assert ratatui.layout.Rect.new(1, 2, 0, 4).is_empty()
+    assert ratatui.layout.Rect.new(1, 2, 3, 0).is_empty()
+} }
+
+test "ratatui_core::layout::rect::tests::left" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(1, 2, 3, 4).left() == 1
+} }
+
+test "ratatui_core::layout::rect::tests::right" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(1, 2, 3, 4).right() == 4
+} }
+
+test "ratatui_core::layout::rect::tests::top" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(1, 2, 3, 4).top() == 2
+} }
+
+test "ratatui_core::layout::rect::tests::bottom" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(1, 2, 3, 4).bottom() == 6
+} }
+
+test "ratatui_core::layout::rect::tests::inner" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(1, 2, 3, 4).inner(ratatui.layout.Margin.new(1, 2)) == ratatui.layout.Rect.new(2, 4, 1, 0)
+} }
+
+test "ratatui_core::layout::rect::tests::outer" { provide { ratatui.Rust } {
+    // enough space to grow on all sides
+    assert ratatui.layout.Rect.new(100, 200, 10, 20).outer(ratatui.layout.Margin.new(20, 30)) == ratatui.layout.Rect.new(80, 170, 50, 80)
+
+    // left / top saturation should truncate the size (10 less on left / top)
+    assert ratatui.layout.Rect.new(10, 20, 10, 20).outer(ratatui.layout.Margin.new(20, 30)) == ratatui.layout.Rect.new(0, 0, 40, 70)
+
+    // right / bottom saturation should truncate the size (10 less on bottom / right)
+    assert ratatui.layout.Rect.new(std.u16.MAX - 20, std.u16.MAX - 40, 10, 20).outer(ratatui.layout.Margin.new(20, 30)) == ratatui.layout.Rect.new(std.u16.MAX - 40, std.u16.MAX - 70, 40, 70)
+} }
+
+test "ratatui_core::layout::rect::tests::offset" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(1, 2, 3, 4).offset(ratatui.layout.Offset { x: 5, y: 6 }) == ratatui.layout.Rect.new(6, 8, 3, 4)
+} }
+
+test "ratatui_core::layout::rect::tests::negative_offset" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(4, 3, 3, 4).offset(ratatui.layout.Offset { x: -2, y: -1 }) == ratatui.layout.Rect.new(2, 2, 3, 4)
+} }
+
+test "ratatui_core::layout::rect::tests::negative_offset_saturate" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(1, 2, 3, 4).offset(ratatui.layout.Offset { x: -5, y: -6 }) == ratatui.layout.Rect.new(0, 0, 3, 4)
+} }
+
+test "ratatui_core::layout::rect::tests::offset_saturate_max" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(std.u16.MAX - 500, std.u16.MAX - 500, 100, 100).offset(ratatui.layout.Offset { x: 1000, y: 1000 }) == ratatui.layout.Rect.new(std.u16.MAX - 100, std.u16.MAX - 100, 100, 100)
+} }
+
+test "ratatui_core::layout::rect::tests::union" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(1, 2, 3, 4).union(ratatui.layout.Rect.new(2, 3, 4, 5)) == ratatui.layout.Rect.new(1, 2, 5, 6)
+} }
+
+test "ratatui_core::layout::rect::tests::intersection" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(1, 2, 3, 4).intersection(ratatui.layout.Rect.new(2, 3, 4, 5)) == ratatui.layout.Rect.new(2, 3, 2, 3)
+} }
+
+test "ratatui_core::layout::rect::tests::intersection_underflow" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(1, 1, 2, 2).intersection(ratatui.layout.Rect.new(4, 4, 2, 2)) == ratatui.layout.Rect.new(4, 4, 0, 0)
+} }
+
+test "ratatui_core::layout::rect::tests::intersects" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(1, 2, 3, 4).intersects(ratatui.layout.Rect.new(2, 3, 4, 5))
+    assert !ratatui.layout.Rect.new(1, 2, 3, 4).intersects(ratatui.layout.Rect.new(5, 6, 7, 8))
+} }
+
+test "ratatui_core::layout::rect::tests::mutual_intersect" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.layout.Rect, ratatui.layout.Rect)> = [
+        (ratatui.layout.Rect.new(0, 0, 10, 10), ratatui.layout.Rect.new(10, 10, 20, 20)), // corner
+        (ratatui.layout.Rect.new(0, 0, 10, 10), ratatui.layout.Rect.new(10, 0, 20, 10)), // edge
+        (ratatui.layout.Rect.new(0, 0, 10, 10), ratatui.layout.Rect.new(11, 11, 20, 20)), // no_intersect
+        (ratatui.layout.Rect.new(0, 0, 20, 20), ratatui.layout.Rect.new(5, 5, 10, 10)), // contains
+    ]
+    for (rect0, rect1) in cases {
+        assert rect0.intersection(rect1) == rect1.intersection(rect0)
+        assert rect0.intersects(rect1) == rect1.intersects(rect0)
+    }
+} }
+
+// the bounds of this rect are x: [1..=3], y: [2..=5]
+test "ratatui_core::layout::rect::tests::contains" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.layout.Rect, ratatui.layout.Position, bool)> = [
+        (ratatui.layout.Rect.new(1, 2, 3, 4), ratatui.layout.Position { x: 1, y: 2 }, true), // inside_top_left
+        (ratatui.layout.Rect.new(1, 2, 3, 4), ratatui.layout.Position { x: 3, y: 2 }, true), // inside_top_right
+        (ratatui.layout.Rect.new(1, 2, 3, 4), ratatui.layout.Position { x: 1, y: 5 }, true), // inside_bottom_left
+        (ratatui.layout.Rect.new(1, 2, 3, 4), ratatui.layout.Position { x: 3, y: 5 }, true), // inside_bottom_right
+        (ratatui.layout.Rect.new(1, 2, 3, 4), ratatui.layout.Position { x: 0, y: 2 }, false), // outside_left
+        (ratatui.layout.Rect.new(1, 2, 3, 4), ratatui.layout.Position { x: 4, y: 2 }, false), // outside_right
+        (ratatui.layout.Rect.new(1, 2, 3, 4), ratatui.layout.Position { x: 1, y: 1 }, false), // outside_top
+        (ratatui.layout.Rect.new(1, 2, 3, 4), ratatui.layout.Position { x: 1, y: 6 }, false), // outside_bottom
+        (ratatui.layout.Rect.new(1, 2, 3, 4), ratatui.layout.Position { x: 0, y: 1 }, false), // outside_top_left
+        (ratatui.layout.Rect.new(1, 2, 3, 4), ratatui.layout.Position { x: 4, y: 6 }, false), // outside_bottom_right
+    ]
+    for (rect, position, expected) in cases {
+        std.test.assert_msg(rect.contains(position) == expected, "position: ${position.x}, ${position.y}")
+    }
+} }
+
+test "ratatui_core::layout::rect::tests::size_truncation" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(std.u16.MAX - 100, std.u16.MAX - 1000, 200, 2000) == ratatui.layout.Rect { x: std.u16.MAX - 100, y: std.u16.MAX - 1000, width: 100, height: 1000 }
+} }
+
+test "ratatui_core::layout::rect::tests::size_preservation" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(std.u16.MAX - 100, std.u16.MAX - 1000, 100, 1000) == ratatui.layout.Rect { x: std.u16.MAX - 100, y: std.u16.MAX - 1000, width: 100, height: 1000 }
+} }
+
+test "ratatui_core::layout::rect::tests::resize_updates_size" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(10, 20, 5, 5).resize(ratatui.layout.Size.new(30, 40))
+    assert rect == ratatui.layout.Rect.new(10, 20, 30, 40)
+} }
+
+test "ratatui_core::layout::rect::tests::resize_clamps_at_bounds" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(std.u16.MAX - 2, std.u16.MAX - 3, 1, 1).resize(ratatui.layout.Size.new(10, 10))
+    assert rect == ratatui.layout.Rect.new(std.u16.MAX - 2, std.u16.MAX - 3, 2, 3)
+} }
+
+test "ratatui_core::layout::rect::tests::clamp" { provide { ratatui.Rust } {
+    let other = ratatui.layout.Rect.new(10, 10, 100, 100)
+    let cases: Vec<(ratatui.layout.Rect, ratatui.layout.Rect)> = [
+        (ratatui.layout.Rect.new(20, 20, 10, 10), ratatui.layout.Rect.new(20, 20, 10, 10)), // inside
+        (ratatui.layout.Rect.new(5, 5, 10, 10), ratatui.layout.Rect.new(10, 10, 10, 10)), // up_left
+        (ratatui.layout.Rect.new(20, 5, 10, 10), ratatui.layout.Rect.new(20, 10, 10, 10)), // up
+        (ratatui.layout.Rect.new(105, 5, 10, 10), ratatui.layout.Rect.new(100, 10, 10, 10)), // up_right
+        (ratatui.layout.Rect.new(5, 20, 10, 10), ratatui.layout.Rect.new(10, 20, 10, 10)), // left
+        (ratatui.layout.Rect.new(105, 20, 10, 10), ratatui.layout.Rect.new(100, 20, 10, 10)), // right
+        (ratatui.layout.Rect.new(5, 105, 10, 10), ratatui.layout.Rect.new(10, 100, 10, 10)), // down_left
+        (ratatui.layout.Rect.new(20, 105, 10, 10), ratatui.layout.Rect.new(20, 100, 10, 10)), // down
+        (ratatui.layout.Rect.new(105, 105, 10, 10), ratatui.layout.Rect.new(100, 100, 10, 10)), // down_right
+        (ratatui.layout.Rect.new(5, 20, 200, 10), ratatui.layout.Rect.new(10, 20, 100, 10)), // too_wide
+        (ratatui.layout.Rect.new(20, 5, 10, 200), ratatui.layout.Rect.new(20, 10, 10, 100)), // too_tall
+        (ratatui.layout.Rect.new(0, 0, 200, 200), ratatui.layout.Rect.new(10, 10, 100, 100)), // too_large
+    ]
+    for (rect, expected) in cases {
+        assert rect.clamp(other) == expected
+    }
+} }
+
+test "ratatui_core::layout::rect::tests::rows" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 3, 2)
+    let rows = area.rows().collect()
+
+    let expected_rows: Vec<ratatui.layout.Rect> = [ratatui.layout.Rect.new(0, 0, 3, 1), ratatui.layout.Rect.new(0, 1, 3, 1)]
+
+    assert rows == expected_rows
+} }
+
+test "ratatui_core::layout::rect::tests::columns" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 3, 2)
+    let columns = area.columns().collect()
+
+    let expected_columns: Vec<ratatui.layout.Rect> = [ratatui.layout.Rect.new(0, 0, 1, 2), ratatui.layout.Rect.new(1, 0, 1, 2), ratatui.layout.Rect.new(2, 0, 1, 2)]
+
+    assert columns == expected_columns
+} }
+
+test "ratatui_core::layout::rect::tests::as_position" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(1, 2, 3, 4)
+    let position = rect.as_position()
+    assert position.x == 1
+    assert position.y == 2
+} }
+
+test "ratatui_core::layout::rect::tests::as_size" { provide { ratatui.Rust } {
+    assert ratatui.layout.Rect.new(1, 2, 3, 4).as_size() == ratatui.layout.Size { width: 3, height: 4 }
+} }
+
+test "ratatui_core::layout::rect::tests::from_position_and_size" { provide { ratatui.Rust } {
+    let position = ratatui.layout.Position { x: 1, y: 2 }
+    let size = ratatui.layout.Size { width: 3, height: 4 }
+    assert ratatui.layout.Rect.from_position_size((position, size)) == ratatui.layout.Rect { x: 1, y: 2, width: 3, height: 4 }
+} }
+
+test "ratatui_core::layout::rect::tests::from_size" { provide { ratatui.Rust } {
+    let size = ratatui.layout.Size { width: 3, height: 4 }
+    assert ratatui.layout.Rect.from_size(size) == ratatui.layout.Rect { x: 0, y: 0, width: 3, height: 4 }
+} }
+
+test "ratatui_core::layout::rect::tests::centered_horizontally" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 5, 5)
+    assert rect.centered_horizontally(.Length(3)) == ratatui.layout.Rect.new(1, 0, 3, 5)
+} }
+
+test "ratatui_core::layout::rect::tests::centered_vertically" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 5, 5)
+    assert rect.centered_vertically(.Length(1)) == ratatui.layout.Rect.new(0, 2, 5, 1)
+} }
+
+test "ratatui_core::layout::rect::tests::centered" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 5, 5)
+    assert rect.centered(.Length(3), .Length(1)) == ratatui.layout.Rect.new(1, 2, 3, 1)
+} }
+
+test "ratatui-core/src/layout/rect.rs - layout::rect::Rect (line 75)" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(1, 2, 3, 4)
+    assert rect == ratatui.layout.Rect { x: 1, y: 2, width: 3, height: 4 }
+} }
+
+test "ratatui-core/src/layout/rect.rs - layout::rect::Rect (line 92)" { provide { ratatui.Rust } {
+    let position = ratatui.layout.Position.new(1, 2)
+    let size = ratatui.layout.Size.new(3, 4)
+    let rect = ratatui.layout.Rect.from_position_size((position, size))
+    assert rect == ratatui.layout.Rect { x: 1, y: 2, width: 3, height: 4 }
+} }
+
+test "ratatui-core/src/layout/rect.rs - layout::rect::Rect (line 111)" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(1, 2, 3, 4)
+    let offset = ratatui.layout.Offset.new(5, 6)
+    let moved_rect = rect.add(offset)
+    assert moved_rect == ratatui.layout.Rect.new(6, 8, 3, 4)
+} }
+
+test "ratatui-core/src/layout/rect.rs - layout::rect::Rect (line 123)" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(std.u16.MAX - 1, std.u16.MAX - 1, 1, 1).resize(ratatui.layout.Size.new(10, 10))
+    assert rect == ratatui.layout.Rect.new(std.u16.MAX - 1, std.u16.MAX - 1, 1, 1)
+} }
+
+test "ratatui-core/src/layout/rect.rs - layout::rect::Rect::new (line 174)" { provide { ratatui.Rust } {
+    let _ = ratatui.layout.Rect.new(1, 2, 3, 4)
+} }
+
+test "ratatui-core/src/layout/rect.rs - layout::rect::Rect::contains (line 349)" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(1, 2, 3, 4)
+    assert rect.contains(ratatui.layout.Position { x: 1, y: 2 })
+} }
+
+test "ratatui-core/src/layout/rect.rs - layout::rect::Rect::clamp (line 379)" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 100, 100)
+    let rect = ratatui.layout.Rect.new(80, 80, 30, 30).clamp(area)
+    assert rect == ratatui.layout.Rect.new(70, 70, 30, 30)
+} }
+
+fn rect_render_columns(area: ratatui.layout.Rect, mut buf: ratatui.buffer.Buffer) needs { ratatui.Rust } {
+    // Renders column indices (0-9 repeating) in each column
+    let i: u64 = 0
+    for column in area.columns() {
+        let _ = buf.set_stringn(column.x, column.y, "${i % 10}", column.width.to_u64(), ratatui.prelude.Style.new())
+        i += 1
+    }
+}
+
+// Differs: `set_stringn` stands for `String::render`, which only calls it. Rust only compiles the function, and here it is called.
+test "ratatui-core/src/layout/rect.rs - layout::rect::Rect::columns (line 436)" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 12, 2)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    rect_render_columns(area, mut buf)
+} }
+
+fn rect_render_positions(area: ratatui.layout.Rect, mut buf: ratatui.buffer.Buffer) needs { ratatui.Rust } {
+    // Renders position indices (0-9 repeating) at each cell position
+    let i: u64 = 0
+    for position in area.positions() {
+        let cell = buf.get_mut(position.x, position.y)
+        cell.set_symbol("${i % 10}").release()
+        cell.release()
+        i += 1
+    }
+}
+
+// Differs: `get_mut` stands for `buf[position]`. Rust only compiles the function, and here it is called.
+test "ratatui-core/src/layout/rect.rs - layout::rect::Rect::positions (line 459)" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 12, 2)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    rect_render_positions(area, mut buf)
+} }
+
+test "ratatui-core/src/layout/rect.rs - layout::rect::Rect::as_position (line 479)" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(1, 2, 3, 4)
+    let _ = rect.as_position()
+} }
+
+fn rect_centered_horizontally(frame: ratatui.Frame) -> ratatui.layout.Rect needs { ratatui.Rust } {
+    frame.area().centered_horizontally(.Ratio(1, 2))
+}
+
+// Rust only compiles the function `render` of this example, here `rect_centered_horizontally`, and doesn't call it.
+// Differs: nor does this test, as a `Frame` needs a terminal. The same call is made with an area.
+test "ratatui-core/src/layout/rect.rs - layout::rect::Rect::centered_horizontally (line 504)" { provide { ratatui.Rust } {
+    let _ = ratatui.layout.Rect.new(0, 0, 80, 24).centered_horizontally(.Ratio(1, 2))
+} }
+
+fn rect_centered_vertically(frame: ratatui.Frame) -> ratatui.layout.Rect needs { ratatui.Rust } {
+    frame.area().centered_vertically(.Ratio(1, 2))
+}
+
+// Rust only compiles the function `render` of this example, here `rect_centered_vertically`, and doesn't call it.
+// Differs: nor does this test, as a `Frame` needs a terminal. The same call is made with an area.
+test "ratatui-core/src/layout/rect.rs - layout::rect::Rect::centered_vertically (line 522)" { provide { ratatui.Rust } {
+    let _ = ratatui.layout.Rect.new(0, 0, 80, 24).centered_vertically(.Ratio(1, 2))
+} }
+
+fn rect_centered(frame: ratatui.Frame) -> ratatui.layout.Rect needs { ratatui.Rust } {
+    frame.area().centered(.Ratio(1, 2), .Ratio(1, 3))
+}
+
+// Rust only compiles the function `render` of this example, here `rect_centered`, and doesn't call it.
+// Differs: nor does this test, as a `Frame` needs a terminal. The same call is made with an area.
+test "ratatui-core/src/layout/rect.rs - layout::rect::Rect::centered (line 540)" { provide { ratatui.Rust } {
+    let _ = ratatui.layout.Rect.new(0, 0, 80, 24).centered(.Ratio(1, 2), .Ratio(1, 3))
+} }

@@ -1,0 +1,30 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.list
+
+// Differs: `with_offset` for a write through `offset_mut`. `Buffer::with_lines` is `list_lines`, which sets each line with `set_line`.
+test "ratatui_widgets::list::rendering::tests::padding_offset_pushback_break" { provide { ratatui.Rust } {
+    // Tests to make sure when it's pushing back the first visible index value that it doesn't
+    // include an item that's too large
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 4))
+    defer buffer.release()
+    let state = ratatui.widgets.ListState.default().with_offset(1)
+    state.select(.Some(2))
+
+    let items = [
+        ratatui.widgets.ListItem.new("Item 0\nTest\nTest"),
+        ratatui.widgets.ListItem.new("Item 1"),
+        ratatui.widgets.ListItem.new("Item 2"),
+        ratatui.widgets.ListItem.new("Item 3"),
+    ]
+    let list = ratatui.widgets.List.new(move items).scroll_padding(2).highlight_symbol(">> ")
+
+    list.render(buffer.area(), mut buffer, mut state)
+    let expected = ratatui_tests.widgets.list_lines([
+        "   Item 1 ",
+        ">> Item 2 ",
+        "   Item 3 ",
+        "          ",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

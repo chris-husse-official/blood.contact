@@ -1,0 +1,9 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+test "ratatui-core/src/text/text.rs - text::text::Text<'a>::raw (line 233)" { provide { ratatui.Rust } {
+    let borrowed = ratatui.prelude.Text.raw("The first line\nThe second line")
+    defer borrowed.release()
+    let owned = ratatui.prelude.Text.raw("The first line\nThe second line".clone())
+    defer owned.release()
+} }

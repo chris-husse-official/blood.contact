@@ -1,0 +1,35 @@
+// missing: generics.rust_type
+namespace moka_tests.sync
+
+// Differs: `u32` stands for `char` as the key: a character of Blood is a number.
+test "sync::builder::tests::build_cache" { provide { moka.Rust } {
+    // Cache<char, String>
+    let cache = moka.sync.CacheBuilder.new<u32, str, moka.sync.Cache<u32, str>>(100).build()
+    defer cache.release()
+    let policy = cache.policy()
+    defer policy.release()
+
+    assert policy.max_capacity() == .Some(100)
+    assert policy.time_to_live() is .None
+    assert policy.time_to_idle() is .None
+    assert policy.num_segments() == 1
+
+    cache.insert('a', "Alice")
+    assert cache.get('a') == .Some("Alice")
+
+    let timed = moka.sync.CacheBuilder.new<u32, str, moka.sync.Cache<u32, str>>(100)
+        .time_to_live(std.time.seconds(45 * 60))
+        .time_to_idle(std.time.seconds(15 * 60))
+        .build()
+    defer timed.release()
+    let config = timed.policy()
+    defer config.release()
+
+    assert config.max_capacity() == .Some(100)
+    assert config.time_to_live() == .Some(std.time.seconds(45 * 60))
+    assert config.time_to_idle() == .Some(std.time.seconds(15 * 60))
+    assert config.num_segments() == 1
+
+    timed.insert('a', "Alice")
+    assert timed.get('a') == .Some("Alice")
+} }

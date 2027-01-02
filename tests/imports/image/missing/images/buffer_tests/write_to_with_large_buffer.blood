@@ -1,0 +1,10 @@
+// missing: impl_arg.read_write
+namespace image_tests.images
+
+test "images::buffer::test::write_to_with_large_buffer" { provide { image.Rust } {
+    // A buffer of 1 pixel, padded to 4 bytes as would be common in, for example, BMP.
+    let assert .Some(img) = image.GrayImage.from_raw(1, 1, Vec.filled(4, 0u8))
+    defer img.release()
+    let buffer: Vec<u8> = []
+    image_tests.ok(img.write_to(mut buffer, .Png))?
+} }

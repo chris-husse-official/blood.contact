@@ -1,0 +1,115 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+priv fn table_insufficient_area(highlight_spacing: ratatui.widgets.HighlightSpacing, columns: u16, spacing: u16, selection: Option<u64>, lines: Vec<str>) needs { ratatui.Rust, std.test.Asserts } {
+    let table = ratatui.widgets.Table.default()
+        .rows([ratatui.widgets.Row.new(["ABCDE", "12345"])])
+        .highlight_spacing(highlight_spacing)
+        .highlight_symbol(">>>")
+        .column_spacing(spacing)
+    let area = ratatui.layout.Rect.new(0, 0, columns, 3)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    let state = ratatui.widgets.TableState.default().with_selected(selection)
+    table.render(area, mut buf, mut state)
+    let expected = ratatui.buffer.Buffer.with_lines(lines)
+    defer expected.release()
+    assert buf.eq(expected)
+}
+
+test "ratatui_widgets::table::tests::column_widths::insufficient_area_highlight_symbol_and_column_spacing_allocation" { provide { ratatui.Rust } {
+    // column spacing is prioritized over every other constraint
+    table_insufficient_area(.Never, 10, 1, .None, [
+        "ABCDE 1234",
+        "          ",
+        "          ",
+    ])
+
+    table_insufficient_area(.WhenSelected, 10, 1, .None, [
+        "ABCDE 1234",
+        "          ",
+        "          ",
+    ])
+
+    // space for highlight_symbol is always allocated, and so is space for the column
+    table_insufficient_area(.Always, 10, 1, .None, [
+        "   ABC 123",
+        "          ",
+        "          ",
+    ])
+
+    // the following are specification tests
+    table_insufficient_area(.Always, 9, 1, .None, [
+        "   ABC 12",
+        "         ",
+        "         ",
+    ])
+
+    table_insufficient_area(.Always, 8, 1, .None, [
+        "   AB 12",
+        "        ",
+        "        ",
+    ])
+
+    table_insufficient_area(.Always, 7, 1, .None, [
+        "   AB 1",
+        "       ",
+        "       ",
+    ])
+
+    let table = ratatui.widgets.Table.default()
+        .rows([ratatui.widgets.Row.new(["ABCDE", "12345"])])
+        .highlight_spacing(.Always)
+        .flex(.Legacy)
+        .highlight_symbol(">>>")
+        .column_spacing(1)
+    let area = ratatui.layout.Rect.new(0, 0, 10, 3)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    table.render_(area, mut buf)
+    // highlight_symbol and spacing are prioritized but columns are evenly distributed
+    let expected = ratatui.buffer.Buffer.with_lines([
+        "   ABCDE 1",
+        "          ",
+        "          ",
+    ])
+    defer expected.release()
+    assert buf.eq(expected)
+
+    let table = ratatui.widgets.Table.default()
+        .rows([ratatui.widgets.Row.new(["ABCDE", "12345"])])
+        .highlight_spacing(.Always)
+        .flex(.Start)
+        .highlight_symbol(">>>")
+        .column_spacing(1)
+    let area = ratatui.layout.Rect.new(0, 0, 10, 3)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    table.render_(area, mut buf)
+    // highlight_symbol and spacing are prioritized but columns are evenly distributed
+    let expected = ratatui.buffer.Buffer.with_lines([
+        "   ABC 123",
+        "          ",
+        "          ",
+    ])
+    defer expected.release()
+    assert buf.eq(expected)
+
+    table_insufficient_area(.Never, 10, 1, .Some(0), [
+        "ABCDE 1234",
+        "          ",
+        "          ",
+    ])
+
+    table_insufficient_area(.WhenSelected, 10, 1, .Some(0), [
+        ">>>ABC 123",
+        "          ",
+        "          ",
+    ])
+
+    table_insufficient_area(.Always, 10, 1, .Some(0), [
+        ">>>ABC 123",
+        "          ",
+        "          ",
+    ])
+} }

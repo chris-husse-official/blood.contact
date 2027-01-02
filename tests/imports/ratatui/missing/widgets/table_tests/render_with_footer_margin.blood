@@ -1,0 +1,20 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::table::tests::render::render_with_footer_margin" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 3))
+    defer buf.release()
+    let footer = ratatui.widgets.Row.new(["Foot1", "Foot2"]).top_margin(1)
+    let rows: Vec<ratatui.widgets.Row> = [
+        ratatui.widgets.Row.new(["Cell1", "Cell2"]),
+    ]
+    let table = ratatui.widgets.Table.new(move rows, [ratatui.layout.Constraint.Length(5), .Length(5)]).footer(move footer)
+    table.render_(ratatui.layout.Rect.new(0, 0, 15, 3), mut buf)
+    let expected = ratatui.buffer.Buffer.with_lines([
+        "Cell1 Cell2    ",
+        "               ",
+        "Foot1 Foot2    ",
+    ])
+    defer expected.release()
+    assert buf.eq(expected)
+} }

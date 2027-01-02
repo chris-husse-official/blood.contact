@@ -1,0 +1,30 @@
+namespace ratatui_tests.widgets.block
+
+test "ratatui_widgets::block::padding::tests::constructors" { provide { ratatui.Rust } {
+    assert ratatui.widgets.Padding.horizontal(1) == ratatui.widgets.Padding.new(1, 1, 0, 0)
+    assert ratatui.widgets.Padding.vertical(1) == ratatui.widgets.Padding.new(0, 0, 1, 1)
+    assert ratatui.widgets.Padding.uniform(1) == ratatui.widgets.Padding.new(1, 1, 1, 1)
+    assert ratatui.widgets.Padding.proportional(1) == ratatui.widgets.Padding.new(2, 2, 1, 1)
+    assert ratatui.widgets.Padding.symmetric(1, 2) == ratatui.widgets.Padding.new(1, 1, 2, 2)
+    assert ratatui.widgets.Padding.left(1) == ratatui.widgets.Padding.new(1, 0, 0, 0)
+    assert ratatui.widgets.Padding.right(1) == ratatui.widgets.Padding.new(0, 1, 0, 0)
+    assert ratatui.widgets.Padding.top(1) == ratatui.widgets.Padding.new(0, 0, 1, 0)
+    assert ratatui.widgets.Padding.bottom(1) == ratatui.widgets.Padding.new(0, 0, 0, 1)
+} }
+
+test "ratatui_widgets::block::padding::tests::from_u16" { provide { ratatui.Rust } {
+    let m = ratatui.widgets.Padding.from(5)
+    assert m == ratatui.widgets.Padding.uniform(5)
+} }
+
+test "ratatui_widgets::block::padding::tests::new" { provide { ratatui.Rust } {
+    assert ratatui.widgets.Padding.new(1, 2, 3, 4) == ratatui.widgets.Padding { left: 1, right: 2, top: 3, bottom: 4 }
+} }
+
+test "ratatui-widgets/src/block/padding.rs - block::padding::Padding (line 12)" { provide { ratatui.Rust } {
+    let _ = ratatui.widgets.Padding.uniform(1)
+    let _ = ratatui.widgets.Padding.horizontal(2)
+    let _ = ratatui.widgets.Padding.left(3)
+    let _ = ratatui.widgets.Padding.proportional(4)
+    let _ = ratatui.widgets.Padding.symmetric(5, 6)
+} }

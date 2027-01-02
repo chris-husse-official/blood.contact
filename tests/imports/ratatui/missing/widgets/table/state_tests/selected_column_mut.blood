@@ -1,0 +1,8 @@
+// missing: type.ref_mut.option.result
+namespace ratatui_tests.widgets.table
+
+test "ratatui_widgets::table::state::tests::selected_column_mut" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.new()
+    state.selected_column_mut().set(.Some(1))
+    assert state.selected_column() == .Some(1)
+} }

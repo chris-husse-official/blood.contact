@@ -1,0 +1,20 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+// Differs: a style stands for the `Into` of a colour, a modifier or a tuple; `line_modifier` stands for the constant of a modifier.
+test "ratatui-core/src/text/line.rs - text::line::Line (line 81)" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().yellow()
+    let raw = ratatui.prelude.Line.raw("Hello, world!").style(style)
+    defer raw.release()
+    let styled = ratatui.prelude.Line.styled("Hello, world!", style)
+    defer styled.release()
+    let bold = ratatui.prelude.Line.styled("Hello, world!", ratatui.prelude.Style.from_color(.Yellow).add_modifier(line_modifier("BOLD")))
+    defer bold.release()
+
+    let from_str = ratatui.prelude.Line.from_str("Hello, world!")
+    defer from_str.release()
+    let from_string = ratatui.prelude.Line.from_string("Hello, world!".clone())
+    defer from_string.release()
+    let from_vec = ratatui.prelude.Line.from_vec([ratatui.prelude.Span.styled("Hello", ratatui.prelude.Style.new().blue()), ratatui.prelude.Span.raw(" world!")])
+    defer from_vec.release()
+} }

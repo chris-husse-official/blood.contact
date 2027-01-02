@@ -1,0 +1,33 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/round/dst-balancing-result.js
+test "tests/lib.rs - tc39_262::span::round::dst_balancing_result" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let sp = jiff_tests.span().years(1).hours(24)
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("1999-10-29T01-07[America/Los_Angeles]"))?
+    defer zdt.release()
+    let result = jiff_tests.ok(sp.round(jiff.SpanRound.new().largest(.Year).relative(jiff.SpanRelativeTo.from(zdt))))?
+    assert result.eq(jiff_tests.span().years(1).hours(24).fieldwise())
+    // Added my own test here using a shorter duration since we use an
+    // actual time zone for testing, where as Temporal uses a "dummy" time
+    // zone with only one forward and one backward transition in the year 2000.
+    // But with real TZ data, a span of 1 year will pretty much always cover
+    // a DST backward transition.
+    let sp = jiff_tests.span().months(1).hours(24)
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-09-29T01-07[America/Los_Angeles]"))?
+    defer zdt.release()
+    let result = jiff_tests.ok(sp.round(jiff.SpanRound.new().largest(.Year).relative(jiff.SpanRelativeTo.from(zdt))))?
+    assert result.eq(jiff_tests.span().months(1).hours(24).fieldwise())
+    // Try one month earlier, and we balance up to 1 day.
+    let sp = jiff_tests.span().months(1).hours(24)
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-08-29T01-07[America/Los_Angeles]"))?
+    defer zdt.release()
+    let result = jiff_tests.ok(sp.round(jiff.SpanRound.new().largest(.Year).relative(jiff.SpanRelativeTo.from(zdt))))?
+    assert result.eq(jiff_tests.span().months(1).days(1).fieldwise())
+    let sp = jiff_tests.span().hours(24).nanoseconds(5)
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-10-29T00-07[America/Los_Angeles]"))?
+    defer zdt.release()
+    let result = jiff_tests.ok(sp.round(jiff.SpanRound.new().largest(.Day).smallest(.Minute).mode(.Expand).increment(30).relative(jiff.SpanRelativeTo.from(zdt))))?
+    assert result.eq(jiff_tests.span().hours(24).minutes(30).fieldwise())
+} }

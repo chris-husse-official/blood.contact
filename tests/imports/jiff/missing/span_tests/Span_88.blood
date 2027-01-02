@@ -1,0 +1,10 @@
+// missing: trait.for_std_type
+namespace jiff_tests
+
+test "src/span.rs - span::Span (line 88)" { provide { jiff.Rust } {
+    let several = 5i64.days().hours(8).minutes(1)
+    assert several.to_string() == "P5DT8H1M"
+    // singular units on integers can be used too:
+    let one = 1i64.day().hours(8).minutes(1)
+    assert one.to_string() == "P1DT8H1M"
+} }

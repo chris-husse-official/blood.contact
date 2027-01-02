@@ -1,0 +1,17 @@
+// missing: generics.bound.own_trait.implemented
+namespace ratatui_tests.main
+
+struct WidgetsCounter { count: u32, label: str }
+
+impl ratatui.prelude.Widget for WidgetsCounter {
+    fn render(mut me: Self, area: ratatui.layout.Rect, mut buf: ratatui.buffer.Buffer) {
+        me.count += 1 // State changes as part of rendering behavior
+        let text = "${me.label}: ${me.count}"
+        ratatui.prelude.Line.raw(text).render(area, mut buf)
+    }
+}
+
+test "ratatui/src/widgets.rs - widgets (line 387)" { provide { ratatui.Rust } {
+    // The example only declares the widget.
+    let _ = WidgetsCounter { count: 0, label: "" }
+} }

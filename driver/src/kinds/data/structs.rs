@@ -4,15 +4,13 @@ use super::types::{Added, Data, Definition, NotData, Variant};
 use crate::erased;
 use crate::kinds::element::take as element;
 use crate::marks::{ExposedType, Methods};
+use crate::reasons;
 use crate::subset::{Collector, Shape};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{AdtDef, GenericArgsRef, Ty, TypingEnv};
 use rustc_span::{DUMMY_SP, Span, Symbol};
 
 const HIDES: &str = "has a private field, so Blood cannot see into it";
-
-pub const PACKED: &str = "is packed, so its fields cannot be borrowed: remove `packed`, or keep it private and expose \
-     functions that copy the fields";
 
 impl<'tcx> Collector<'_, 'tcx> {
     pub fn look_adt(
@@ -26,7 +24,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         if let Some(name) = self.data.borrow().names.get(&ty) {
             return Ok(Data::Named(name.clone()));
         }
-        let refuse = |why| Err(NotData { ty, why, path: Vec::new() });
+        let refuse = |why: &'static str| Err(NotData::of(ty, why));
         let exposed = self.exposed_as(ty);
         if args.regions().next().is_some() {
             return refuse("has a lifetime parameter, so it holds a borrow");
@@ -41,7 +39,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         } else if adt.is_union() {
             Some("is a union")
         } else if adt.repr().packed() {
-            Some(PACKED)
+            Some(reasons::packed())
         } else if !self.is_nameable(adt) {
             Some("is private to its crate")
         } else if adt.has_dtor(tcx) {
@@ -49,7 +47,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         } else if adt.is_struct() && adt.non_enum_variant().fields.iter().any(|f| !f.vis.is_public()) {
             Some(HIDES)
         } else if adt.variants().iter().any(|v| v.is_field_list_non_exhaustive()) {
-            Some("is `#[non_exhaustive]`, so no other crate can make one")
+            Some(reasons::no_fields_known())
         } else if adt.variants().is_empty() {
             Some("has no variants, so there is no value of it")
         } else {
@@ -66,10 +64,11 @@ impl<'tcx> Collector<'_, 'tcx> {
             known.reaching || self.generic_data.contains(&adt.did())
         };
         if exposed.is_none() && !is_reached {
-            return refuse(self.how_to_expose(adt.did()));
+            return Err(NotData::of(ty, self.how_to_expose(adt.did())));
         }
-        if adt.is_variant_list_non_exhaustive() && !is_reached && exposed.is_none_or(|t| !t.is_open()) {
-            return refuse("is `#[non_exhaustive]`: only a type marked as `data` may hold it");
+        let is_known = self.has_all_variants(adt) || is_reached || exposed.is_some_and(|t| t.is_open());
+        if adt.is_variant_list_non_exhaustive() && !is_known {
+            return refuse(reasons::no_variants_known());
         }
 
         // The name first, because the fields may lead back here.

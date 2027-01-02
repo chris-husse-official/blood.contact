@@ -1,10 +1,12 @@
 //! The types with a mark: whether each can have one, and what it is then.
 
-use super::{Collector, EXAMPLE, Plain, PlainKind, Shape};
+use super::{Collector, EXAMPLE, Has, Plain, PlainKind, Shape};
 use crate::kinds::data::Data;
 use crate::marks::ExposedType;
+use crate::reasons;
 use rustc_middle::ty::Ty;
 use rustc_middle::ty::print::with_no_trimmed_paths;
+use rustc_span::sym;
 
 impl<'tcx> Collector<'_, 'tcx> {
     /// What has to hold before [`Self::plain`] and [`Self::shape`] may look at the `i`-th exposed type.
@@ -14,7 +16,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         if t.alias.is_none() && tcx.generics_of(t.item).requires_monomorphization(tcx) {
             error(&format!("is generic: give it its parameters, as in {EXAMPLE}"));
         } else if t.alias.is_some() && self.crosses_as_it_is(t.ty(tcx)) {
-            error("needs no mark: such a value crosses to Blood as it is");
+            error(reasons::crosses_anyway());
         }
         if !self.paths.contains_key(&t.named()) {
             error("cannot be named from the crate root: make its module public or re-export it");
@@ -25,7 +27,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 error(&format!(
                     "gets methods of `{name}`, which cannot be named from the crate root: re-export the trait"
                 ));
-            } else if !self.has_trait(t, *of) {
+            } else if self.has_trait(t, *of) != Has::Yes {
                 error(&format!("does not implement `{name}`, at least not for every lifetime"));
             }
         }
@@ -55,21 +57,23 @@ impl<'tcx> Collector<'_, 'tcx> {
             || self.plain(ty).is_some_and(|shape| !matches!(shape, Shape::Plain(plain) if named(&plain)))
     }
 
+    /// Whether Blood has the type of Rust's standard library itself, or a value of it crosses as a copy.
+    pub fn is_known_to_blood(&self, ty: Ty<'tcx>) -> bool {
+        let is_of_none = |adt| self.is_option(adt) || self.is_result(adt) || self.tcx.is_diagnostic_item(sym::Cow, adt.did());
+        ty.ty_adt_def().is_some_and(is_of_none) || self.crosses_as_it_is(ty) || self.data_type(ty).is_ok()
+    }
+
     pub fn exposed_type(&mut self, t: &ExposedType) -> Option<Shape> {
         let ty = t.ty(self.tcx);
         self.scope = t.elements.clone();
+        self.begin(t, None);
         if let Some(plain) = self.plain(ty) {
             if !t.elements.is_empty() {
-                self.error(
-                    t.span,
-                    t.name.as_str(),
-                    "is plain data with a type parameter. Give it a private field, which makes it an object, or \
-                     give the parameter a type",
-                );
+                self.error(t.span, t.name.as_str(), reasons::plain_and_generic());
                 return None;
             }
             if matches!(&plain, Shape::Plain(Plain { kind: PlainKind::Ordering, .. })) {
-                self.error(t.span, t.name.as_str(), "needs no mark: Blood has this type");
+                self.error(t.span, t.name.as_str(), reasons::blood_has_it());
                 return None;
             }
             return Some(plain);
@@ -77,7 +81,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         let not_data = match self.data_type(ty) {
             Ok(Data::Named(_)) => return Some(Shape::Definition(self.definition(ty))),
             Ok(_) if t.is_data => {
-                self.error(t.span, t.name.as_str(), "needs no mark: such a value crosses to Blood as it is");
+                self.error(t.span, t.name.as_str(), reasons::crosses_anyway());
                 return None;
             }
             // A list or a map with a mark of its own is one that stays in Rust.

@@ -1,0 +1,52 @@
+// missing: generics.rust_type
+namespace moka_tests.sync
+
+// Differs: `reconfigure_for_testing` and `key_locks_map_is_empty` are private. The first stops the cache from doing its pending tasks by itself.
+test "sync::cache::tests::invalidate_all" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // These hold actual and expected notifications.
+    let actual = moka_tests.notes_new<str>()
+    defer std.sync.Shared.release_mutex(move actual)
+    let expected: Vec<(str, str, moka.notification.RemovalCause)> = []
+
+    // Create a cache with the eviction listener.
+    let cache = moka.sync.Cache.builder<str, str>()
+        .max_capacity(100)
+        .eviction_listener_with_end(actual.share(), { move notes => std.sync.Shared.release_mutex(move notes) }, { notes, k, v, cause => moka_tests.notes_add(notes, k, v, cause) })
+        .build()
+    defer cache.release()
+
+    cache.insert("a", "alice")
+    cache.insert("b", "bob")
+    cache.insert("c", "cindy")
+    assert cache.get("a") == .Some("alice")
+    assert cache.get("b") == .Some("bob")
+    assert cache.get("c") == .Some("cindy")
+    assert cache.contains_key("a")
+    assert cache.contains_key("b")
+    assert cache.contains_key("c")
+
+    // `cache.run_pending_tasks()` is no longer needed here before invalidating. The last
+    // modified timestamp of the entries were updated when they were inserted.
+    // https://github.com/moka-rs/moka/issues/155
+
+    cache.invalidate_all()
+    expected.push(("a", "alice", .Explicit))
+    expected.push(("b", "bob", .Explicit))
+    expected.push(("c", "cindy", .Explicit))
+    cache.run_pending_tasks()
+
+    cache.insert("d", "david")
+    cache.run_pending_tasks()
+
+    assert cache.get("a") is .None
+    assert cache.get("b") is .None
+    assert cache.get("c") is .None
+    assert cache.get("d") == .Some("david")
+    assert !cache.contains_key("a")
+    assert !cache.contains_key("b")
+    assert !cache.contains_key("c")
+    assert cache.contains_key("d")
+
+    cache.run_pending_tasks()
+    moka_tests.notes_verify({ => cache.run_pending_tasks() }, actual, expected)
+} }

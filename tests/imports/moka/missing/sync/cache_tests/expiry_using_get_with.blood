@@ -1,0 +1,59 @@
+// missing: generics.bound.own_trait.implemented
+namespace moka_tests.sync
+
+/// How often each function of the expiry was called.
+struct ExpiryCalls { creations: Atomic<u64>, reads: Atomic<u64>, updates: Atomic<u64> }
+
+/// An expiry, which always gives `.None`.
+struct NoExpiry { calls: std.sync.Shared<ExpiryCalls> }
+
+impl moka.Expiry for NoExpiry {
+    fn expire_after_create(me: Self, _key: str, _value: str, _current_time: std.time.Instant) -> Option<std.time.Duration> {
+        me.calls.with({ calls => calls.creations.fetch_add(1, .Relaxed) })
+        .None
+    }
+    fn expire_after_read(me: Self, _key: str, _value: str, _current_time: std.time.Instant, _current_duration: Option<std.time.Duration>, _last_modified_at: std.time.Instant) -> Option<std.time.Duration> {
+        me.calls.with({ calls => calls.reads.fetch_add(1, .Relaxed) })
+        .None
+    }
+    fn expire_after_update(me: Self, _key: str, _value: str, _current_time: std.time.Instant, _current_duration: Option<std.time.Duration>) -> Option<std.time.Duration> {
+        std.test.fail_msg("The `expire_after_update()` method should not be called.")
+        .None
+    }
+}
+
+/// Verify that `expire_after_read()` is called in `get_with` only when the key was already present in the cache.
+// Differs: `reconfigure_for_testing` is private. It stops the cache from doing its pending tasks by itself, which changes nothing here.
+test "sync::cache::tests::test_expiry_using_get_with" { provide { moka.Rust } {
+    // Create expiry counters and the expiry.
+    let calls = std.sync.Shared.new(ExpiryCalls { creations: Atomic.new(0), reads: Atomic.new(0), updates: Atomic.new(0) })
+    defer calls.release()
+    let (expected_creations, expected_reads, expected_updates) = (0u64, 0u64, 0u64)
+
+    // Create a cache with the expiry.
+    let cache = moka.sync.Cache.builder<str, str>()
+        .max_capacity(100)
+        .expire_after(NoExpiry { calls: calls.share() })
+        .build()
+    defer cache.release()
+
+    // The key is not present.
+    let _ = cache.get_with("a", { => "alice" })
+    expected_creations += 1
+    cache.run_pending_tasks()
+
+    // The key is present.
+    let _ = cache.get_with("a", { => "alex" })
+    expected_reads += 1
+    cache.run_pending_tasks()
+
+    // The key is not present.
+    cache.invalidate("a")
+    let _ = cache.get_with("a", { => "amanda" })
+    expected_creations += 1
+    cache.run_pending_tasks()
+
+    assert expected_creations == calls.with({ calls => calls.creations.load(.Relaxed) })
+    assert expected_reads == calls.with({ calls => calls.reads.load(.Relaxed) })
+    assert expected_updates == calls.with({ calls => calls.updates.load(.Relaxed) })
+} }

@@ -1,0 +1,8 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span::checked_sub (line 1864)" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff_tests.span().hours(1).checked_sub(jiff.SpanArithmetic.from_span(jiff_tests.span().minutes(30))))?.eq(jiff_tests.span().minutes(30).fieldwise())
+    assert jiff_tests.ok(jiff_tests.span().hours(1).checked_sub(jiff.SpanArithmetic.from_signed_duration(jiff.SignedDuration.from_mins(30))))?.eq(jiff_tests.span().minutes(30).fieldwise())
+    assert jiff_tests.ok(jiff_tests.span().hours(1).checked_sub(jiff.SpanArithmetic.from_duration(std.time.seconds(30 * 60))))?.eq(jiff_tests.span().minutes(30).fieldwise())
+} }

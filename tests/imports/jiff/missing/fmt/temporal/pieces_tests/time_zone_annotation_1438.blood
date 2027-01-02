@@ -1,0 +1,18 @@
+// missing: lifetime.impl_for_some
+namespace jiff_tests.fmt.temporal
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::TimeZoneAnnotation (line 1438)" { provide { jiff.Rust } {
+    // From a name:
+    let named = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-02T16:47-05[America/New_York]"))?
+    defer named.release()
+    let named_expected = jiff.fmt.temporal.TimeZoneAnnotation.from("America/New_York")
+    defer named_expected.release()
+    assert named.time_zone_annotation() is .Some(named_found) && named_found.eq(named_expected)
+
+    // From an offset:
+    let fixed = jiff_tests.ok(jiff.fmt.temporal.Pieces.parse(b"2025-01-02T16:47-05[-05:00]"))?
+    defer fixed.release()
+    let fixed_expected = jiff.fmt.temporal.TimeZoneAnnotation.from_offset(jiff.tz.offset(-5))
+    defer fixed_expected.release()
+    assert fixed.time_zone_annotation() is .Some(fixed_found) && fixed_found.eq(fixed_expected)
+} }

@@ -1,0 +1,75 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+// Differs: Rust's ranges are pairs of their two ends.
+test "ratatui_core::layout::layout::tests::split::flex_constraint" { provide { ratatui.Rust } {
+    let cases: Vec<(Vec<ratatui.layout.Constraint>, Vec<(u16, u16)>, ratatui.layout.Flex)> = [
+        ([.Length(50)], [(0, 100)], .Legacy), // length_legacy
+        ([.Length(50)], [(0, 50)], .Start), // length_start
+        ([.Length(50)], [(50, 100)], .End), // length_end
+        ([.Length(50)], [(25, 75)], .Center), // length_center
+        ([.Ratio(1, 2)], [(0, 100)], .Legacy), // ratio_legacy
+        ([.Ratio(1, 2)], [(0, 50)], .Start), // ratio_start
+        ([.Ratio(1, 2)], [(50, 100)], .End), // ratio_end
+        ([.Ratio(1, 2)], [(25, 75)], .Center), // ratio_center
+        ([.Percentage(50)], [(0, 100)], .Legacy), // percent_legacy
+        ([.Percentage(50)], [(0, 50)], .Start), // percent_start
+        ([.Percentage(50)], [(50, 100)], .End), // percent_end
+        ([.Percentage(50)], [(25, 75)], .Center), // percent_center
+        ([.Min(50)], [(0, 100)], .Legacy), // min_legacy
+        ([.Min(50)], [(0, 100)], .Start), // min_start
+        ([.Min(50)], [(0, 100)], .End), // min_end
+        ([.Min(50)], [(0, 100)], .Center), // min_center
+        ([.Max(50)], [(0, 100)], .Legacy), // max_legacy
+        ([.Max(50)], [(0, 50)], .Start), // max_start
+        ([.Max(50)], [(50, 100)], .End), // max_end
+        ([.Max(50)], [(25, 75)], .Center), // max_center
+        ([.Min(1)], [(0, 100)], .SpaceBetween), // spacebetween_becomes_stretch1
+        ([.Max(20)], [(0, 100)], .SpaceBetween), // spacebetween_becomes_stretch2
+        ([.Length(20)], [(0, 100)], .SpaceBetween), // spacebetween_becomes_stretch3
+        ([.Length(25), .Length(25)], [(0, 25), (25, 100)], .Legacy), // length_legacy2
+        ([.Length(25), .Length(25)], [(0, 25), (25, 50)], .Start), // length_start2
+        ([.Length(25), .Length(25)], [(25, 50), (50, 75)], .Center), // length_center2
+        ([.Length(25), .Length(25)], [(50, 75), (75, 100)], .End), // length_end2
+        ([.Length(25), .Length(25)], [(0, 25), (75, 100)], .SpaceBetween), // length_spacebetween
+        ([.Length(25), .Length(25)], [(17, 42), (58, 83)], .SpaceEvenly), // length_spaceevenly
+        ([.Length(25), .Length(25)], [(13, 38), (63, 88)], .SpaceAround), // length_spacearound
+        ([.Percentage(25), .Percentage(25)], [(0, 25), (25, 100)], .Legacy), // percentage_legacy
+        ([.Percentage(25), .Percentage(25)], [(0, 25), (25, 50)], .Start), // percentage_start
+        ([.Percentage(25), .Percentage(25)], [(25, 50), (50, 75)], .Center), // percentage_center
+        ([.Percentage(25), .Percentage(25)], [(50, 75), (75, 100)], .End), // percentage_end
+        ([.Percentage(25), .Percentage(25)], [(0, 25), (75, 100)], .SpaceBetween), // percentage_spacebetween
+        ([.Percentage(25), .Percentage(25)], [(17, 42), (58, 83)], .SpaceEvenly), // percentage_spaceevenly
+        ([.Percentage(25), .Percentage(25)], [(13, 38), (63, 88)], .SpaceAround), // percentage_spacearound
+        ([.Min(25), .Min(25)], [(0, 25), (25, 100)], .Legacy), // min_legacy2
+        ([.Min(25), .Min(25)], [(0, 50), (50, 100)], .Start), // min_start2
+        ([.Min(25), .Min(25)], [(0, 50), (50, 100)], .Center), // min_center2
+        ([.Min(25), .Min(25)], [(0, 50), (50, 100)], .End), // min_end2
+        ([.Min(25), .Min(25)], [(0, 50), (50, 100)], .SpaceBetween), // min_spacebetween
+        ([.Min(25), .Min(25)], [(0, 50), (50, 100)], .SpaceEvenly), // min_spaceevenly
+        ([.Min(25), .Min(25)], [(0, 50), (50, 100)], .SpaceAround), // min_spacearound
+        ([.Max(25), .Max(25)], [(0, 25), (25, 100)], .Legacy), // max_legacy2
+        ([.Max(25), .Max(25)], [(0, 25), (25, 50)], .Start), // max_start2
+        ([.Max(25), .Max(25)], [(25, 50), (50, 75)], .Center), // max_center2
+        ([.Max(25), .Max(25)], [(50, 75), (75, 100)], .End), // max_end2
+        ([.Max(25), .Max(25)], [(0, 25), (75, 100)], .SpaceBetween), // max_spacebetween
+        ([.Max(25), .Max(25)], [(17, 42), (58, 83)], .SpaceEvenly), // max_spaceevenly
+        ([.Max(25), .Max(25)], [(13, 38), (63, 88)], .SpaceAround), // max_spacearound
+        ([.Length(25), .Length(25), .Length(25)], [(0, 25), (38, 63), (75, 100)], .SpaceBetween), // length_spaced_around
+        ([.Length(50)], [(0, 100)], .Legacy), // one_segment_legacy
+        ([.Length(50)], [(0, 50)], .Start), // one_segment_start
+        ([.Length(50)], [(50, 100)], .End), // one_segment_end
+        ([.Length(50)], [(25, 75)], .Center), // one_segment_center
+        ([.Length(50)], [(0, 100)], .SpaceBetween), // one_segment_spacebetween
+        ([.Length(50)], [(25, 75)], .SpaceEvenly), // one_segment_spaceevenly
+        ([.Length(50)], [(25, 75)], .SpaceAround), // one_segment_spacearound
+    ]
+    for (constraints, expected, flex) in cases {
+        let rect = ratatui.layout.Rect.new(0, 0, 100, 1)
+        let layout = ratatui.layout.Layout.horizontal(constraints).flex(flex)
+        defer layout.release()
+        let areas = layout.split(rect)
+        defer areas.release()
+        assert layout_ranges(areas.as_ref()) == expected
+    }
+} }

@@ -1,0 +1,20 @@
+// missing: type.struct.generic.public
+namespace image_tests.images
+
+test "images::generic_image::tests::test_image_alpha_blending" { provide { image.Rust } {
+    let target = image.RgbaImage.new(1, 1)
+    defer target.release()
+    target.put_pixel(0, 0, image.Rgba { f0: [255u8, 0, 0, 255] })
+    assert target.get_pixel(0, 0) == image.Rgba { f0: [255, 0, 0, 255] }
+    target.blend_pixel(0, 0, image.Rgba { f0: [0, 255, 0, 255] })
+    assert target.get_pixel(0, 0) == image.Rgba { f0: [0, 255, 0, 255] }
+
+    // Blending an alpha channel onto a solid background
+    target.blend_pixel(0, 0, image.Rgba { f0: [255, 0, 0, 127] })
+    assert target.get_pixel(0, 0) == image.Rgba { f0: [127, 127, 0, 255] }
+
+    // Blending two alpha channels
+    target.put_pixel(0, 0, image.Rgba { f0: [0, 255, 0, 127] })
+    target.blend_pixel(0, 0, image.Rgba { f0: [255, 0, 0, 127] })
+    assert target.get_pixel(0, 0) == image.Rgba { f0: [169, 85, 0, 190] }
+} }

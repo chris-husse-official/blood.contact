@@ -1,0 +1,304 @@
+namespace jiff_tests.tests.tc39_262
+
+// Differs: `tz.TimeZone.fixed(tz.offset(0))` for `TimeZone::UTC`.
+test "tests/lib.rs - tc39_262::unit::zoned_datetime_round_invalid_increment" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2000, 1, 1)
+    let t1 = jiff.civil.time(21, 15, 0, 0)
+    let dt1 = jiff.civil.DateTime.from_parts(d1, t1)
+    let zdt1 = jiff_tests.ok(dt1.to_zoned_datetime(jiff.tz.TimeZone.fixed(jiff.tz.offset(0))))?
+    defer zdt1.release()
+    assert jiff_tests.err_of(zdt1.round(jiff.ZonedDateTimeRound.new().smallest(.Hour).increment(-1)), { move zdt => zdt.release() })? == "failed rounding datetime: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    assert jiff_tests.err_of(zdt1.round(jiff.ZonedDateTimeRound.new().smallest(.Hour).increment(0)), { move zdt => zdt.release() })? == "failed rounding datetime: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    assert jiff_tests.err_of(zdt1.round(jiff.ZonedDateTimeRound.new().smallest(.Hour).increment(1000000001)), { move zdt => zdt.release() })? == "failed rounding datetime: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    assert jiff_tests.err_of(zdt1.round(jiff.ZonedDateTimeRound.new().smallest(.Hour).increment(11)), { move zdt => zdt.release() })? == "failed rounding datetime: increment for rounding to 'hours' must divide into `24` evenly"
+    assert jiff_tests.err_of(zdt1.round(jiff.ZonedDateTimeRound.new().smallest(.Hour).increment(13)), { move zdt => zdt.release() })? == "failed rounding datetime: increment for rounding to 'hours' must divide into `24` evenly"
+    let got = jiff_tests.ok(zdt1.round(jiff.ZonedDateTimeRound.new().smallest(.Hour).increment(12)))?
+    defer got.release()
+    assert got.to_string() == "2000-01-02T00:00:00+00:00[UTC]"
+    let got = jiff_tests.ok(zdt1.round(jiff.ZonedDateTimeRound.new().smallest(.Minute).increment(12)))?
+    defer got.release()
+    assert got.to_string() == "2000-01-01T21:12:00+00:00[UTC]"
+    let zdt = jiff_tests.ok(d1.at(21, 15, 45, 123456789).to_zoned_datetime(jiff.tz.TimeZone.fixed(jiff.tz.offset(0))))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.round(jiff.ZonedDateTimeRound.new().smallest(.Nanosecond).increment(500)))?
+    defer got.release()
+    assert got.to_string() == "2000-01-01T21:15:45.123457+00:00[UTC]"
+    assert jiff_tests.err_of(zdt1.round(jiff.ZonedDateTimeRound.new().smallest(.Nanosecond).increment(501)), { move zdt => zdt.release() })? == "failed rounding datetime: increment for rounding to 'nanoseconds' must divide into `1000` evenly"
+    assert jiff_tests.err_of(zdt1.round(jiff.ZonedDateTimeRound.new().smallest(.Nanosecond).increment(1000)), { move zdt => zdt.release() })? == "failed rounding datetime: increment for rounding to 'nanoseconds' must divide into `1000` evenly"
+    let got = jiff_tests.ok(zdt1.round(jiff.ZonedDateTimeRound.new().smallest(.Day)))?
+    defer got.release()
+    assert got.to_string() == "2000-01-02T00:00:00+00:00[UTC]"
+    assert jiff_tests.err_of(zdt1.round(jiff.ZonedDateTimeRound.new().smallest(.Day).increment(2)), { move zdt => zdt.release() })? == "failed rounding datetime: increment for rounding to 'days' must be equal to `1`"
+} }
+
+test "tests/lib.rs - tc39_262::unit::civil_datetime_smallest_bigger_than_largest" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2000, 1, 1)
+    let d2 = jiff.civil.date(2000, 2, 1)
+    let t1 = jiff.civil.time(21, 15, 0, 0)
+    let t2 = jiff.civil.time(23, 30, 0, 0)
+    let dt1 = jiff.civil.DateTime.from_parts(d1, t1)
+    let dt2 = jiff.civil.DateTime.from_parts(d2, t2)
+    assert jiff_tests.err(dt1.until(jiff.civil.DateTimeDifference.new(dt2).smallest(.Year).largest(.Day)))? == "largest unit ('day') cannot be smaller than smallest unit ('year')"
+    // We get an error even in the trivial case.
+    assert jiff_tests.err(dt1.until(jiff.civil.DateTimeDifference.new(dt1).smallest(.Year).largest(.Day)))? == "largest unit ('day') cannot be smaller than smallest unit ('year')"
+} }
+
+test "tests/lib.rs - tc39_262::unit::civil_datetime_round_invalid_smallest" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2000, 1, 1)
+    let t1 = jiff.civil.time(21, 15, 0, 0)
+    let dt1 = jiff.civil.DateTime.from_parts(d1, t1)
+    assert jiff_tests.err(dt1.round(jiff.civil.DateTimeRound.new().smallest(.Week)))? == "failed rounding datetime: rounding to 'weeks' is not supported"
+    assert jiff_tests.err(dt1.round(jiff.civil.DateTimeRound.new().smallest(.Month)))? == "failed rounding datetime: rounding to 'months' is not supported"
+    assert jiff_tests.err(dt1.round(jiff.civil.DateTimeRound.new().smallest(.Year)))? == "failed rounding datetime: rounding to 'years' is not supported"
+} }
+
+test "tests/lib.rs - tc39_262::unit::civil_datetime_round_invalid_increment" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2000, 1, 1)
+    let t1 = jiff.civil.time(21, 15, 0, 0)
+    let dt1 = jiff.civil.DateTime.from_parts(d1, t1)
+    assert jiff_tests.err(dt1.round(jiff.civil.DateTimeRound.new().smallest(.Hour).increment(-1)))? == "failed rounding datetime: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    assert jiff_tests.err(dt1.round(jiff.civil.DateTimeRound.new().smallest(.Hour).increment(0)))? == "failed rounding datetime: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    assert jiff_tests.err(dt1.round(jiff.civil.DateTimeRound.new().smallest(.Hour).increment(1000000001)))? == "failed rounding datetime: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    assert jiff_tests.err(dt1.round(jiff.civil.DateTimeRound.new().smallest(.Hour).increment(11)))? == "failed rounding datetime: increment for rounding to 'hours' must divide into `24` evenly"
+    assert jiff_tests.err(dt1.round(jiff.civil.DateTimeRound.new().smallest(.Hour).increment(13)))? == "failed rounding datetime: increment for rounding to 'hours' must divide into `24` evenly"
+    let got = jiff_tests.ok(dt1.round(jiff.civil.DateTimeRound.new().smallest(.Hour).increment(12)))?
+    assert got.to_string() == "2000-01-02T00:00:00"
+    let got = jiff_tests.ok(dt1.round(jiff.civil.DateTimeRound.new().smallest(.Minute).increment(12)))?
+    assert got.to_string() == "2000-01-01T21:12:00"
+    let got = jiff_tests.ok(d1.at(21, 15, 45, 123456789).round(jiff.civil.DateTimeRound.new().smallest(.Nanosecond).increment(500)))?
+    assert got.to_string() == "2000-01-01T21:15:45.123457"
+    assert jiff_tests.err(dt1.round(jiff.civil.DateTimeRound.new().smallest(.Nanosecond).increment(501)))? == "failed rounding datetime: increment for rounding to 'nanoseconds' must divide into `1000` evenly"
+    assert jiff_tests.err(dt1.round(jiff.civil.DateTimeRound.new().smallest(.Nanosecond).increment(1000)))? == "failed rounding datetime: increment for rounding to 'nanoseconds' must divide into `1000` evenly"
+    let got = jiff_tests.ok(dt1.round(jiff.civil.DateTimeRound.new().smallest(.Day)))?
+    assert got.to_string() == "2000-01-02T00:00:00"
+    assert jiff_tests.err(dt1.round(jiff.civil.DateTimeRound.new().smallest(.Day).increment(2)))? == "failed rounding datetime: increment for rounding to 'days' must be equal to `1`"
+} }
+
+test "tests/lib.rs - tc39_262::unit::civil_date_smallest_bigger_than_largest" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2000, 1, 1)
+    let d2 = jiff.civil.date(2000, 2, 1)
+    assert jiff_tests.err(d1.until(jiff.civil.DateDifference.new(d2).smallest(.Year).largest(.Day)))? == "largest unit ('day') cannot be smaller than smallest unit ('year')"
+    // We get an error even in the trivial case.
+    assert jiff_tests.err(d1.until(jiff.civil.DateDifference.new(d1).smallest(.Year).largest(.Day)))? == "largest unit ('day') cannot be smaller than smallest unit ('year')"
+} }
+
+test "tests/lib.rs - tc39_262::unit::civil_date_largest_less_than_day" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2000, 1, 1)
+    let d2 = jiff.civil.date(2000, 2, 1)
+    assert jiff_tests.err(d1.until(jiff.civil.DateDifference.new(d2).largest(.Hour)))? == "'hour' not allowed as a date unit for rounding span"
+    // We get an error even in the trivial case.
+    assert jiff_tests.err(d1.until(jiff.civil.DateDifference.new(d1).largest(.Hour)))? == "'hour' not allowed as a date unit for rounding span"
+} }
+
+test "tests/lib.rs - tc39_262::unit::civil_date_smallest_less_than_day" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2000, 1, 1)
+    let d2 = jiff.civil.date(2000, 2, 1)
+    assert jiff_tests.err(d1.until(jiff.civil.DateDifference.new(d2).smallest(.Hour)))? == "'hour' not allowed as a date unit for rounding span"
+    // We get an error even in the trivial case.
+    assert jiff_tests.err(d1.until(jiff.civil.DateDifference.new(d1).smallest(.Hour)))? == "'hour' not allowed as a date unit for rounding span"
+} }
+
+test "tests/lib.rs - tc39_262::unit::civil_time_smallest_bigger_than_largest" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(21, 15, 0, 0)
+    let t2 = jiff.civil.time(23, 30, 0, 0)
+    assert jiff_tests.err(t1.until(jiff.civil.TimeDifference.new(t2).smallest(.Hour).largest(.Minute)))? == "largest unit ('minute') cannot be smaller than smallest unit ('hour')"
+    // We get an error even in a trivial case.
+    assert jiff_tests.err(t1.until(jiff.civil.TimeDifference.new(t1).smallest(.Hour).largest(.Minute)))? == "largest unit ('minute') cannot be smaller than smallest unit ('hour')"
+} }
+
+test "tests/lib.rs - tc39_262::unit::civil_time_largest_greater_than_hour" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(21, 15, 0, 0)
+    let t2 = jiff.civil.time(23, 30, 0, 0)
+    assert jiff_tests.err(t1.until(jiff.civil.TimeDifference.new(t2).largest(.Day)))? == "'day' not allowed as a time unit for rounding span"
+    // We get an error even in a trivial case.
+    assert jiff_tests.err(t1.until(jiff.civil.TimeDifference.new(t1).largest(.Day)))? == "'day' not allowed as a time unit for rounding span"
+} }
+
+test "tests/lib.rs - tc39_262::unit::civil_time_smallest_greater_than_hour" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(21, 15, 0, 0)
+    let t2 = jiff.civil.time(23, 30, 0, 0)
+    assert jiff_tests.err(t1.until(jiff.civil.TimeDifference.new(t2).smallest(.Day)))? == "'day' not allowed as a time unit for rounding span"
+    // We get an error even in a trivial case.
+    assert jiff_tests.err(t1.until(jiff.civil.TimeDifference.new(t1).smallest(.Day)))? == "'day' not allowed as a time unit for rounding span"
+} }
+
+// Differs: `civil.time(23, 59, 59, 999999999)` for `Time::MAX`; `civil.Time.midnight()` for `Time::MIN`.
+test "tests/lib.rs - tc39_262::unit::civil_time_checked_add_calendar" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(21, 15, 0, 0)
+    assert jiff_tests.err(t1.checked_add(jiff.civil.TimeArithmetic.from_span(jiff_tests.span().days(1))))? == "operation can only be performed with units of hours or smaller, but found non-zero 'day' units (operations on `jiff::Timestamp`, `jiff::tz::Offset` and `jiff::civil::Time` don't support calendar units in a `jiff::Span`)"
+    assert jiff_tests.err(jiff.civil.time(23, 59, 59, 999999999).checked_add(jiff.civil.TimeArithmetic.from_span(jiff_tests.span().nanoseconds(1))))? == "adding duration to time overflowed"
+    // Unlike `Timestamp`, with a civil time, adding calendar units using
+    // saturating arithmetic works fine. Since the smallest calendar unit is
+    // 1 day, and 1 day overflows all `civil::Time` values, adding in the
+    // presence of *any* calendar units always saturates to min/max values.
+    assert t1.saturating_add(jiff.civil.TimeArithmetic.from_span(jiff_tests.span().days(1))).eq(jiff.civil.time(23, 59, 59, 999999999))
+    assert t1.saturating_add(jiff.civil.TimeArithmetic.from_span(jiff_tests.span().days(1).neg())).eq(jiff.civil.Time.midnight())
+} }
+
+test "tests/lib.rs - tc39_262::unit::civil_time_round_invalid_smallest" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(21, 15, 0, 0)
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.new().smallest(.Day)))? == "failed rounding time: rounding to 'days' is not supported"
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.new().smallest(.Week)))? == "failed rounding time: rounding to 'weeks' is not supported"
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.new().smallest(.Month)))? == "failed rounding time: rounding to 'months' is not supported"
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.new().smallest(.Year)))? == "failed rounding time: rounding to 'years' is not supported"
+} }
+
+test "tests/lib.rs - tc39_262::unit::civil_time_round_invalid_increment" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(21, 15, 0, 0)
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.new().smallest(.Hour).increment(-1)))? == "failed rounding time: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.new().smallest(.Hour).increment(0)))? == "failed rounding time: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.new().smallest(.Hour).increment(1000000001)))? == "failed rounding time: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.new().smallest(.Hour).increment(11)))? == "failed rounding time: increment for rounding to 'hours' must divide into `24` evenly"
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.new().smallest(.Hour).increment(13)))? == "failed rounding time: increment for rounding to 'hours' must divide into `24` evenly"
+    let got = jiff_tests.ok(t1.round(jiff.civil.TimeRound.new().smallest(.Hour).increment(12)))?
+    assert got.to_string() == "00:00:00"
+    let got = jiff_tests.ok(t1.round(jiff.civil.TimeRound.new().smallest(.Minute).increment(12)))?
+    assert got.to_string() == "21:12:00"
+    let got = jiff_tests.ok(jiff.civil.time(21, 15, 45, 123456789).round(jiff.civil.TimeRound.new().smallest(.Nanosecond).increment(500)))?
+    assert got.to_string() == "21:15:45.123457"
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.new().smallest(.Nanosecond).increment(501)))? == "failed rounding time: increment for rounding to 'nanoseconds' must divide into `1000` evenly"
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.new().smallest(.Nanosecond).increment(1000)))? == "failed rounding time: increment for rounding to 'nanoseconds' must divide into `1000` evenly"
+} }
+
+test "tests/lib.rs - tc39_262::unit::signed_duration_smallest_greater_than_hour" { provide { jiff.Rust } {
+    let dur = jiff.SignedDuration.from_secs(1)
+    assert jiff_tests.err(dur.round(jiff.SignedDurationRound.new().smallest(.Day)))? == "rounding `jiff::SignedDuration` failed because the smallest unit provided, 'days', is a calendar unit (to round by calendar units, you must use a `jiff::Span`)"
+} }
+
+// Differs: `tz.offset(0)` for `Offset::UTC`.
+test "tests/lib.rs - tc39_262::unit::offset_checked_add_calendar" { provide { jiff.Rust } {
+    assert jiff_tests.err(jiff.tz.offset(0).checked_add(jiff.tz.OffsetArithmetic.from_span(jiff_tests.span().days(1))))? == "operation can only be performed with units of hours or smaller, but found non-zero 'day' units (operations on `jiff::Timestamp`, `jiff::tz::Offset` and `jiff::civil::Time` don't support calendar units in a `jiff::Span`)"
+} }
+
+// Differs: `tz.Offset.from_seconds(-93599)` for `Offset::MIN`.
+test "tests/lib.rs - tc39_262::unit::offset_saturating_add_calendar" { provide { jiff.Rust } {
+    // See: https://github.com/BurntSushi/jiff/issues/499
+    assert jiff_tests.err(jiff_tests.ok(jiff.tz.Offset.from_seconds(-93599))?.saturating_add(jiff.tz.OffsetArithmetic.from_span(jiff_tests.span().days(1))))? == "operation can only be performed with units of hours or smaller, but found non-zero 'day' units (operations on `jiff::Timestamp`, `jiff::tz::Offset` and `jiff::civil::Time` don't support calendar units in a `jiff::Span`)"
+    let offset = jiff_tests.ok(jiff_tests.ok(jiff.tz.Offset.from_seconds(-93599))?.saturating_add(jiff.tz.OffsetArithmetic.from_span(jiff_tests.span().hours(24))))?
+    assert offset.eq(jiff_tests.ok(jiff.tz.Offset.from_seconds(-(1 * 3600 + 59 * 60 + 59)))?)
+} }
+
+test "tests/lib.rs - tc39_262::unit::offset_round_invalid_unit" { provide { jiff.Rust } {
+    let offset = jiff_tests.ok(jiff.tz.Offset.from_seconds(5 * 60 * 60 + 30 * 60 + 30))?
+    assert jiff_tests.err(offset.round(jiff.tz.OffsetRound.new().smallest(.Year)))? == "'year' not allowed when rounding time zone offset (must use hours, minutes or seconds)"
+    assert jiff_tests.err(offset.round(jiff.tz.OffsetRound.new().smallest(.Month)))? == "'month' not allowed when rounding time zone offset (must use hours, minutes or seconds)"
+    assert jiff_tests.err(offset.round(jiff.tz.OffsetRound.new().smallest(.Week)))? == "'week' not allowed when rounding time zone offset (must use hours, minutes or seconds)"
+    assert jiff_tests.err(offset.round(jiff.tz.OffsetRound.new().smallest(.Day)))? == "'day' not allowed when rounding time zone offset (must use hours, minutes or seconds)"
+    assert jiff_tests.err(offset.round(jiff.tz.OffsetRound.new().smallest(.Millisecond)))? == "'millisecond' not allowed when rounding time zone offset (must use hours, minutes or seconds)"
+    assert jiff_tests.err(offset.round(jiff.tz.OffsetRound.new().smallest(.Microsecond)))? == "'microsecond' not allowed when rounding time zone offset (must use hours, minutes or seconds)"
+    assert jiff_tests.err(offset.round(jiff.tz.OffsetRound.new().smallest(.Nanosecond)))? == "'nanosecond' not allowed when rounding time zone offset (must use hours, minutes or seconds)"
+    let got = jiff_tests.ok(offset.round(jiff.tz.OffsetRound.new().smallest(.Hour)))?
+    assert got.eq(jiff_tests.ok(jiff.tz.Offset.from_seconds(6 * 60 * 60))?)
+    let got = jiff_tests.ok(offset.round(jiff.tz.OffsetRound.new().smallest(.Minute)))?
+    assert got.eq(jiff_tests.ok(jiff.tz.Offset.from_seconds(5 * 60 * 60 + 31 * 60))?)
+    let got = jiff_tests.ok(offset.round(jiff.tz.OffsetRound.new().smallest(.Second).increment(20)))?
+    assert got.eq(jiff_tests.ok(jiff.tz.Offset.from_seconds(5 * 60 * 60 + 30 * 60 + 40))?)
+} }
+
+// Differs: `Timestamp.constant(0, 0)` for `Timestamp::UNIX_EPOCH`.
+test "tests/lib.rs - tc39_262::unit::timestamp_checked_add_calendar" { provide { jiff.Rust } {
+    assert jiff_tests.err(jiff.Timestamp.constant(0, 0).checked_add(jiff.TimestampArithmetic.from_span(jiff_tests.span().days(1))))? == "operation can only be performed with units of hours or smaller, but found non-zero 'day' units (operations on `jiff::Timestamp`, `jiff::tz::Offset` and `jiff::civil::Time` don't support calendar units in a `jiff::Span`)"
+} }
+
+// Differs: `Timestamp.constant(0, 0)` for `Timestamp::UNIX_EPOCH`.
+test "tests/lib.rs - tc39_262::unit::timestamp_saturating_add_calendar" { provide { jiff.Rust } {
+    assert jiff_tests.err(jiff.Timestamp.constant(0, 0).saturating_add(jiff.TimestampArithmetic.from_span(jiff_tests.span().days(1))))? == "operation can only be performed with units of hours or smaller, but found non-zero 'day' units (operations on `jiff::Timestamp`, `jiff::tz::Offset` and `jiff::civil::Time` don't support calendar units in a `jiff::Span`)"
+} }
+
+test "tests/lib.rs - tc39_262::unit::timestamp_round_invalid_unit" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.from_str("2024-03-05T17:31:15.123456789Z"))?
+    assert jiff_tests.err(ts.round(jiff.TimestampRound.new().smallest(.Day)))? == "failed rounding timestamp: rounding to 'days' is not supported"
+    assert jiff_tests.err(ts.round(jiff.TimestampRound.new().smallest(.Week)))? == "failed rounding timestamp: rounding to 'weeks' is not supported"
+    assert jiff_tests.err(ts.round(jiff.TimestampRound.new().smallest(.Month)))? == "failed rounding timestamp: rounding to 'months' is not supported"
+    assert jiff_tests.err(ts.round(jiff.TimestampRound.new().smallest(.Year)))? == "failed rounding timestamp: rounding to 'years' is not supported"
+} }
+
+test "tests/lib.rs - tc39_262::unit::timestamp_round_invalid_increment_hour" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.from_str("2024-03-05T17:31:15.123456789Z"))?
+    assert jiff_tests.err(ts.round(jiff.TimestampRound.new().smallest(.Hour).increment(11)))? == "failed rounding timestamp: increment for rounding to 'hours' must divide into `24` evenly"
+    assert jiff_tests.err(ts.round(jiff.TimestampRound.new().smallest(.Hour).increment(13)))? == "failed rounding timestamp: increment for rounding to 'hours' must divide into `24` evenly"
+    let got = jiff_tests.ok(ts.round(jiff.TimestampRound.new().smallest(.Hour).increment(12)))?
+    assert got.to_string() == "2024-03-05T12:00:00Z"
+} }
+
+test "tests/lib.rs - tc39_262::unit::timestamp_round_invalid_increment_minute" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.from_str("2024-03-05T17:31:15.123456789Z"))?
+    assert jiff_tests.err(ts.round(jiff.TimestampRound.new().smallest(.Minute).increment(719)))? == "failed rounding timestamp: increment for rounding to 'minutes' must divide into `1440` evenly"
+    assert jiff_tests.err(ts.round(jiff.TimestampRound.new().smallest(.Minute).increment(721)))? == "failed rounding timestamp: increment for rounding to 'minutes' must divide into `1440` evenly"
+    let got = jiff_tests.ok(ts.round(jiff.TimestampRound.new().smallest(.Minute).increment(720)))?
+    assert got.to_string() == "2024-03-05T12:00:00Z"
+} }
+
+test "tests/lib.rs - tc39_262::unit::timestamp_round_invalid_increment_second" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.from_str("2024-03-05T17:31:15.123456789Z"))?
+    assert jiff_tests.err(ts.round(jiff.TimestampRound.new().smallest(.Second).increment(43199)))? == "failed rounding timestamp: increment for rounding to 'seconds' must divide into `86400` evenly"
+    assert jiff_tests.err(ts.round(jiff.TimestampRound.new().smallest(.Second).increment(43201)))? == "failed rounding timestamp: increment for rounding to 'seconds' must divide into `86400` evenly"
+    let got = jiff_tests.ok(ts.round(jiff.TimestampRound.new().smallest(.Second).increment(43200)))?
+    assert got.to_string() == "2024-03-05T12:00:00Z"
+} }
+
+test "tests/lib.rs - tc39_262::unit::timestamp_round_invalid_increment_millisecond" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.from_str("2024-03-05T17:31:15.123456789Z"))?
+    assert jiff_tests.err(ts.round(jiff.TimestampRound.new().smallest(.Millisecond).increment(43199000)))? == "failed rounding timestamp: increment for rounding to 'milliseconds' must divide into `86400000` evenly"
+    assert jiff_tests.err(ts.round(jiff.TimestampRound.new().smallest(.Millisecond).increment(43201000)))? == "failed rounding timestamp: increment for rounding to 'milliseconds' must divide into `86400000` evenly"
+    let got = jiff_tests.ok(ts.round(jiff.TimestampRound.new().smallest(.Millisecond).increment(43200000)))?
+    assert got.to_string() == "2024-03-05T12:00:00Z"
+} }
+
+test "tests/lib.rs - tc39_262::unit::timestamp_round_invalid_increment_microsecond" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.from_str("2024-03-05T17:31:15.123456789Z"))?
+    assert jiff_tests.err(ts.round(jiff.TimestampRound.new().smallest(.Microsecond).increment(7)))? == "failed rounding timestamp: increment for rounding to 'microseconds' must divide into `86400000000` evenly"
+    // This increment is technically legal according to our divisibility
+    // rules, but exceeds the `1..=1_000_000_000` range.
+    assert jiff_tests.err(ts.round(jiff.TimestampRound.new().smallest(.Microsecond).increment(43200000000)))? == "failed rounding timestamp: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+} }
+
+test "tests/lib.rs - tc39_262::unit::timestamp_round_invalid_increment_nanosecond" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.from_str("2024-03-05T17:31:15.123456789Z"))?
+    assert jiff_tests.err(ts.round(jiff.TimestampRound.new().smallest(.Nanosecond).increment(7)))? == "failed rounding timestamp: increment for rounding to 'nanoseconds' must divide into `86400000000000` evenly"
+    // This increment is technically legal according to our divisibility
+    // rules, but exceeds the `1..=1_000_000_000` range.
+    assert jiff_tests.err(ts.round(jiff.TimestampRound.new().smallest(.Nanosecond).increment(43200000000000)))? == "failed rounding timestamp: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    let got = jiff_tests.ok(ts.round(jiff.TimestampRound.new().smallest(.Nanosecond).increment(1000000000)))?
+    assert got.to_string() == "2024-03-05T17:31:15Z"
+    // Use a somewhat extreme value.
+    let got = jiff_tests.ok(ts.round(jiff.TimestampRound.new().smallest(.Nanosecond).increment(960000000)))?
+    assert got.to_string() == "2024-03-05T17:31:14.88Z"
+} }
+
+test "tests/lib.rs - tc39_262::unit::civil_date_roundingincrement_day" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2000, 1, 1)
+    let d2 = jiff.civil.date(2000, 2, 1)
+    assert jiff_tests.err(d1.until(jiff.civil.DateDifference.new(d2).increment(0)))? == "failed rounding span: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    assert jiff_tests.err(d1.until(jiff.civil.DateDifference.new(d2).increment(-1)))? == "failed rounding span: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    let sp = jiff_tests.ok(d1.until(jiff.civil.DateDifference.new(d2).mode(.Expand).increment(7304484)))?
+    assert sp.eq(jiff_tests.span().days(7304484).fieldwise())
+    assert jiff_tests.err(d1.until(jiff.civil.DateDifference.new(d2).mode(.Expand).increment(7304485)))? == "failed to convert rounded nanoseconds to span for largest unit set to 'days': parameter 'days' is not in the required range of -7304484..=7304484"
+    let sp = jiff_tests.ok(d1.until(jiff.civil.DateDifference.new(d2).increment(7304485)))?
+    assert sp.eq(jiff_tests.span().days(0).fieldwise())
+} }
+
+test "tests/lib.rs - tc39_262::unit::offset_round_invalid_increment" { provide { jiff.Rust } {
+    let offset = jiff_tests.ok(jiff.tz.Offset.from_seconds(5 * 60 * 60 + 30 * 60 + 30))?
+    assert jiff_tests.err(offset.round(jiff.tz.OffsetRound.new().smallest(.Hour).increment(-1)))? == "failed rounding time zone offset: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    assert jiff_tests.err(offset.round(jiff.tz.OffsetRound.new().smallest(.Hour).increment(0)))? == "failed rounding time zone offset: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    assert jiff_tests.err(offset.round(jiff.tz.OffsetRound.new().smallest(.Hour).increment(1000000001)))? == "failed rounding time zone offset: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    assert jiff_tests.err(offset.round(jiff.tz.OffsetRound.new().mode(.Expand).smallest(.Hour).increment(999999999)))? == "rounding time zone offset resulted in a duration that overflows: parameter 'time zone offset total seconds' is not in the required range of -93599..=93599"
+    assert jiff_tests.err(offset.round(jiff.tz.OffsetRound.new().mode(.Expand).smallest(.Hour).increment(1000000000)))? == "rounding time zone offset resulted in a duration that overflows: parameter 'time zone offset total seconds' is not in the required range of -93599..=93599"
+    let got = jiff_tests.ok(offset.round(jiff.tz.OffsetRound.new().smallest(.Hour).increment(1000000000)))?
+    assert got.to_string() == "+00"
+    let got = jiff_tests.ok(offset.round(jiff.tz.OffsetRound.new().mode(.Expand).smallest(.Hour).increment(25)))?
+    assert got.to_string() == "+25"
+    assert jiff_tests.err(offset.round(jiff.tz.OffsetRound.new().mode(.Expand).smallest(.Hour).increment(26)))? == "rounding time zone offset resulted in a duration that overflows: parameter 'time zone offset total seconds' is not in the required range of -93599..=93599"
+} }
+
+test "tests/lib.rs - tc39_262::unit::signed_duration_invalid_increment" { provide { jiff.Rust } {
+    let dur = jiff.SignedDuration.new(5 * 60 * 60 + 30 * 60 + 15, 123456789)
+    assert jiff_tests.err(dur.round(jiff.SignedDurationRound.new().smallest(.Hour).increment(-1)))? == "failed rounding signed duration: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    assert jiff_tests.err(dur.round(jiff.SignedDurationRound.new().smallest(.Hour).increment(0)))? == "failed rounding signed duration: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    assert jiff_tests.err(dur.round(jiff.SignedDurationRound.new().smallest(.Hour).increment(1000000001)))? == "failed rounding signed duration: parameter 'rounding increment' is not in the required range of 1..=1000000000"
+    let got = jiff_tests.ok(dur.round(jiff.SignedDurationRound.new().mode(.Expand).smallest(.Hour).increment(999999999)))?
+    assert got.to_string() == "PT999999999H"
+    let got = jiff_tests.ok(dur.round(jiff.SignedDurationRound.new().mode(.Expand).smallest(.Hour).increment(1000000000)))?
+    assert got.to_string() == "PT1000000000H"
+} }

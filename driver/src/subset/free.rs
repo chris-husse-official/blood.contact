@@ -1,17 +1,23 @@
 //! The free functions with a mark.
 
 use super::function::Called;
-use super::{Collector, Function};
+use super::{Collector, Function, Skipped};
 use crate::marks::ExposedFunction;
+use crate::reasons;
 use crate::traits::Method;
 use rustc_middle::ty;
 
 impl<'tcx> Collector<'_, 'tcx> {
-    /// Describes the function, or reports why it cannot cross.
+    /// Describes the function, or reports why it cannot cross. An import does without it then.
     pub fn free(&mut self, f: &ExposedFunction) -> Option<Function> {
+        self.begin_free(f);
         let method = self.free_arguments(f);
         match method.and_then(|method| self.function(method, None, Called::Free(f))) {
             Ok(function) => Some(function),
+            Err(why) if reasons::is_import() => {
+                self.skipped.push(Skipped::new(f.name.to_string(), why));
+                None
+            }
             Err(why) => {
                 let message = format!("cannot be exposed: {why}. Change the function, or remove its mark");
                 self.error(f.span, &self.tcx.def_path_str(f.item), &message);

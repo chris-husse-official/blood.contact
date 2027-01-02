@@ -1,0 +1,20 @@
+// missing: type.object.vec.unnamed
+namespace ratatui_tests.core.buffer
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line; `Cell::new("x")` is `Cell::from('x')`.
+test "ratatui_core::buffer::buffer::tests::diff_multi_width" { provide { ratatui.Rust } {
+    let prev = ratatui_tests.rstyle_lines(["┌Title─┐  ", "└──────┘  "])
+    defer prev.release()
+    let next = ratatui_tests.rstyle_lines(["┌称号──┐  ", "└──────┘  "])
+    defer next.release()
+    // Skipped "i" and "l"
+    let diff = prev.diff(next)
+    let expected: Vec<(u16, u16, u32)> = [(1, 0, '称'), (3, 0, '号'), (5, 0, '─')]
+    assert diff.len() == expected.len()
+    for i in 0..expected.len() {
+        let (x, y, symbol) = expected[i]
+        let cell = ratatui.buffer.Cell.from(symbol)
+        defer cell.release()
+        assert diff[i].0 == x && diff[i].1 == y && diff[i].2.eq(cell)
+    }
+} }

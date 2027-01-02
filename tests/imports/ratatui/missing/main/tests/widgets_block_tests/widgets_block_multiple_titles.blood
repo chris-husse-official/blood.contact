@@ -1,0 +1,100 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+/// `Line::from(text)`, and then the method that is called `aligned`, if any.
+priv fn block_titled(text: str, aligned: str) -> ratatui.prelude.Line needs { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str(text)
+    if aligned == "centered" { line.centered() } else if aligned == "right_aligned" { line.right_aligned() } else { line }
+}
+
+// Differs: `chart_borders(..)` for the constants of `Borders`.
+test "tests/widgets_block.rs - widgets_block_multiple_titles" { provide { ratatui.Rust } {
+    let cases: Vec<(str, ratatui.widgets.Borders, Vec<str>)> = [
+        ("", ratatui_tests.widgets.chart_borders(["ALL"]), [
+            " ┌foo─bar────┐ ",
+            " │           │ ",
+            " └───────────┘ ",
+        ]),
+        ("", ratatui_tests.widgets.chart_borders(["LEFT", "BOTTOM", "RIGHT"]), [
+            " │foo bar    │ ",
+            " │           │ ",
+            " └───────────┘ ",
+        ]),
+        ("", ratatui_tests.widgets.chart_borders(["TOP", "RIGHT", "BOTTOM"]), [
+            " foo─bar─────┐ ",
+            "             │ ",
+            " ────────────┘ ",
+        ]),
+        ("", ratatui_tests.widgets.chart_borders(["LEFT", "TOP", "BOTTOM"]), [
+            " ┌foo─bar───── ",
+            " │             ",
+            " └──────────── ",
+        ]),
+        ("", ratatui_tests.widgets.chart_borders([]), [
+            " foo bar       ",
+            "               ",
+            "               ",
+        ]),
+        ("centered", ratatui_tests.widgets.chart_borders(["ALL"]), [
+            " ┌──foo─bar──┐ ",
+            " │           │ ",
+            " └───────────┘ ",
+        ]),
+        ("centered", ratatui_tests.widgets.chart_borders(["LEFT", "BOTTOM", "RIGHT"]), [
+            " │  foo bar  │ ",
+            " │           │ ",
+            " └───────────┘ ",
+        ]),
+        ("centered", ratatui_tests.widgets.chart_borders(["TOP", "RIGHT", "BOTTOM"]), [
+            " ──foo─bar───┐ ",
+            "             │ ",
+            " ────────────┘ ",
+        ]),
+        ("centered", ratatui_tests.widgets.chart_borders(["LEFT", "TOP", "BOTTOM"]), [
+            " ┌──foo─bar─── ",
+            " │             ",
+            " └──────────── ",
+        ]),
+        ("centered", ratatui_tests.widgets.chart_borders([]), [
+            "    foo bar    ",
+            "               ",
+            "               ",
+        ]),
+        ("right_aligned", ratatui_tests.widgets.chart_borders(["ALL"]), [
+            " ┌────foo─bar┐ ",
+            " │           │ ",
+            " └───────────┘ ",
+        ]),
+        ("right_aligned", ratatui_tests.widgets.chart_borders(["LEFT", "BOTTOM", "RIGHT"]), [
+            " │    foo bar│ ",
+            " │           │ ",
+            " └───────────┘ ",
+        ]),
+        ("right_aligned", ratatui_tests.widgets.chart_borders(["TOP", "RIGHT", "BOTTOM"]), [
+            " ─────foo─bar┐ ",
+            "             │ ",
+            " ────────────┘ ",
+        ]),
+        ("right_aligned", ratatui_tests.widgets.chart_borders(["LEFT", "TOP", "BOTTOM"]), [
+            " ┌─────foo─bar ",
+            " │             ",
+            " └──────────── ",
+        ]),
+        ("right_aligned", ratatui_tests.widgets.chart_borders([]), [
+            "       foo bar ",
+            "               ",
+            "               ",
+        ]),
+    ]
+    for (aligned, borders, lines) in cases {
+        let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(15, 3))?
+        defer terminal.release()
+        let block = ratatui.widgets.Block.default()
+            .title(block_titled("foo", aligned))
+            .title(block_titled("bar", aligned))
+            .borders(borders)
+        let area = ratatui.layout.Rect.new(1, 0, 13, 3)
+        terminal.draw({ mut f => f.render_widget(block, area) })?.release()
+        terminal.backend().assert_buffer_lines(lines)
+    }
+} }

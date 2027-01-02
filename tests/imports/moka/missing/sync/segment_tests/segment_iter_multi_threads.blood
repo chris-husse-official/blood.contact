@@ -1,0 +1,54 @@
+// missing: type.std.arc.value
+namespace moka_tests.sync
+
+// Differs: an entry may be idle for an hour and not for ten seconds, so no result depends on the speed of the machine.
+// The threads start at a latch, for a lock that is held until all are there.
+test "sync::segment::tests::test_iter_multi_threads" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // needs threads
+    let num_keys: u64 = 1024
+    let num_threads: u64 = 16
+
+    let shared = moka.sync.SegmentedCache.builder<u64, str>(4)
+        .max_capacity(2048)
+        .time_to_idle(std.time.seconds(3600))
+        .build()
+    defer shared.release()
+
+    // Initialize the cache.
+    for key in 0..num_keys { shared.insert(key, "val: $key") }
+
+    let start = std.sync.Latch.new(1)
+    scope {
+        let handles = [fork {
+            let cache = shared.duplicate()
+            defer cache.release()
+            start.wait()
+            if n % 2 == 0 {
+                // This thread will update the cache.
+                for key in 0..num_keys { cache.insert(key, "val: $key") }
+            } else {
+                // This thread will iterate the cache.
+                let key_set: Set<u64> = Set.new()
+                let entries = cache.into_iter()
+                defer entries.release()
+                while entries.next() is .Some((key, value)) {
+                    assert value == "val: $key"
+                    let _ = key_set.insert(key)
+                }
+                // Ensure there are no missing or duplicate keys in the iteration.
+                assert key_set.len() == num_keys
+            }
+        } for n in 0..num_threads]
+
+        // Let these threads run.
+        start.count_down()
+        for h in move handles { h.join_ok() }
+    }
+
+    // Ensure there are no missing or duplicate keys in the iteration.
+    let key_set: Set<u64> = Set.new()
+    let entries = shared.iter()
+    defer entries.release()
+    while entries.next() is .Some((key, _v)) { let _ = key_set.insert(key) }
+    assert key_set.len() == num_keys
+} }

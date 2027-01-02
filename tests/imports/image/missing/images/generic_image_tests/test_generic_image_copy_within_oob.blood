@@ -1,0 +1,21 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+/// `image.sub_image(0, 0, 4, 4).copy_within(rect, x, y)`.
+priv fn generic_image_copied_within(mut img: image.GrayImage, rect: image.math.Rect, x: u32, y: u32) -> bool needs { image.Rust } {
+    let part = img.sub_image(0, 0, 4, 4)
+    defer part.release()
+    part.copy_within(rect, x, y)
+}
+
+test "images::generic_image::tests::test_generic_image_copy_within_oob" { provide { image.Rust } {
+    let assert .Some(img) = image.GrayImage.from_raw(4, 4, Vec.filled(16, 0u8))
+    defer img.release()
+    assert !generic_image_copied_within(mut img, image.math.Rect { x: 0, y: 0, width: 5, height: 4 }, 0, 0)
+    assert !generic_image_copied_within(mut img, image.math.Rect { x: 0, y: 0, width: 4, height: 5 }, 0, 0)
+    assert !generic_image_copied_within(mut img, image.math.Rect { x: 1, y: 0, width: 4, height: 4 }, 0, 0)
+    assert !generic_image_copied_within(mut img, image.math.Rect { x: 0, y: 0, width: 4, height: 4 }, 1, 0)
+    assert !generic_image_copied_within(mut img, image.math.Rect { x: 0, y: 1, width: 4, height: 4 }, 0, 0)
+    assert !generic_image_copied_within(mut img, image.math.Rect { x: 0, y: 0, width: 4, height: 4 }, 0, 1)
+    assert !generic_image_copied_within(mut img, image.math.Rect { x: 1, y: 1, width: 4, height: 4 }, 0, 0)
+} }

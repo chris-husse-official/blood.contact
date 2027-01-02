@@ -1,0 +1,304 @@
+namespace jiff_tests.tests.tc39_262.civil.datetime
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/balance-negative-duration.js
+// Differs: `DateTimeDifference.from_date_time(x).largest(unit)` for `(unit, x)`.
+test "tests/lib.rs - tc39_262::civil::datetime::until::balance_negative_duration" { provide { jiff.Rust } {
+    let dt1 = jiff.civil.date(2000, 5, 2).at(9, 0, 0, 0)
+    let dt2 = jiff.civil.date(2000, 5, 5).at(10, 0, 0, 0)
+    assert jiff_tests.ok(dt2.until(jiff.civil.DateTimeDifference.from_date_time(dt1).largest(.Day)))?.eq(jiff_tests.span().days(3).hours(1).neg().fieldwise())
+    let dt1 = jiff.civil.date(2000, 5, 2).at(10, 0, 0, 0)
+    let dt2 = jiff.civil.date(2000, 5, 5).at(9, 0, 0, 0)
+    assert jiff_tests.ok(dt2.until(jiff.civil.DateTimeDifference.from_date_time(dt1).largest(.Day)))?.eq(jiff_tests.span().days(2).hours(23).neg().fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/balance-negative-time-units.js
+test "tests/lib.rs - tc39_262::civil::datetime::until::balance_negative_time_units" { provide { jiff.Rust } {
+    let dt = jiff.civil.date(1996, 5, 2).at(1, 1, 1, 1001001)
+    assert dt.sub_date_time(jiff.civil.date(1996, 5, 2).at(0, 0, 0, 2)).eq(jiff_tests.span().hours(1).minutes(1).seconds(1).milliseconds(1).microseconds(0).nanoseconds(999).fieldwise())
+    assert dt.sub_date_time(jiff.civil.date(1996, 5, 2).at(0, 0, 0, 2000)).eq(jiff_tests.span().hours(1).minutes(1).seconds(1).milliseconds(0).microseconds(999).nanoseconds(1).fieldwise())
+    assert dt.sub_date_time(jiff.civil.date(1996, 5, 2).at(0, 0, 0, 2000000)).eq(jiff_tests.span().hours(1).minutes(1).seconds(0).milliseconds(999).microseconds(1).nanoseconds(1).fieldwise())
+    assert dt.sub_date_time(jiff.civil.date(1996, 5, 2).at(0, 0, 2, 0)).eq(jiff_tests.span().hours(1).minutes(0).seconds(59).milliseconds(1).microseconds(1).nanoseconds(1).fieldwise())
+    assert dt.sub_date_time(jiff.civil.date(1996, 5, 2).at(0, 2, 0, 0)).eq(jiff_tests.span().hours(0).minutes(59).seconds(1).milliseconds(1).microseconds(1).nanoseconds(1).fieldwise())
+    assert dt.sub_date_time(jiff.civil.date(1996, 5, 2).at(2, 0, 0, 0)).eq(jiff_tests.span().hours(0).minutes(58).seconds(58).milliseconds(998).microseconds(998).nanoseconds(999).neg().fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/balance.js
+// Differs: `DateTimeDifference.from_date_time(x).largest(unit)` for `(unit, x)`.
+test "tests/lib.rs - tc39_262::civil::datetime::until::balance" { provide { jiff.Rust } {
+    let a = jiff_tests.ok(jiff.civil.DateTime.from_str("2017-10-05T08:07:14+00:00[UTC]"))?
+    let b = jiff_tests.ok(jiff.civil.DateTime.from_str("2021-03-05T03:32:45+00:00[UTC]"))?
+    let c = jiff_tests.ok(jiff.civil.DateTime.from_str("2021-03-05T09:32:45+00:00[UTC]"))?
+    let span = jiff_tests.ok(a.until(jiff.civil.DateTimeDifference.from_date_time(b).largest(.Month)))?
+    assert span.to_string() == "P40M27DT19H25M31S"
+    assert a.add_span(span).eq(b)
+    let span = jiff_tests.ok(b.until(jiff.civil.DateTimeDifference.from_date_time(a).largest(.Month)))?
+    assert span.to_string() == "-P40M30DT19H25M31S"
+    assert b.add_span(span).eq(a)
+    let span = jiff_tests.ok(c.until(jiff.civil.DateTimeDifference.from_date_time(a).largest(.Month)))?
+    assert span.to_string() == "-P41MT1H25M31S"
+    assert c.add_span(span).eq(a)
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/inverse.js
+test "tests/lib.rs - tc39_262::civil::datetime::until::inverse" { provide { jiff.Rust } {
+    let dt1 = jiff.civil.date(1976, 11, 18).at(15, 23, 30, 123456789)
+    let dt2 = jiff.civil.date(2016, 3, 3).at(18, 0, 0, 0)
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2)))?.eq(jiff_tests.ok(dt2.since(jiff.civil.DateTimeDifference.from_date_time(dt1)))?.fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/largestunit-smallestunit-mismatch.js
+test "tests/lib.rs - tc39_262::civil::datetime::until::largestunit_smallestunit_mismatch" { provide { jiff.Rust } {
+    let dt1 = jiff.civil.date(2000, 5, 2).at(12, 34, 56, 0)
+    let dt2 = jiff.civil.date(2001, 6, 3).at(13, 35, 57, 987654321)
+    let units = [
+        jiff.Unit.Year, jiff.Unit.Month, jiff.Unit.Week, jiff.Unit.Day, jiff.Unit.Hour, jiff.Unit.Minute,
+        jiff.Unit.Second, jiff.Unit.Millisecond, jiff.Unit.Microsecond, jiff.Unit.Nanosecond,
+    ]
+    for i in 1..units.len() {
+        for j in 0..i {
+            let (largest, smallest) = (units[i], units[j])
+            let args = jiff.civil.DateTimeDifference.new(dt2).largest(largest).smallest(smallest)
+            assert jiff_tests.err(dt1.until(args))?.len() > 0
+        }
+    }
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/no-unnecessary-units.js
+// Differs: `DateTimeDifference.from_date_time(x).largest(unit)` for `(unit, x)`.
+test "tests/lib.rs - tc39_262::civil::datetime::until::no_unnecessary_units" { provide { jiff.Rust } {
+    let dt1 = jiff.civil.DateTime.from_date(jiff.civil.date(2021, 2, 28))
+    let dt2 = jiff.civil.DateTime.from_date(jiff.civil.date(2022, 2, 28))
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Month)))?.eq(jiff_tests.span().months(12).fieldwise())
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Year)))?.eq(jiff_tests.span().years(1).fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/round-negative-duration.js
+test "tests/lib.rs - tc39_262::civil::datetime::until::round_negative_duration" { provide { jiff.Rust } {
+    let dt1 = jiff.civil.date(2000, 5, 2).at(12, 0, 0, 0)
+    let dt2 = jiff.civil.date(2000, 5, 5).at(0, 0, 0, 0)
+    let args = jiff.civil.DateTimeDifference.new(dt1).smallest(.Day).increment(2)
+    assert jiff_tests.ok(dt2.until(args))?.eq(jiff_tests.span().days(2).neg().fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/roundingincrement-cleanly-divides.js
+test "tests/lib.rs - tc39_262::civil::datetime::until::roundingincrement_cleanly_divides" { provide { jiff.Rust } {
+    let dt1 = jiff.civil.date(2019, 1, 8).at(8, 22, 36, 123456789)
+    let dt2 = jiff.civil.date(2021, 9, 7).at(12, 39, 40, 987654321)
+    for increment in [1i64, 2, 3, 4, 6, 8, 12] {
+        let args = jiff.civil.DateTimeDifference.new(dt2).smallest(.Hour).increment(increment)
+        let _ = jiff_tests.ok(dt1.until(args))?
+    }
+    for unit in [jiff.Unit.Minute, jiff.Unit.Second] {
+        for increment in [1i64, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30] {
+            let args = jiff.civil.DateTimeDifference.new(dt2).smallest(unit).increment(increment)
+            let _ = jiff_tests.ok(dt1.until(args))?
+        }
+    }
+    for unit in [jiff.Unit.Millisecond, jiff.Unit.Microsecond, jiff.Unit.Nanosecond] {
+        let increments = [1i64, 2, 4, 5, 8, 10, 20, 25, 40, 50, 100, 125, 200, 250, 500]
+        for increment in increments {
+            let args = jiff.civil.DateTimeDifference.new(dt2).smallest(unit).increment(increment)
+            let _ = jiff_tests.ok(dt1.until(args))?
+        }
+    }
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/roundingincrement-does-not-divide.js
+test "tests/lib.rs - tc39_262::civil::datetime::until::roundingincrement_does_not_divide" { provide { jiff.Rust } {
+    let dt1 = jiff.civil.date(2019, 1, 8).at(8, 22, 36, 123456789)
+    let dt2 = jiff.civil.date(2021, 9, 7).at(12, 39, 40, 987654321)
+    let non_divisible = [
+        (jiff.Unit.Hour, 11i64), (jiff.Unit.Minute, 29i64), (jiff.Unit.Second, 29i64), (jiff.Unit.Millisecond, 29i64),
+        (jiff.Unit.Microsecond, 29i64), (jiff.Unit.Nanosecond, 29i64),
+    ]
+    for (unit, increment) in non_divisible {
+        let args = jiff.civil.DateTimeDifference.new(dt2).smallest(unit).increment(increment)
+        assert jiff_tests.err(dt1.until(args))?.len() > 0
+    }
+    let equal_divisible_units = [
+        (jiff.Unit.Hour, 24i64), (jiff.Unit.Minute, 60i64), (jiff.Unit.Second, 60i64),
+        (jiff.Unit.Millisecond, 1000i64), (jiff.Unit.Microsecond, 1000i64), (jiff.Unit.Nanosecond, 1000i64),
+    ]
+    for (unit, increment) in equal_divisible_units {
+        let args = jiff.civil.DateTimeDifference.new(dt2).smallest(unit).increment(increment)
+        assert jiff_tests.err(dt1.until(args))?.len() > 0
+    }
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/subseconds.js
+// Differs: `DateTimeDifference.from_date_time(x).largest(unit)` for `(unit, x)`.
+test "tests/lib.rs - tc39_262::civil::datetime::until::subseconds" { provide { jiff.Rust } {
+    let dt1 = jiff.civil.date(2020, 2, 1).at(0, 0, 0, 0)
+    let dt2 = jiff.civil.date(2020, 2, 2).at(0, 0, 0, 250250250)
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Millisecond)))?.eq(jiff_tests.span().milliseconds(86400250).microseconds(250).nanoseconds(250).fieldwise())
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Microsecond)))?.eq(jiff_tests.span().microseconds(86400250250).nanoseconds(250).fieldwise())
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Nanosecond)))?.eq(jiff_tests.span().nanoseconds(86400250250250).fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/units-changed.js
+// Differs: `DateTimeDifference.from_date_time(x).largest(unit)` for `(unit, x)`.
+test "tests/lib.rs - tc39_262::civil::datetime::until::units_changed" { provide { jiff.Rust } {
+    let dt1 = jiff.civil.date(2020, 2, 1).at(0, 0, 0, 0)
+    let dt2 = jiff.civil.date(2021, 2, 1).at(0, 0, 0, 0)
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Year)))?.eq(jiff_tests.span().years(1).fieldwise())
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Month)))?.eq(jiff_tests.span().months(12).fieldwise())
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Week)))?.eq(jiff_tests.span().weeks(52).days(2).fieldwise())
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Day)))?.eq(jiff_tests.span().days(366).fieldwise())
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Hour)))?.eq(jiff_tests.span().hours(8784).fieldwise())
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Minute)))?.eq(jiff_tests.span().minutes(527040).fieldwise())
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Second)))?.eq(jiff_tests.span().seconds(31622400).fieldwise())
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Millisecond)))?.eq(jiff_tests.span().milliseconds(31622400000).fieldwise())
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Microsecond)))?.eq(jiff_tests.span().microseconds(31622400000000).fieldwise())
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Nanosecond)))?.eq(jiff_tests.span().nanoseconds(31622400000000000).fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/weeks-months-mutually-exclusive.js
+// Differs: `DateTimeDifference.from_date_time(x).largest(unit)` for `(unit, x)`.
+test "tests/lib.rs - tc39_262::civil::datetime::until::weeks_months_mutually_exclusive" { provide { jiff.Rust } {
+    let dt1 = jiff.civil.date(1976, 11, 18).at(15, 23, 30, 123456789)
+    let dt2 = dt1.add_span(jiff_tests.span().days(42).hours(3))
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Week)))?.to_string() == "P6WT3H"
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Month)))?.to_string() == "P1M12DT3H"
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/wrapping-at-end-of-month.js
+// Differs: `DateTimeDifference.from_date_time(x).largest(unit)` for `(unit, x)`.
+test "tests/lib.rs - tc39_262::civil::datetime::until::wrapping_at_end_of_month" { provide { jiff.Rust } {
+    // Span between end of longer month to end of following shorter month.
+    let end = jiff.civil.date(1970, 2, 28).at(0, 0, 0, 0)
+    for largest in [jiff.Unit.Year, jiff.Unit.Month] {
+        assert jiff_tests.ok(jiff.civil.date(1970, 1, 28).at(0, 0, 0, 0).until(jiff.civil.DateTimeDifference.from_date_time(end).largest(largest)))?.eq(jiff_tests.span().months(1).fieldwise())
+        assert jiff_tests.ok(jiff.civil.date(1970, 1, 29).at(0, 0, 0, 0).until(jiff.civil.DateTimeDifference.from_date_time(end).largest(largest)))?.eq(jiff_tests.span().days(30).fieldwise())
+        assert jiff_tests.ok(jiff.civil.date(1970, 1, 30).at(0, 0, 0, 0).until(jiff.civil.DateTimeDifference.from_date_time(end).largest(largest)))?.eq(jiff_tests.span().days(29).fieldwise())
+        assert jiff_tests.ok(jiff.civil.date(1970, 1, 31).at(0, 0, 0, 0).until(jiff.civil.DateTimeDifference.from_date_time(end).largest(largest)))?.eq(jiff_tests.span().days(28).fieldwise())
+    }
+    // Span between end of leap-year January to end of leap-year February.
+    let end = jiff.civil.date(1972, 2, 29).at(0, 0, 0, 0)
+    for largest in [jiff.Unit.Year, jiff.Unit.Month] {
+        assert jiff_tests.ok(jiff.civil.date(1972, 1, 29).at(0, 0, 0, 0).until(jiff.civil.DateTimeDifference.from_date_time(end).largest(largest)))?.eq(jiff_tests.span().months(1).fieldwise())
+        assert jiff_tests.ok(jiff.civil.date(1972, 1, 30).at(0, 0, 0, 0).until(jiff.civil.DateTimeDifference.from_date_time(end).largest(largest)))?.eq(jiff_tests.span().days(30).fieldwise())
+        assert jiff_tests.ok(jiff.civil.date(1972, 1, 31).at(0, 0, 0, 0).until(jiff.civil.DateTimeDifference.from_date_time(end).largest(largest)))?.eq(jiff_tests.span().days(29).fieldwise())
+    }
+    // Span between end of longer month to end of not-immediately-following
+    // shorter month.
+    let end = jiff.civil.date(1970, 11, 30).at(0, 0, 0, 0)
+    for largest in [jiff.Unit.Year, jiff.Unit.Month] {
+        assert jiff_tests.ok(jiff.civil.date(1970, 8, 30).at(0, 0, 0, 0).until(jiff.civil.DateTimeDifference.from_date_time(end).largest(largest)))?.eq(jiff_tests.span().months(3).fieldwise())
+        assert jiff_tests.ok(jiff.civil.date(1970, 8, 31).at(0, 0, 0, 0).until(jiff.civil.DateTimeDifference.from_date_time(end).largest(largest)))?.eq(jiff_tests.span().months(2).days(30).fieldwise())
+    }
+    // Span between end of longer month in one year to shorter month in
+    // later year.
+    let end = jiff.civil.date(1973, 4, 30).at(0, 0, 0, 0)
+    assert jiff_tests.ok(jiff.civil.date(1970, 12, 30).at(0, 0, 0, 0).until(jiff.civil.DateTimeDifference.from_date_time(end).largest(.Month)))?.eq(jiff_tests.span().months(28).fieldwise())
+    assert jiff_tests.ok(jiff.civil.date(1970, 12, 30).at(0, 0, 0, 0).until(jiff.civil.DateTimeDifference.from_date_time(end).largest(.Year)))?.eq(jiff_tests.span().years(2).months(4).fieldwise())
+    assert jiff_tests.ok(jiff.civil.date(1970, 12, 31).at(0, 0, 0, 0).until(jiff.civil.DateTimeDifference.from_date_time(end).largest(.Month)))?.eq(jiff_tests.span().months(27).days(30).fieldwise())
+    assert jiff_tests.ok(jiff.civil.date(1970, 12, 31).at(0, 0, 0, 0).until(jiff.civil.DateTimeDifference.from_date_time(end).largest(.Year)))?.eq(jiff_tests.span().years(2).months(3).days(30).fieldwise())
+    // Span where months passes through a month that's the same length or
+    // shorter than either the start or end month.
+    assert jiff_tests.ok(jiff.civil.date(1970, 1, 29).at(0, 0, 0, 0).until(jiff.civil.DateTimeDifference.from_date_time(jiff.civil.date(1970, 3, 28).at(0, 0, 0, 0)).largest(.Month)))?.eq(jiff_tests.span().months(1).days(28).fieldwise())
+    assert jiff_tests.ok(jiff.civil.date(1970, 1, 31).at(0, 0, 0, 0).until(jiff.civil.DateTimeDifference.from_date_time(jiff.civil.date(1971, 5, 30).at(0, 0, 0, 0)).largest(.Year)))?.eq(jiff_tests.span().years(1).months(3).days(30).fieldwise())
+    // Test that 1-day backoff to maintain date/time sign compatibility
+    // backs-off from correct end while moving *backwards*
+    // in time and does not interfere with month boundaries.
+    //
+    // See: https://github.com/tc39/proposal-temporal/issues/2820
+    let dt1 = jiff.civil.date(2023, 2, 28).at(3, 0, 0, 0)
+    let dt2 = jiff.civil.date(2023, 4, 1).at(2, 0, 0, 0)
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Year)))?.eq(jiff_tests.span().months(1).days(3).hours(23).fieldwise())
+    // Test that 1-day backoff to maintain date/time sign compatibility
+    // backs-off from correct end while moving *forwards* in time and does not
+    // interfere with month boundaries.
+    //
+    // See: https://github.com/tc39/proposal-temporal/issues/2820
+    let dt1 = jiff.civil.date(2023, 3, 1).at(2, 0, 0, 0)
+    let dt2 = jiff.civil.date(2023, 1, 1).at(3, 0, 0, 0)
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Year)))?.eq(jiff_tests.span().months(1).days(30).hours(23).neg().fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/round-cross-unit-boundary.js
+test "tests/lib.rs - tc39_262::civil::datetime::until::round_cross_unit_boundary" { provide { jiff.Rust } {
+    // Date units.
+    let dt1 = jiff.civil.date(2022, 1, 1).at(0, 0, 0, 0)
+    let dt2 = jiff.civil.date(2023, 12, 25).at(0, 0, 0, 0)
+    let args = jiff.civil.DateTimeDifference.new(dt2).largest(.Year).smallest(.Month).mode(.Expand)
+    assert jiff_tests.ok(dt1.until(args))?.eq(jiff_tests.span().years(2).fieldwise())
+    // Time units.
+    let dt1 = jiff.civil.date(2000, 5, 2).at(0, 0, 0, 0)
+    let dt2 = jiff.civil.date(2000, 5, 2).at(1, 59, 59, 0)
+    let args = jiff.civil.DateTimeDifference.new(dt2).largest(.Hour).smallest(.Minute).mode(.Expand)
+    assert jiff_tests.ok(dt1.until(args))?.eq(jiff_tests.span().hours(2).fieldwise())
+    // Both.
+    let dt1 = jiff.civil.date(1970, 1, 1).at(0, 0, 0, 0)
+    let dt2 = jiff.civil.date(1971, 12, 31).at(23, 59, 59, 999999999)
+    let args = jiff.civil.DateTimeDifference.new(dt2).largest(.Year).smallest(.Microsecond).mode(.Expand)
+    assert jiff_tests.ok(dt1.until(args))?.eq(jiff_tests.span().years(2).fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/round-relative-to-receiver.js
+test "tests/lib.rs - tc39_262::civil::datetime::until::round_relative_to_receiver" { provide { jiff.Rust } {
+    let dt1 = jiff.civil.date(2019, 1, 1).at(0, 0, 0, 0)
+    let dt2 = jiff.civil.date(2020, 7, 2).at(0, 0, 0, 0)
+    let args = jiff.civil.DateTimeDifference.new(dt2).smallest(.Year).mode(.HalfExpand)
+    assert jiff_tests.ok(dt1.until(args))?.eq(jiff_tests.span().years(2).fieldwise())
+    let args = jiff.civil.DateTimeDifference.new(dt1).smallest(.Year).mode(.HalfExpand)
+    assert jiff_tests.ok(dt2.until(args))?.eq(jiff_tests.span().years(1).neg().fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/roundingincrement-basic.js
+test "tests/lib.rs - tc39_262::civil::datetime::until::roundingincrement_basic" { provide { jiff.Rust } {
+    let dt1 = jiff.civil.date(2019, 1, 8).at(8, 22, 36, 123456789)
+    let dt2 = jiff.civil.date(2021, 9, 7).at(12, 39, 40, 987654321)
+    let args = jiff.civil.DateTimeDifference.new(dt2).smallest(.Hour).mode(.HalfExpand).increment(3)
+    assert jiff_tests.ok(dt1.until(args))?.eq(jiff_tests.span().days(973).hours(3).fieldwise())
+    let args = jiff.civil.DateTimeDifference.new(dt2).smallest(.Minute).mode(.HalfExpand).increment(30)
+    assert jiff_tests.ok(dt1.until(args))?.eq(jiff_tests.span().days(973).hours(4).minutes(30).fieldwise())
+    let args = jiff.civil.DateTimeDifference.new(dt2).smallest(.Second).mode(.HalfExpand).increment(15)
+    assert jiff_tests.ok(dt1.until(args))?.eq(jiff_tests.span().days(973).hours(4).minutes(17).seconds(0).fieldwise())
+    let args = jiff.civil.DateTimeDifference.new(dt2).smallest(.Millisecond).mode(.HalfExpand).increment(10)
+    assert jiff_tests.ok(dt1.until(args))?.eq(jiff_tests.span().days(973).hours(4).minutes(17).seconds(4).milliseconds(860).fieldwise())
+    let args = jiff.civil.DateTimeDifference.new(dt2).smallest(.Microsecond).mode(.HalfExpand).increment(10)
+    assert jiff_tests.ok(dt1.until(args))?.eq(jiff_tests.span().days(973).hours(4).minutes(17).seconds(4).milliseconds(864).microseconds(200).fieldwise())
+    let args = jiff.civil.DateTimeDifference.new(dt2).smallest(.Nanosecond).mode(.HalfExpand).increment(10)
+    assert jiff_tests.ok(dt1.until(args))?.eq(jiff_tests.span().days(973).hours(4).minutes(17).seconds(4).milliseconds(864).microseconds(197).nanoseconds(530).fieldwise())
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainDateTime/prototype/until/roundingmode-ceil.js
+//
+// We just test ceil and rely on the span specific tests to cover the other
+// rounding modes.
+test "tests/lib.rs - tc39_262::civil::datetime::until::roundingmode_ceil" { provide { jiff.Rust } {
+    let dt1 = jiff.civil.date(2019, 1, 8).at(8, 22, 36, 123456789)
+    let dt2 = jiff.civil.date(2021, 9, 7).at(12, 39, 40, 987654289)
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.new(dt2).smallest(.Year).mode(.Ceil)))?.eq(jiff_tests.span().years(3).fieldwise())
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.new(dt2).smallest(.Month).mode(.Ceil)))?.eq(jiff_tests.span().months(32).fieldwise())
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.new(dt2).smallest(.Week).mode(.Ceil)))?.eq(jiff_tests.span().weeks(140).fieldwise())
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.new(dt2).smallest(.Day).mode(.Ceil)))?.eq(jiff_tests.span().days(974).fieldwise())
+    let span = jiff_tests.span().days(973)
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.new(dt2).smallest(.Hour).mode(.Ceil)))?.eq(span.hours(5).fieldwise())
+    span = span.hours(4)
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.new(dt2).smallest(.Minute).mode(.Ceil)))?.eq(span.minutes(18).fieldwise())
+    span = span.minutes(17)
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.new(dt2).smallest(.Second).mode(.Ceil)))?.eq(span.seconds(5).fieldwise())
+    span = span.seconds(4)
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.new(dt2).smallest(.Millisecond).mode(.Ceil)))?.eq(span.milliseconds(865).fieldwise())
+    span = span.milliseconds(864)
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.new(dt2).smallest(.Microsecond).mode(.Ceil)))?.eq(span.microseconds(198).fieldwise())
+    span = span.microseconds(197)
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.new(dt2).smallest(.Nanosecond).mode(.Ceil)))?.eq(span.nanoseconds(500).fieldwise())
+    assert jiff_tests.ok(dt2.until(jiff.civil.DateTimeDifference.new(dt1).smallest(.Year).mode(.Ceil)))?.eq(jiff_tests.span().years(2).neg().fieldwise())
+    assert jiff_tests.ok(dt2.until(jiff.civil.DateTimeDifference.new(dt1).smallest(.Month).mode(.Ceil)))?.eq(jiff_tests.span().months(31).neg().fieldwise())
+    assert jiff_tests.ok(dt2.until(jiff.civil.DateTimeDifference.new(dt1).smallest(.Week).mode(.Ceil)))?.eq(jiff_tests.span().weeks(139).neg().fieldwise())
+    assert jiff_tests.ok(dt2.until(jiff.civil.DateTimeDifference.new(dt1).smallest(.Day).mode(.Ceil)))?.eq(jiff_tests.span().days(973).neg().fieldwise())
+    let span = jiff_tests.span().days(973).neg()
+    assert jiff_tests.ok(dt2.until(jiff.civil.DateTimeDifference.new(dt1).smallest(.Hour).mode(.Ceil)))?.eq(span.hours(4).fieldwise())
+    span = span.hours(4)
+    assert jiff_tests.ok(dt2.until(jiff.civil.DateTimeDifference.new(dt1).smallest(.Minute).mode(.Ceil)))?.eq(span.minutes(17).fieldwise())
+    span = span.minutes(17)
+    assert jiff_tests.ok(dt2.until(jiff.civil.DateTimeDifference.new(dt1).smallest(.Second).mode(.Ceil)))?.eq(span.seconds(4).fieldwise())
+    span = span.seconds(4)
+    assert jiff_tests.ok(dt2.until(jiff.civil.DateTimeDifference.new(dt1).smallest(.Millisecond).mode(.Ceil)))?.eq(span.milliseconds(864).fieldwise())
+    span = span.milliseconds(864)
+    assert jiff_tests.ok(dt2.until(jiff.civil.DateTimeDifference.new(dt1).smallest(.Microsecond).mode(.Ceil)))?.eq(span.microseconds(197).fieldwise())
+    span = span.microseconds(197)
+    assert jiff_tests.ok(dt2.until(jiff.civil.DateTimeDifference.new(dt1).smallest(.Nanosecond).mode(.Ceil)))?.eq(span.nanoseconds(500).fieldwise())
+} }

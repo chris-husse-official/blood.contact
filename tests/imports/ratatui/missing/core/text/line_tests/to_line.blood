@@ -1,0 +1,13 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line stands for `Span::raw`.
+test "ratatui_core::text::line::tests::to_line" { provide { ratatui.Rust } {
+    let line = 42i32.to_line()
+    defer line.release()
+    let source = ratatui.prelude.Line.from_str("42")
+    defer source.release()
+    let span = source.to_span()
+    defer span.release()
+    assert line.spans.len() == 1 && line.spans[0].eq(span)
+} }

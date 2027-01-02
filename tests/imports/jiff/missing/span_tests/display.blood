@@ -1,0 +1,18 @@
+// missing: trait.display.options
+namespace jiff_tests
+
+test "span::tests::display" { provide { jiff.Rust } {
+    let span = jiff.Span.new()
+        .years(1)
+        .months(2)
+        .weeks(3)
+        .days(4)
+        .hours(5)
+        .minutes(6)
+        .seconds(7)
+        .milliseconds(8)
+        .microseconds(9)
+        .nanoseconds(10)
+    assert span.to_string() == "P1Y2M3W4DT5H6M7.00800901S"
+    assert span.to_string_alternate() == "1y 2mo 3w 4d 5h 6m 7s 8ms 9µs 10ns"
+} }

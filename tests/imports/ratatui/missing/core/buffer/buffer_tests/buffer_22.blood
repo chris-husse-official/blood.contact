@@ -1,0 +1,29 @@
+// missing: lifetime.impl_for_some
+namespace ratatui_tests.core.buffer
+
+// Differs: the tuple for a `Position` is converted with `From`.
+test "ratatui-core/src/buffer/buffer.rs - buffer::buffer::Buffer (line 22)" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect { x: 0, y: 0, width: 10, height: 5 })
+    defer buf.release()
+    // indexing using Position
+    let first = buf.index_mut(ratatui.layout.Position { x: 0, y: 0 })
+    first.set_symbol("A").release()
+    first.release()
+    assert buf.index(ratatui.layout.Position { x: 0, y: 0 }).symbol() == "A"
+    // indexing using (x, y) tuple (which is converted to Position)
+    let second = buf.index_mut(ratatui.layout.Position.from_u16_u16((0, 1)))
+    second.set_symbol("B").release()
+    second.release()
+    assert buf.index(ratatui.layout.Position.from_u16_u16((0, 1))).symbol() == "B"
+    // getting an Option instead of panicking if the position is outside the buffer
+    let assert .Some(third) = buf.cell_mut(ratatui.layout.Position { x: 0, y: 2 })
+    third.set_symbol("C").release()
+    third.release()
+    let assert .Some(cell) = buf.cell(ratatui.layout.Position { x: 0, y: 2 })
+    assert cell.symbol() == "C"
+    buf.set_string(3, 0, "string", ratatui.prelude.Style.default().fg(.Red).bg(.White))
+    let red = buf.index(ratatui.layout.Position.from_u16_u16((5, 0)))
+    assert red.symbol() == "r"
+    assert red.fg == .Red
+    assert red.bg == .White
+} }

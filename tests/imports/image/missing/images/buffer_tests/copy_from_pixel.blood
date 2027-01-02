@@ -1,0 +1,21 @@
+// missing: type.struct.generic.public
+namespace image_tests.images
+
+test "images::buffer::test::copy_from_pixel" { provide { image.Rust } {
+    let bg = image.Rgb { f0: [255u8, 0, 128] }
+    let samples = image.flat.FlatSamples.with_monocolor(bg, 4, 4)
+    let source = samples.as_view<image.Rgb<u8>>()?
+    defer source.release()
+
+    let target = image.RgbImage.new(16, 16)
+    defer target.release()
+    image_tests.ok(target.copy_from(source, 4, 4))?
+
+    for i in 4..8u32 {
+        for j in 4..8u32 {
+            assert target.get_pixel(i, j) == bg
+        }
+    }
+
+    assert buffer_sum(target.as_raw()) == 16 * (255 + 128)
+} }

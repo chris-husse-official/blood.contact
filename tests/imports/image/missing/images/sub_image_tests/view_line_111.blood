@@ -1,0 +1,16 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+test "src/images/sub_image.rs - images::sub_image::SubImage<I>::view (line 111)" { provide { image.Rust } {
+    let buffer = image.RgbImage.new(10, 10)
+    defer buffer.release()
+
+    let subimage = buffer.view(0, 0, 10, 10)
+    defer subimage.release()
+    let subview = subimage.view(0, 0, 10, 10)
+    defer subview.release()
+
+    // Less efficient, and no view of an `RgbImage`: the method of the trait `GenericImageView`.
+    let other = subimage.deref().view(0, 0, 10, 10)
+    defer other.release()
+} }

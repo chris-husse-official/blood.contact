@@ -1,0 +1,13 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui-core/src/style.rs - style (line 43)" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.default().fg(.Red).bg(.Blue).add_modifier(ratatui_tests.rstyle_modifier("BOLD"))
+    assert ratatui_tests.rstyle_same_span("hello".red().on_blue().bold(), ratatui.prelude.Span.styled("hello", style))
+    let text = ratatui.prelude.Text.from_str("hello").red().on_blue().bold()
+    defer text.release()
+    let expected = ratatui.prelude.Text.from_str("hello").style(style)
+    defer expected.release()
+    assert text.eq(expected)
+} }

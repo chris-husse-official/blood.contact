@@ -1,0 +1,9 @@
+// missing: generics.rust_type
+namespace image_tests.imageops
+
+test "imageops::sample::tests::bug_1600" { provide { image.Rust } {
+    let assert .Some(img) = image.RgbaImage.from_raw(629, 627, Vec.filled<u8>(629 * 627 * 4, 255))
+    defer img.release()
+    let result = image.imageops.resize(img, 22, 22, .Lanczos3)
+    assert result.into_raw().any({ c => c != 0 })
+} }

@@ -1,0 +1,7 @@
+// missing: type.ref_mut.option.result
+namespace ratatui_tests.widgets.table
+
+test "ratatui-widgets/src/table/state.rs - table::state::TableState::selected_mut (line 244)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.TableState.default()
+    state.selected_mut().set(.Some(1))
+} }

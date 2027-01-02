@@ -9,6 +9,7 @@
 //! - What is about a whole function or container and not about a kind: `borrowed`, `elements` and `leads` (bounds), `chosen`
 //!   and `fills` (type arguments), `names` and `paths`.
 
+mod absent;
 mod borrowed;
 mod callable;
 mod chosen;
@@ -32,9 +33,11 @@ mod refusal;
 mod shape;
 mod types;
 
-pub use self::collector::Collector;
+pub use self::collector::{Collector, Refused};
 pub use self::description::{Awaited, Crate, Function, Skipped, Start};
-pub use self::paths::{object_path, path_of, paths_from_root, spelled};
+pub use self::instances::Has;
+pub use self::methods::is_internal;
+pub use self::paths::{last, object_path, path_of, paths_from_root, with_module};
 pub use self::refusal::*;
 pub use self::shape::{Field, Object, Plain, PlainKind, Shape, Variant, plain_parts};
 pub use crate::kinds::data::{Data, Definition, Foreign, Nested, Passed};
@@ -58,17 +61,24 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
     let mut paths = paths_from_root(tcx);
     let generic_data = add_reached_types(tcx, &mut marked, &mut paths);
     tcx.dcx().abort_if_errors();
-    let mut collector = Collector::new(tcx, paths, &marked, generic_data);
-    collector.check_runtime(&marked);
+    let collector = Collector::new(tcx, paths, &marked, generic_data);
+    describe(collector, &marked).unwrap_or_else(|_| unreachable!("only an import goes on with refused types"))
+}
+
+/// Describes what is marked. For a bridge, everything that is refused is a compile error, and the process ends. For an import,
+/// the functions that are refused are skipped, and if a type is, nothing is described.
+pub fn describe<'tcx>(mut collector: Collector<'_, 'tcx>, marked: &Marked) -> Result<Crate, Refused> {
+    collector.check_runtime(marked);
     collector.check_stand_ins();
     collector.check_with(&marked.types, &marked.functions);
+    // In this order because each step relies on what the one before has checked.
     marked.types.iter().enumerate().for_each(|(i, _)| collector.check_type(i));
-    tcx.dcx().abort_if_errors();
+    collector.stop_if_refused()?;
     marked.types.iter().for_each(|t| collector.set_elements(t));
-    tcx.dcx().abort_if_errors();
+    collector.stop_if_refused()?;
     collector.find_takers();
     let mut types: Vec<_> = marked.types.iter().filter_map(|t| collector.exposed_type(t)).collect();
-    tcx.dcx().abort_if_errors();
+    collector.stop_if_refused()?;
     let mut functions = Vec::new();
     for t in &marked.types {
         functions.extend(collector.methods(t));
@@ -76,17 +86,18 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
     for f in &marked.functions {
         functions.extend(collector.free(f));
     }
+    collector.end();
     types.extend(outcome::take::messages(&functions));
     let generic = collector.generic_definitions(&types);
+    collector.stop_if_refused()?;
     types.extend(generic.into_iter().map(Shape::Definition));
-    let prefix = collector.prefix.clone();
-    object::take::set_lent_symbols(&mut functions, &prefix);
+    object::take::set_lent_symbols(&collector, &mut functions);
     let mut krate = described(collector, types, functions);
     operation::names::check_names(&mut krate);
     exact::settle(&mut krate, &marked.types);
-    krate.helpers = closure::helpers::helpers(&prefix, &mut krate.functions);
+    krate.helpers = closure::helpers::helpers(&format!("__blood_{}", krate.name), &mut krate.functions);
     krate.find_recursive();
-    krate
+    Ok(krate)
 }
 
 /// Adds the types without a mark that the types marked as `data` reach, each with a path. Returns the generic ones.
@@ -126,6 +137,7 @@ fn described(collector: Collector<'_, '_>, types: Vec<Shape>, functions: Vec<Fun
         data: collector.definitions(),
         foreign: collector.foreign(),
         skipped: collector.skipped,
+        offered: collector.offered,
         serde: collector.serde,
         exact: collector.exact,
         enter: collector.runtime.enter,

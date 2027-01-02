@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/signed_duration.rs - signed_duration::SignedDuration (line 86)" { provide { jiff.Rust } {
+    let span = jiff_tests.ok(jiff.Span.from_str("P1d"))?
+    let relative = jiff_tests.ok(jiff.civil.date(2024, 11, 3).in_tz("America/New_York"))?
+    defer relative.release()
+    let duration = jiff_tests.ok(span.to_duration(jiff.SpanRelativeTo.from(relative)))?
+    // This example also motivates *why* a relative date
+    // is required. Not all days are the same length!
+    assert duration.to_string() == "PT25H"
+} }

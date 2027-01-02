@@ -1,0 +1,15 @@
+// missing: fn.hidden.beside_all
+namespace url_tests.tests
+
+// https://github.com/servo/rust-url/issues/197
+test "tests/unit.rs - issue_197" { provide { url.Rust } {
+    let assert .Ok(u) = url.Url.from_file_path("/")
+    defer u.release()
+    let assert .Ok(_) = u.check_invariants()
+    let parsed = url.Url.parse("file:///")?
+    defer parsed.release()
+    assert u.eq(parsed)
+    let assert .Ok(segments) = u.path_segments_mut()
+    segments.pop_if_empty().release()
+    segments.release()
+} }

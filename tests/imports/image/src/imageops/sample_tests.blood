@@ -1,0 +1,14 @@
+namespace image_tests.imageops
+
+// Differs: `to_rgba8()` stands for `pixels()`, which gives the same `Rgba<u8>` of each pixel in the same order.
+test "imageops::sample::tests::test_resize_same_size" { provide { image.Rust } {
+    let img = image_tests.ok(image.open("data/examples/fractal.png"))?
+    defer img.release()
+    let resize = img.resize(img.width(), img.height(), .Triangle)
+    defer resize.release()
+    let before = img.to_rgba8()
+    defer before.release()
+    let after = resize.to_rgba8()
+    defer after.release()
+    assert before.eq(after)
+} }

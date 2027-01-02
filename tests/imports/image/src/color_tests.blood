@@ -1,0 +1,15 @@
+namespace image_tests
+
+test "src/color.rs - color::ExtendedColorType::color_type (line 248)" { provide { image.Rust } {
+    assert image.ExtendedColorType.L8.color_type() == .Some(.L8)
+    assert image.ExtendedColorType.L1.color_type() == .None
+} }
+
+// In Rust this is a function that the example doesn't call. Its `?` turns the error into an `ImageError`.
+test "src/color.rs - color::ExtendedColorType::color_type (line 258)" { provide { image.Rust } {
+    let color = match image.ColorType.try_from(.L8) {
+        .Ok(color) => color
+        .Err(error) => image_tests.ok<image.ColorType>(.Err(image.ImageError.from_try_from_extended_color_error(move error)))?
+    }
+    assert color == .L8
+} }

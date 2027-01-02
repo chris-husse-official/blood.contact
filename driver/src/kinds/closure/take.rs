@@ -10,6 +10,7 @@ use super::{Answer, Closure, Given, Helped, Kind};
 use crate::borrows;
 use crate::erased;
 use crate::kinds::closure_lent;
+use crate::reasons;
 use crate::subset::{Collector, Refusal, STAYS, Shape, UNSUPPORTED};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, ClosureKind, FnSig, Ty};
@@ -33,10 +34,10 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         let refuse = |why: &'static str| Some(Err(Refusal { ty, why: why.into() }));
         match *of.kind() {
-            ty::FnPtr(..) => refuse(
+            ty::FnPtr(..) => refuse(reasons::advised(
                 "is a function pointer, which has no room for what a closure of Blood's captures: \
-                                     take `impl Fn(..)` or `&dyn Fn(..)`",
-            ),
+                 take `impl Fn(..)` or `&dyn Fn(..)`",
+            )),
             ty::Dynamic(bounds, _) => {
                 let principal = bounds.principal()?;
                 let kind = tcx.fn_trait_kind_from_def_id(principal.def_id())?;
@@ -49,7 +50,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 let mut is_named = false;
                 tcx.for_each_free_region(&parameters, |_| is_named = true);
                 if is_named {
-                    return refuse(NAMED);
+                    return refuse(reasons::advised(NAMED));
                 }
                 let result =
                     bounds.projection_bounds().next()?.map_bound(|b| b.term.as_type()).transpose()?;
@@ -67,7 +68,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             let is_open =
                 |part: ty::GenericArg<'tcx>| part.as_type().is_some_and(|ty| self.value(ty).is_some());
             if ty.walk().any(is_open) {
-                return Err(Refusal { ty, why: OPEN.into() });
+                return Err(Refusal { ty, why: reasons::advised(OPEN).into() });
             }
         }
         let parameters = parameters.iter().map(|ty| self.given(ty)).collect::<Result<_, _>>()?;
@@ -77,7 +78,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         };
         let answer = |ty: Ty<'tcx>| {
             if !borrows::lifetimes(self.tcx, ty).is_empty() {
-                return Err(Refusal { ty, why: LENDS.into() });
+                return Err(Refusal { ty, why: reasons::advised(LENDS).into() });
             }
             let shape = self.parameter(ty)?;
             let in_room = shape.holds_element();
@@ -116,22 +117,22 @@ impl<'tcx> Collector<'_, 'tcx> {
             && let Some(shape) = self.plain(to)
         {
             if shape.owns_buffer() {
-                return Err(Refusal { ty, why: STAYS.into() });
+                return Err(Refusal { ty, why: reasons::advised(STAYS).into() });
             }
             if shape.holds_element() {
-                return Err(Refusal { ty, why: PART.into() });
+                return Err(Refusal { ty, why: reasons::advised(PART).into() });
             }
             let changed = Some(Helped { source: self.source(to), symbol: String::new() });
             return Ok(Given { shape, changed, taken: None });
         }
         let shape = self.result(ty)?;
         if shape.has_places() {
-            let why = "is a `&mut` slice, or has one in it, which Blood gets as a result only: pass the elements to the closure one by one";
+            let why = reasons::advised("is a `&mut` slice, or has one in it, which Blood gets as a result only: pass the elements to the closure one by one");
             return Err(Refusal { ty, why: why.into() });
         }
         let value = shape.optional().unwrap_or(&shape);
         if shape.opaque().is_some() && !matches!(value, Shape::Object(_)) {
-            let why = "holds an object next to other values: pass them to the closure one by one";
+            let why = reasons::advised("holds an object next to other values: pass them to the closure one by one");
             return Err(Refusal { ty, why: why.into() });
         }
         Ok(Given { shape, changed: None, taken: None })

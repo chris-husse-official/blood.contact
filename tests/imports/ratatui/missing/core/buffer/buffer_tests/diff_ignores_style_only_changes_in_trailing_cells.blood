@@ -1,0 +1,39 @@
+// missing: type.object.vec.unnamed
+namespace ratatui_tests.core.buffer
+
+// Differs: `content[i]` is `get(i, 0)` or `get_mut(i, 0)`.
+test "ratatui_core::buffer::buffer::tests::diff_ignores_style_only_changes_in_trailing_cells" { provide { ratatui.Rust } {
+    // Previous buffer: spaces with specific fg color
+    let prev = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 3, 1))
+    defer prev.release()
+    let prev0 = prev.get_mut(0, 0)
+    prev0.set_symbol(" ").release()
+    prev0.set_fg(.LightBlue).release()
+    prev0.release()
+    let prev1 = prev.get_mut(1, 0)
+    prev1.set_symbol(" ").release()
+    prev1.set_fg(.LightBlue).release()
+    prev1.release()
+    let prev2 = prev.get_mut(2, 0)
+    prev2.set_symbol("x").release()
+    prev2.release()
+    // Next buffer: emoji but DIFFERENT style on main cell, trailing cell has same symbol but different style
+    let next = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 3, 1))
+    defer next.release()
+    let next0 = next.get_mut(0, 0)
+    next0.set_symbol("⚠️").release()
+    next0.set_fg(.Reset).release()
+    next0.release()
+    let next1 = next.get_mut(1, 0)
+    next1.set_symbol(" ").release()
+    next1.set_fg(.Reset).release()
+    next1.release()
+    let next2 = next.get_mut(2, 0)
+    next2.set_symbol("x").release()
+    next2.release()
+    let diff = prev.diff(next)
+    // The first cell (0,0) SHOULD be in the diff because the symbol changed
+    assert diff.any({ one => one.0 == 0 && one.1 == 0 })
+    // The diff should NOT contain an update for the trailing cell (1, 0): only the style changed, which is not visible.
+    assert !diff.any({ one => one.0 == 1 && one.1 == 0 })
+} }

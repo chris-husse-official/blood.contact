@@ -1,0 +1,14 @@
+// missing: generics.rust_type
+namespace image_tests.tests
+
+test "tests/conversions.rs - test_rgbu8_to_rgbu16" { provide { image.Rust } {
+    let image_u16 = image.ImageBuffer.from_pixel<image.Rgb<u16>, Vec<u16>>(2, 2, image.Rgb { f0: [65535u16, 65535, 65535] })
+    defer image_u16.release()
+
+    let image_u8 = image.RgbImage.from_pixel(2, 2, image.Rgb { f0: [255u8, 255, 255] })
+    defer image_u8.release()
+    let image_converted = image_u8.convert<image.ImageBuffer<image.Rgb<u16>, Vec<u16>>>()
+    defer image_converted.release()
+
+    assert image_u16.eq(image_converted)
+} }

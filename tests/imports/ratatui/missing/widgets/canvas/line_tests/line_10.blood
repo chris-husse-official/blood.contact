@@ -1,0 +1,12 @@
+// missing: closure.in_type.generic
+namespace ratatui_tests.widgets.canvas
+
+test "ratatui-widgets/src/canvas/line.rs - canvas::line::Line (line 10)" { provide { ratatui.Rust } {
+    ratatui.widgets.canvas.Canvas.default()
+        .paint({ mut ctx =>
+            ctx.draw(ratatui.widgets.canvas.Line.new(0.0, 0.0, 1.0, 0.0, .Red))
+            ctx.draw(ratatui.widgets.canvas.Line.new(1.0, 0.0, 0.5, 1.0, .Red))
+            ctx.draw(ratatui.widgets.canvas.Line.new(0.5, 1.0, 0.0, 0.0, .Red))
+        })
+        .release()
+} }

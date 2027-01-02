@@ -1,0 +1,21 @@
+// missing: impl_result.iterator.unnamed
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line and `style` stand for `Span::styled`.
+test "ratatui-core/src/text/span.rs - text::span::Span<'a>::styled_graphemes (line 285)" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("Test")
+    defer source.release()
+    let span = source.to_span().style(ratatui.prelude.Style.new().green().italic())
+    defer span.release()
+    let style = ratatui.prelude.Style.new().red().on_yellow()
+    let graphemes = span.styled_graphemes(style)
+    defer graphemes.release()
+    for symbol in ["T", "e", "s", "t"] {
+        let assert .Some(found) = graphemes.next()
+        defer found.release()
+        let expected = ratatui.text.StyledGrapheme.new(symbol, ratatui.prelude.Style.new().green().on_yellow().italic())
+        defer expected.release()
+        assert found.eq(expected)
+    }
+    assert graphemes.next() is .None
+} }

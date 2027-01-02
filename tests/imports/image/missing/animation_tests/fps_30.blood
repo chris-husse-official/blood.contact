@@ -1,0 +1,10 @@
+// missing: trait.for_std_type
+namespace image_tests
+
+test "animation::tests::fps_30" { provide { image.Rust } {
+    let thirtieth = image.Delay.from_numer_denom_ms(1000, 30)
+    let duration = std.time.Duration.from_delay(thirtieth)
+    assert duration.ns / 1_000_000_000 == 0
+    assert duration.ns % 1_000_000_000 / 1_000_000 == 33
+    assert duration.ns % 1_000_000_000 == 33_333_333
+} }

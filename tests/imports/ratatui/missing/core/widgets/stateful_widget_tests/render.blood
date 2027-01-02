@@ -1,0 +1,22 @@
+// missing: generics.bound.own_trait.implemented
+namespace ratatui_tests.core.widgets
+
+// `type State = String`.
+struct StatefulWidgetGreeting {}
+
+impl ratatui.prelude.StatefulWidget for StatefulWidgetGreeting {
+    fn render(move me: Self, area: ratatui.layout.Rect, mut buf: ratatui.buffer.Buffer, mut state: str) {
+        ratatui.prelude.Line.from_str("Hello $state").render(area, mut buf)
+    }
+}
+
+test "ratatui_core::widgets::stateful_widget::tests::render" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 20, 1))
+    defer buf.release()
+    let state = "world"
+    let widget = StatefulWidgetGreeting {}
+    widget.render(buf.area(), mut buf, mut state)
+    let expected = ratatui_tests.term_lines(["Hello world         "])
+    defer expected.release()
+    assert buf.eq(expected)
+} }

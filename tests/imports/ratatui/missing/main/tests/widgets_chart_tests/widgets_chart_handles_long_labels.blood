@@ -1,0 +1,69 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/widgets_chart.rs - widgets_chart_handles_long_labels" { provide { ratatui.Rust } {
+    let cases: Vec<(Option<(str, str)>, Option<(str, str)>, ratatui.layout.HorizontalAlignment, Vec<str>)> = [
+        (.Some(("AAAA", "B")), .None, .Left, [
+            "          ",
+            "          ",
+            "          ",
+            "   ───────",
+            "AAA      B",
+        ]),
+        (.Some(("A", "BBBB")), .None, .Left, [
+            "          ",
+            "          ",
+            "          ",
+            " ─────────",
+            "A     BBBB",
+        ]),
+        (.Some(("AAAAAAAAAAA", "B")), .None, .Left, [
+            "          ",
+            "          ",
+            "          ",
+            "   ───────",
+            "AAA      B",
+        ]),
+        (.Some(("A", "B")), .Some(("CCCCCCC", "D")), .Left, [
+            "D  │      ",
+            "   │      ",
+            "CCC│      ",
+            "   └──────",
+            "   A     B",
+        ]),
+        (.Some(("AAAAAAAAAA", "B")), .Some(("C", "D")), .Center, [
+            "D  │      ",
+            "   │      ",
+            "C  │      ",
+            "   └──────",
+            "AAAAAAA  B",
+        ]),
+        (.Some(("AAAAAAA", "B")), .Some(("C", "D")), .Right, [
+            "D│        ",
+            " │        ",
+            "C│        ",
+            " └────────",
+            " AAAAA   B",
+        ]),
+        (.Some(("AAAAAAA", "BBBBBBB")), .Some(("C", "D")), .Right, [
+            "D│        ",
+            " │        ",
+            "C│        ",
+            " └────────",
+            " AAAAABBBB",
+        ]),
+    ]
+    for (x_labels, y_labels, x_alignment, lines) in cases {
+        let x_axis = ratatui.widgets.Axis.default().bounds([0.0, 1.0])
+        if x_labels is .Some(labels) { x_axis = x_axis.labels([labels.0.clone(), labels.1.clone()]).labels_alignment(x_alignment) }
+        let y_axis = ratatui.widgets.Axis.default().bounds([0.0, 1.0])
+        if y_labels is .Some(labels) { y_axis = y_axis.labels([labels.0.clone(), labels.1.clone()]) }
+        let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(10, 5))?
+        defer terminal.release()
+        terminal.draw({ mut f =>
+            let chart = ratatui.widgets.Chart.new([]).x_axis(x_axis).y_axis(y_axis)
+            f.render_widget(chart, f.area())
+        })?.release()
+        terminal.backend().assert_buffer_lines(lines)
+    }
+} }

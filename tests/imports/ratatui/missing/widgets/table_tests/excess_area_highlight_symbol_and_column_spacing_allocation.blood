@@ -1,0 +1,78 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+priv fn table_excess_area(highlight_spacing: ratatui.widgets.HighlightSpacing, columns: u16, spacing: u16, selection: Option<u64>, lines: Vec<str>) needs { ratatui.Rust, std.test.Asserts } {
+    let table = ratatui.widgets.Table.default()
+        .rows([ratatui.widgets.Row.new(["ABCDE", "12345"])])
+        .highlight_spacing(highlight_spacing)
+        .highlight_symbol(">>>")
+        .column_spacing(spacing)
+    let area = ratatui.layout.Rect.new(0, 0, columns, 3)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    let state = ratatui.widgets.TableState.default().with_selected(selection)
+    table.render(area, mut buf, mut state)
+    let expected = ratatui.buffer.Buffer.with_lines(lines)
+    defer expected.release()
+    assert buf.eq(expected)
+}
+
+test "ratatui_widgets::table::tests::column_widths::excess_area_highlight_symbol_and_column_spacing_allocation" { provide { ratatui.Rust } {
+    // no highlight_symbol rendered ever
+    table_excess_area(.Never, 15, 0, .None, [
+        "ABCDE  12345   ",
+        "               ",
+        "               ",
+    ])
+
+    let table = ratatui.widgets.Table.default()
+        .rows([ratatui.widgets.Row.new(["ABCDE", "12345"])])
+        .widths([5u16, 5u16])
+        .column_spacing(0)
+    let area = ratatui.layout.Rect.new(0, 0, 15, 3)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    table.render_(area, mut buf)
+    // As reference, this is what happens when you manually specify widths
+    let expected = ratatui.buffer.Buffer.with_lines([
+        "ABCDE12345     ",
+        "               ",
+        "               ",
+    ])
+    defer expected.release()
+    assert buf.eq(expected)
+
+    // no highlight_symbol rendered ever
+    table_excess_area(.Never, 15, 0, .Some(0), [
+        "ABCDE  12345   ",
+        "               ",
+        "               ",
+    ])
+
+    // no highlight_symbol rendered because no selection is made
+    table_excess_area(.WhenSelected, 15, 0, .None, [
+        "ABCDE  12345   ",
+        "               ",
+        "               ",
+    ])
+
+    // highlight_symbol rendered because selection is made
+    table_excess_area(.WhenSelected, 15, 0, .Some(0), [
+        ">>>ABCDE 12345 ",
+        "               ",
+        "               ",
+    ])
+
+    // highlight_symbol always rendered even no selection is made
+    table_excess_area(.Always, 15, 0, .None, [
+        "   ABCDE 12345 ",
+        "               ",
+        "               ",
+    ])
+
+    table_excess_area(.Always, 15, 0, .Some(0), [
+        ">>>ABCDE 12345 ",
+        "               ",
+        "               ",
+    ])
+} }

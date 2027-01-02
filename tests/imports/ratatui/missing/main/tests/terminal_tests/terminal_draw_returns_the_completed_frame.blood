@@ -1,0 +1,24 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/terminal.rs - terminal_draw_returns_the_completed_frame" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(10, 10))?
+    defer terminal.release()
+    let frame = terminal.draw({ mut f =>
+        let paragraph = ratatui.widgets.Paragraph.new("Test")
+        f.render_widget(paragraph, f.area())
+    })?
+    assert frame.buffer().get(0, 0).symbol() == "T"
+    assert frame.area() == ratatui.layout.Rect.new(0, 0, 10, 10)
+    frame.release()
+    let backend = terminal.backend_mut()
+    backend.resize(8, 8)
+    backend.release()
+    let frame = terminal.draw({ mut f =>
+        let paragraph = ratatui.widgets.Paragraph.new("test")
+        f.render_widget(paragraph, f.area())
+    })?
+    assert frame.buffer().get(0, 0).symbol() == "t"
+    assert frame.area() == ratatui.layout.Rect.new(0, 0, 8, 8)
+    frame.release()
+} }

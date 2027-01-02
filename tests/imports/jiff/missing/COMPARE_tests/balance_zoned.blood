@@ -1,0 +1,18 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/../COMPARE.md - _documentation::comparison (line 629)" { provide { jiff.Rust } {
+    // In the case of a gap (typically transitioning in DST):
+    let gap = jiff_tests.ok(jiff.civil.date(2024, 3, 9).at(21, 0, 0, 0).in_tz("America/New_York"))?
+    defer gap.release()
+    let span1 = jiff_tests.span().days(1)
+    let span2 = jiff_tests.ok(span1.round(jiff.SpanRound.new().largest(.Hour).relative(jiff.SpanRelativeTo.from(gap))))?
+    assert span2.eq(jiff_tests.span().hours(23).fieldwise())
+
+    // In the case of a fold (typically transitioning out of DST):
+    let fold = jiff_tests.ok(jiff.civil.date(2024, 11, 2).at(21, 0, 0, 0).in_tz("America/New_York"))?
+    defer fold.release()
+    let span3 = jiff_tests.span().days(1)
+    let span4 = jiff_tests.ok(span3.round(jiff.SpanRound.new().largest(.Hour).relative(jiff.SpanRelativeTo.from(fold))))?
+    assert span4.eq(jiff_tests.span().hours(25).fieldwise())
+} }

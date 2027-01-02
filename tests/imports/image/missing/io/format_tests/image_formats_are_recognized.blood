@@ -1,0 +1,12 @@
+// missing: type.slice.str.result
+namespace image_tests.io
+
+// Differs: the text `file.<ext>` stands for a `Path` whose extension is set with std's `set_extension`, and for the assertion that this worked.
+test "io::format::tests::image_formats_are_recognized" { provide { image.Rust } {
+    let all_formats: Vec<image.ImageFormat> = [.Avif, .Png, .Jpeg, .Gif, .WebP, .Pnm, .Tiff, .Tga, .Dds, .Bmp, .Ico, .Hdr, .Farbfeld, .OpenExr]
+    for format in all_formats {
+        for ext in format.extensions_str() {
+            assert image_tests.ok(image.ImageFormat.from_path("file.$ext"))? == format
+        }
+    }
+} }

@@ -1,0 +1,60 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`; `chart_borders(..)` for the constants of `Borders`; `chart_modifier(..)` for the constants of `Modifier`.
+test "tests/widgets_table.rs - widgets_table_can_have_elements_styled_individually" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(30, 4))?
+    defer terminal.release()
+    let state = ratatui.widgets.TableState.default()
+    state.select(.Some(0))
+    state.select_column(.Some(1))
+    terminal.draw({ mut f =>
+        let table = ratatui.widgets.Table.new(
+            [
+                ratatui.widgets.Row.new(["Row11", "Row12", "Row13"]).style(ratatui.prelude.Style.default().fg(.Green)),
+                ratatui.widgets.Row.new([
+                    ratatui.widgets.Cell.from("Row21"),
+                    ratatui.widgets.Cell.from("Row22").style(ratatui.prelude.Style.default().fg(.Yellow)),
+                    ratatui.widgets.Cell.from(ratatui.prelude.Line.from_vec([ratatui.prelude.Span.raw("Row"), ratatui.prelude.Span.styled("23", ratatui.prelude.Style.default().fg(.Blue))])).style(ratatui.prelude.Style.default().fg(.Red)),
+                ])
+                    .style(ratatui.prelude.Style.default().fg(.LightGreen)),
+            ],
+            [.Length(6), .Length(6), .Length(6)])
+            .header(ratatui.widgets.Row.new(["Head1", "Head2", "Head3"]).bottom_margin(1))
+            .block(ratatui.widgets.Block.new().borders(ratatui_tests.widgets.chart_borders(["LEFT", "RIGHT"])))
+            .highlight_symbol(">> ")
+            .row_highlight_style(ratatui.prelude.Style.default().add_modifier(ratatui_tests.widgets.chart_modifier("BOLD")))
+            .column_highlight_style(ratatui.prelude.Style.default().add_modifier(ratatui_tests.widgets.chart_modifier("ITALIC")))
+            .cell_highlight_style(ratatui.prelude.Style.default().add_modifier(ratatui_tests.widgets.chart_modifier("DIM")))
+            .column_spacing(1)
+        f.render_stateful_widget(table, f.area(), mut state)
+    })?.release()
+
+    let expected = ratatui_tests.widgets.chart_lines([
+        "│   Head1  Head2  Head3      │",
+        "│                            │",
+        "│>> Row11  Row12  Row13      │",
+        "│   Row21  Row22  Row23      │",
+    ])
+    defer expected.release()
+    // First row = row color + highlight style
+    for col in 1..=28u16 { ratatui_tests.widgets.chart_style(mut expected, col, 2, ratatui.prelude.Style.default().fg(.Green).add_modifier(ratatui_tests.widgets.chart_modifier("BOLD"))) }
+
+    // Second column highlight style
+    for row in 2..=3u16 {
+        for col in 11..=16u16 { ratatui_tests.widgets.chart_style(mut expected, col, row, ratatui.prelude.Style.default().add_modifier(ratatui_tests.widgets.chart_modifier("ITALIC"))) }
+    }
+
+    // First row, second column highlight style (cell highlight)
+    for col in 11..=16u16 { ratatui_tests.widgets.chart_style(mut expected, col, 2, ratatui.prelude.Style.default().add_modifier(ratatui_tests.widgets.chart_modifier("DIM"))) }
+
+    // Second row:
+    // 1. row color
+    for col in 1..=28u16 { ratatui_tests.widgets.chart_style(mut expected, col, 3, ratatui.prelude.Style.default().fg(.LightGreen)) }
+    // 2. cell color
+    for col in 11..=16u16 { ratatui_tests.widgets.chart_style(mut expected, col, 3, ratatui.prelude.Style.default().fg(.Yellow)) }
+    for col in 18..=23u16 { ratatui_tests.widgets.chart_style(mut expected, col, 3, ratatui.prelude.Style.default().fg(.Red)) }
+    // 3. text color
+    for col in 21..=22u16 { ratatui_tests.widgets.chart_style(mut expected, col, 3, ratatui.prelude.Style.default().fg(.Blue)) }
+    terminal.backend().assert_buffer(expected)
+} }

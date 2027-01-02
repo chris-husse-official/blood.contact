@@ -1,0 +1,20 @@
+namespace ratatui_tests.widgets
+
+/// `Buffer::with_lines` of texts, done as the crate does it: a buffer as wide as the widest line, and `set_line` for each.
+fn paragraph_lines(lines: [str]) -> ratatui.buffer.Buffer needs { ratatui.Rust } {
+    let width: u64 = 0
+    for text in lines {
+        let line = ratatui.prelude.Line.from_str(text)
+        defer line.release()
+        if line.width() > width { width = line.width() }
+    }
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, width.to_u16(), lines.len().to_u16()))
+    let y: u16 = 0
+    for text in lines {
+        let line = ratatui.prelude.Line.from_str(text)
+        defer line.release()
+        let _ = buffer.set_line(0, y, line, width.to_u16())
+        y += 1
+    }
+    buffer
+}

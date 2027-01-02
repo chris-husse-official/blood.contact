@@ -1,0 +1,11 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+// Differs: `from_raw` with the bytes of all pixels for `from_pixel`.
+test "images::generic_image::tests::test_view_width_out_of_bounds" { provide { std.test.TrapChild, std.os.Libc, image.Rust } {
+    let _ = image_tests.panicked({ =>
+        let source = generic_image_red()
+        source.view(1, 1, 3, 2).release()
+        source.release()
+    })?
+} }

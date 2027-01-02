@@ -1,6 +1,7 @@
 //! Where a closure may stand that is lent for the call: behind a reference too, and where no lifetime ties it to anything else.
 
 use crate::borrows;
+use crate::reasons;
 use crate::subset::Shape;
 use rustc_middle::ty::{self, Region, Ty, TyCtxt};
 
@@ -30,10 +31,11 @@ pub fn check_lifetimes<'tcx>(
             ));
         }
         if let Some(lifetime) = own.iter().find(|lifetime| of_others.contains(lifetime)) {
-            return Err(format!(
+            let why = format!(
                 "the lifetime `{lifetime}` of the closure `{name}` stands in another type, too, and Blood lends a \
                  closure for the call only: leave it out"
-            ));
+            );
+            return Err(reasons::advised(&why).into());
         }
     }
     Ok(())

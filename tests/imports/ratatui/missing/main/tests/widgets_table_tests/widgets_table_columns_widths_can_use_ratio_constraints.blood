@@ -1,0 +1,74 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/widgets_table.rs - widgets_table_columns_widths_can_use_ratio_constraints" { provide { ratatui.Rust } {
+    let cases: Vec<(Vec<ratatui.layout.Constraint>, Vec<str>)> = [
+        ([.Ratio(0, 1), .Ratio(0, 1), .Ratio(0, 1)], [
+            "┌────────────────────────────┐",
+            "│                            │",
+            "│                            │",
+            "│                            │",
+            "│                            │",
+            "│                            │",
+            "│                            │",
+            "│                            │",
+            "│                            │",
+            "└────────────────────────────┘",
+        ]),
+        ([.Ratio(1, 9), .Ratio(1, 9), .Ratio(1, 9)], [
+            "┌────────────────────────────┐",
+            "│HeaHeaHea                   │",
+            "│                            │",
+            "│RowRowRow                   │",
+            "│RowRowRow                   │",
+            "│RowRowRow                   │",
+            "│RowRowRow                   │",
+            "│                            │",
+            "│                            │",
+            "└────────────────────────────┘",
+        ]),
+        ([.Ratio(1, 3), .Ratio(1, 3), .Ratio(1, 3)], [
+            "┌────────────────────────────┐",
+            "│Head1    Head2     Head3    │",
+            "│                            │",
+            "│Row11    Row12     Row13    │",
+            "│Row21    Row22     Row23    │",
+            "│Row31    Row32     Row33    │",
+            "│Row41    Row42     Row43    │",
+            "│                            │",
+            "│                            │",
+            "└────────────────────────────┘",
+        ]),
+        ([.Ratio(1, 2), .Ratio(1, 2)], [
+            "┌────────────────────────────┐",
+            "│Head1         Head2         │",
+            "│                            │",
+            "│Row11         Row12         │",
+            "│Row21         Row22         │",
+            "│Row31         Row32         │",
+            "│Row41         Row42         │",
+            "│                            │",
+            "│                            │",
+            "└────────────────────────────┘",
+        ]),
+    ]
+    for (widths, lines) in cases {
+        let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(30, 10))?
+        defer terminal.release()
+        terminal.draw({ mut f =>
+            let table = ratatui.widgets.Table.new(
+                [
+                    ratatui.widgets.Row.new(["Row11", "Row12", "Row13"]),
+                    ratatui.widgets.Row.new(["Row21", "Row22", "Row23"]),
+                    ratatui.widgets.Row.new(["Row31", "Row32", "Row33"]),
+                    ratatui.widgets.Row.new(["Row41", "Row42", "Row43"]),
+                ],
+                widths)
+                .header(ratatui.widgets.Row.new(["Head1", "Head2", "Head3"]).bottom_margin(1))
+                .block(ratatui.widgets.Block.bordered())
+                .column_spacing(0)
+            f.render_widget(table, f.area())
+        })?.release()
+        terminal.backend().assert_buffer_lines(lines)
+    }
+} }

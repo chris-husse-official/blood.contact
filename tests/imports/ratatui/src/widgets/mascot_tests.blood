@@ -1,0 +1,63 @@
+namespace ratatui_tests.widgets
+
+/// The symbols of all cells of a buffer that begins at 0, 0.
+priv fn mascot_symbols(buffer: ratatui.buffer.Buffer) -> str needs { ratatui.Rust } {
+    let area = buffer.area()
+    let all = ""
+    for y in 0..area.height {
+        for x in 0..area.width { all.push(buffer.get(x, y).symbol()) }
+    }
+    all
+}
+
+// Differs: the field `bg` of a cell is compared through its `style`, which stays the same if it gets this color. The symbols come from `get` for each cell, not from `content`. `Buffer::with_lines` is `list_lines`, which sets each line with `set_line`.
+test "ratatui_widgets::mascot::tests::render_mascot" { provide { ratatui.Rust } {
+    let mascot = ratatui.widgets.RatatuiMascot.new()
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 32, 16))
+    defer buf.release()
+    mascot.render(buf.area(), mut buf)
+    assert buf.area().as_size() == ratatui.layout.Size { width: 32, height: 16 }
+    let eye = buf.get(21, 5).style()
+    assert eye.eq(eye.bg(.Indexed(236)))
+    let expected = list_lines([
+        "             ▄▄███              ",
+        "           ▄███████             ",
+        "         ▄█████████             ",
+        "        ████████████            ",
+        "        ▀███████████▀   ▄▄██████",
+        "              ▀███▀▄█▀▀████████ ",
+        "            ▄▄▄▄▀▄████████████  ",
+        "           ████████████████     ",
+        "           ▀███▀██████████      ",
+        "         ▄▀▀▄   █████████       ",
+        "       ▄▀ ▄  ▀▄▀█████████       ",
+        "     ▄▀  ▀▀    ▀▄▀███████       ",
+        "   ▄▀      ▄▄    ▀▄▀█████████   ",
+        " ▄▀         ▀▀     ▀▄▀██▀  ███  ",
+        "█                    ▀▄▀  ▄██   ",
+        " ▀▄                    ▀▄▀█     ",
+    ])
+    defer expected.release()
+    assert mascot_symbols(buf) == mascot_symbols(expected)
+} }
+
+// Differs: `Buffer::with_lines` is `list_lines`, which sets each line with `set_line`.
+test "ratatui_widgets::mascot::tests::render_in_minimal_buffer" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 1, 1))
+    defer buffer.release()
+    let mascot = ratatui.widgets.RatatuiMascot.new()
+    // This should not panic, even if the buffer is too small to render the mascot.
+    mascot.render(buffer.area(), mut buffer)
+    let expected = list_lines([" "])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: `Rect::ZERO` is a rect of zeros.
+test "ratatui_widgets::mascot::tests::render_in_zero_size_buffer" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 0, 0))
+    defer buffer.release()
+    let mascot = ratatui.widgets.RatatuiMascot.new()
+    // This should not panic, even if the buffer has zero size.
+    mascot.render(buffer.area(), mut buffer)
+} }

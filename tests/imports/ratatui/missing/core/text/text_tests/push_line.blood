@@ -1,0 +1,19 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+test "ratatui_core::text::text::tests::push_line" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("A")
+    defer text.release()
+    text.push_line(ratatui.prelude.Line.from_str("B"))
+    text.push_line(ratatui.prelude.Span.from("C"))
+    text.push_line("D")
+    let a = ratatui.prelude.Line.raw("A")
+    defer a.release()
+    let b = ratatui.prelude.Line.raw("B")
+    defer b.release()
+    let c = ratatui.prelude.Line.raw("C")
+    defer c.release()
+    let d = ratatui.prelude.Line.raw("D")
+    defer d.release()
+    assert text.lines.len() == 4 && text.lines[0].eq(a) && text.lines[1].eq(b) && text.lines[2].eq(c) && text.lines[3].eq(d)
+} }

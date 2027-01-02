@@ -1,0 +1,73 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.list
+
+priv fn rendering_padding(render_height: u16, offset: u64, padding: u64, selected: Option<u64>, expected: [str]) needs { ratatui.Rust, std.test.Asserts } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, render_height))
+    defer buffer.release()
+    let state = ratatui.widgets.ListState.default().with_offset(offset)
+    state.select(selected)
+
+    let list = ratatui.widgets.List.new(["Item 0", "Item 1", "Item 2", "Item 3", "Item 4", "Item 5"])
+        .scroll_padding(padding)
+        .highlight_symbol(">> ")
+    list.render(buffer.area(), mut buffer, mut state)
+    let wanted = ratatui_tests.widgets.list_lines(expected)
+    defer wanted.release()
+    assert buffer.eq(wanted)
+}
+
+// Differs: `with_offset` for a write through `offset_mut`. `Buffer::with_lines` is `list_lines`, which sets each line with `set_line`.
+test "ratatui_widgets::list::rendering::tests::with_padding" { provide { ratatui.Rust } {
+    // render height, offset, padding, selected
+    // no_padding
+    rendering_padding(4, 2, 0, .Some(2), [
+        ">> Item 2 ",
+        "   Item 3 ",
+        "   Item 4 ",
+        "   Item 5 ",
+    ])
+    // one_before
+    rendering_padding(4, 2, 1, .Some(2), [
+        "   Item 1 ",
+        ">> Item 2 ",
+        "   Item 3 ",
+        "   Item 4 ",
+    ])
+    // one_after
+    rendering_padding(4, 1, 1, .Some(4), [
+        "   Item 2 ",
+        "   Item 3 ",
+        ">> Item 4 ",
+        "   Item 5 ",
+    ])
+    // check_padding_overflow
+    rendering_padding(4, 1, 2, .Some(4), [
+        "   Item 2 ",
+        "   Item 3 ",
+        ">> Item 4 ",
+        "   Item 5 ",
+    ])
+    // no_padding_offset_behavior
+    rendering_padding(5, 2, 0, .Some(3), [
+        "   Item 2 ",
+        ">> Item 3 ",
+        "   Item 4 ",
+        "   Item 5 ",
+        "          ",
+    ])
+    // two_before
+    rendering_padding(5, 2, 2, .Some(3), [
+        "   Item 1 ",
+        "   Item 2 ",
+        ">> Item 3 ",
+        "   Item 4 ",
+        "   Item 5 ",
+    ])
+    // keep_selected_visible
+    rendering_padding(4, 0, 4, .Some(1), [
+        "   Item 0 ",
+        ">> Item 1 ",
+        "   Item 2 ",
+        "   Item 3 ",
+    ])
+} }

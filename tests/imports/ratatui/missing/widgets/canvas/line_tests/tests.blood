@@ -1,0 +1,153 @@
+// missing: closure.in_type.generic
+namespace ratatui_tests.widgets.canvas
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`; a loop over all positions for the one over the field `content`.
+test "ratatui_widgets::canvas::line::tests::tests" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.widgets.canvas.Line, Vec<str>)> = [
+        (ratatui.widgets.canvas.Line.new(-1.0, 0.0, -1.0, 10.0, .Red), ["          " for _ in 0..10]),
+        (ratatui.widgets.canvas.Line.new(0.0, -1.0, 10.0, -1.0, .Red), ["          " for _ in 0..10]),
+        (ratatui.widgets.canvas.Line.new(-10.0, 5.0, -1.0, 5.0, .Red), ["          " for _ in 0..10]),
+        (ratatui.widgets.canvas.Line.new(5.0, 11.0, 5.0, 20.0, .Red), ["          " for _ in 0..10]),
+        (ratatui.widgets.canvas.Line.new(-10.0, 0.0, 5.0, 0.0, .Red), [
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "••••••    ",
+        ]),
+        (ratatui.widgets.canvas.Line.new(-1.0, -1.0, 10.0, 10.0, .Red), [
+            "         •",
+            "        • ",
+            "       •  ",
+            "      •   ",
+            "     •    ",
+            "    •     ",
+            "   •      ",
+            "  •       ",
+            " •        ",
+            "•         ",
+        ]),
+        (ratatui.widgets.canvas.Line.new(0.0, 0.0, 11.0, 11.0, .Red), [
+            "         •",
+            "        • ",
+            "       •  ",
+            "      •   ",
+            "     •    ",
+            "    •     ",
+            "   •      ",
+            "  •       ",
+            " •        ",
+            "•         ",
+        ]),
+        (ratatui.widgets.canvas.Line.new(-1.0, -1.0, 11.0, 11.0, .Red), [
+            "         •",
+            "        • ",
+            "       •  ",
+            "      •   ",
+            "     •    ",
+            "    •     ",
+            "   •      ",
+            "  •       ",
+            " •        ",
+            "•         ",
+        ]),
+        (ratatui.widgets.canvas.Line.new(0.0, 0.0, 10.0, 0.0, .Red), [
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "••••••••••",
+        ]),
+        (ratatui.widgets.canvas.Line.new(10.0, 10.0, 0.0, 10.0, .Red), [
+            "••••••••••",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+        ]),
+        (ratatui.widgets.canvas.Line.new(0.0, 0.0, 0.0, 10.0, .Red), ["•         " for _ in 0..10]),
+        (ratatui.widgets.canvas.Line.new(10.0, 10.0, 10.0, 0.0, .Red), ["         •" for _ in 0..10]),
+        (ratatui.widgets.canvas.Line.new(0.0, 0.0, 10.0, 5.0, .Red), [
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "        ••",
+            "      ••  ",
+            "    ••    ",
+            "  ••      ",
+            "••        ",
+        ]),
+        (ratatui.widgets.canvas.Line.new(10.0, 0.0, 0.0, 5.0, .Red), [
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "          ",
+            "••        ",
+            "  ••      ",
+            "    ••    ",
+            "      ••  ",
+            "        ••",
+        ]),
+        (ratatui.widgets.canvas.Line.new(0.0, 0.0, 5.0, 10.0, .Red), [
+            "     •    ",
+            "    •     ",
+            "    •     ",
+            "   •      ",
+            "   •      ",
+            "  •       ",
+            "  •       ",
+            " •        ",
+            " •        ",
+            "•         ",
+        ]),
+        (ratatui.widgets.canvas.Line.new(0.0, 10.0, 5.0, 0.0, .Red), [
+            "•         ",
+            " •        ",
+            " •        ",
+            "  •       ",
+            "  •       ",
+            "   •      ",
+            "   •      ",
+            "    •     ",
+            "    •     ",
+            "     •    ",
+        ]),
+    ]
+    for (line, lines) in cases {
+        let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 10))
+        defer buffer.release()
+        let canvas = ratatui.widgets.canvas.Canvas.default()
+            .marker(.Dot)
+            .x_bounds([0.0, 10.0])
+            .y_bounds([0.0, 10.0])
+            .paint({ mut context => context.draw(line) })
+        canvas.render(buffer.area(), mut buffer)
+
+        let expected = ratatui_tests.widgets.chart_lines(lines)
+        defer expected.release()
+        for y in 0..10u16 {
+            for x in 0..10u16 {
+                if expected.get(x, y).symbol() == "•" { ratatui_tests.widgets.chart_style(mut expected, x, y, ratatui.prelude.Style.new().red()) }
+            }
+        }
+        assert buffer.eq(expected)
+    }
+} }

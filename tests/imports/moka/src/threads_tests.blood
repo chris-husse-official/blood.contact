@@ -1,0 +1,24 @@
+/// What tests with several threads share.
+namespace moka_tests
+
+pub fn threads_pause(millis: i64) needs { std.tasks.Tasks } { let _ = try std.tasks.sleep(std.time.millis(millis)) }
+
+/// `barrier.wait()`: goes on when `all` threads have come here.
+pub fn threads_meet(there: Atomic<u64>, all: u64) needs { std.tasks.Tasks } {
+    there.fetch_add(1, .SeqCst)
+    while there.load(.SeqCst) < all { let _ = try std.tasks.sleep(std.time.nanos(20_000)) }
+}
+
+/// `unreachable!()` in a closure that gives a text.
+pub fn threads_unreachable() -> str {
+    assert false
+    "unreachable"
+}
+
+/// `fs::metadata(path).ok().map(|m| m.len())`.
+pub fn threads_file_size(path: str) -> Option<u64> needs { std.sys.Fs } {
+    match try std.sys.Fs.stat(path) {
+        .Ok(found) => .Some(found.len)
+        .Err(_) => .None
+    }
+}

@@ -1,0 +1,9 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::barchart::tests::horizontal_empty_barchart_does_not_panic" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    let widget = ratatui.widgets.BarChart.horizontal([])
+    widget.render(buffer.area(), mut buffer)
+} }

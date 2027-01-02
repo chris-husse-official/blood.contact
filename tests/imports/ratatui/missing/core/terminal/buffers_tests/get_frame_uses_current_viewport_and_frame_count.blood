@@ -1,0 +1,18 @@
+// missing: generics.rust_type
+namespace ratatui_tests.core.terminal
+
+// Differs: the private fields `count` and `buffer` are read with `count()` and `buffer_mut()`.
+test "ratatui_core::terminal::buffers::tests::get_frame_uses_current_viewport_and_frame_count" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(5, 3)
+    let terminal = ratatui.Terminal.new(move backend)?
+    defer terminal.release()
+    let frame = terminal.get_frame()
+    defer frame.release()
+    assert frame.count() == 0
+    assert frame.area().width == 5
+    assert frame.area().height == 3
+    let buffer = frame.buffer_mut()
+    let buffer_area = buffer.area()
+    buffer.release()
+    assert buffer_area == frame.area()
+} }

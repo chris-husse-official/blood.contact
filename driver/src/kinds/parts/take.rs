@@ -4,7 +4,8 @@
 use crate::erased;
 use crate::generic;
 use crate::marks::ExposedType;
-use crate::subset::{Collector, Field, Plain, PlainKind, Refusal, Shape, Variant};
+use crate::reasons;
+use crate::subset::{Collector, Field, Plain, PlainKind, Refusal, Shape, Variant, last};
 use crate::traits::Method;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, Ty, TyCtxt};
@@ -50,8 +51,11 @@ pub fn result<'tcx>(
     let tcx = c.tcx;
     let refuse = |why: String| Err(Refusal::of(ty, why));
     let ty::Adt(adt, args) = *ty.kind() else { unreachable!("an enum") };
-    // Inside of the enum's own type, where no type of the crate can be.
-    let name = format!("{}.Variant", owner.name);
+    if reasons::is_import() && c.has_unstable_variants(adt) {
+        return refuse(reasons::UNSTABLE_VARIANTS.into());
+    }
+    // Inside of the enum's own type, where no type of the crate can be. Blood knows the module from the type.
+    let name = format!("{}.Variant", last(owner.name.as_str()));
     let mut variants = Vec::new();
     for variant in adt.variants() {
         let of = variant.ident(tcx);

@@ -1,0 +1,59 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+priv fn block_small(move block: ratatui.widgets.Block, area: ratatui.layout.Rect, expected: ratatui.buffer.Buffer) needs { ratatui.Rust } fails { ratatui.Infallible } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(area.width, area.height))?
+    defer terminal.release()
+    terminal.draw({ mut frame => frame.render_widget(move block, area) })?.release()
+    terminal.backend().assert_buffer(expected)
+}
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`; `chart_borders(..)` for the constants of `Borders`.
+test "tests/widgets_block.rs - widgets_block_renders_on_small_areas" { provide { ratatui.Rust } {
+    let one_cell_test_cases: Vec<(ratatui.widgets.Borders, str)> = [
+        (ratatui_tests.widgets.chart_borders([]), "T"),
+        (ratatui_tests.widgets.chart_borders(["LEFT"]), "│"),
+        (ratatui_tests.widgets.chart_borders(["TOP"]), "T"),
+        (ratatui_tests.widgets.chart_borders(["RIGHT"]), "│"),
+        (ratatui_tests.widgets.chart_borders(["BOTTOM"]), "T"),
+        (ratatui_tests.widgets.chart_borders(["ALL"]), "┌"),
+    ]
+    for (borders, symbol) in one_cell_test_cases {
+        let expected = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 0, 0))
+        block_small(ratatui.widgets.Block.new().borders(borders).title("Test"), ratatui.layout.Rect.new(0, 0, 0, 0), expected)?
+        expected.release()
+        let expected = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 1, 0))
+        block_small(ratatui.widgets.Block.new().borders(borders).title("Test"), ratatui.layout.Rect.new(0, 0, 1, 0), expected)?
+        expected.release()
+        let expected = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 0, 1))
+        block_small(ratatui.widgets.Block.new().borders(borders).title("Test"), ratatui.layout.Rect.new(0, 0, 0, 1), expected)?
+        expected.release()
+        let expected = ratatui_tests.widgets.chart_lines([symbol.clone()])
+        block_small(ratatui.widgets.Block.new().borders(borders).title("Test"), ratatui.layout.Rect.new(0, 0, 1, 1), expected)?
+        expected.release()
+    }
+    let expected = ratatui_tests.widgets.chart_lines(["│Tes"])
+    block_small(ratatui.widgets.Block.new().borders(ratatui_tests.widgets.chart_borders(["LEFT"])).title("Test"), ratatui.layout.Rect.new(0, 0, 4, 1), expected)?
+    expected.release()
+    let expected = ratatui_tests.widgets.chart_lines(["Tes│"])
+    block_small(ratatui.widgets.Block.new().borders(ratatui_tests.widgets.chart_borders(["RIGHT"])).title("Test"), ratatui.layout.Rect.new(0, 0, 4, 1), expected)?
+    expected.release()
+    let expected = ratatui_tests.widgets.chart_lines(["Tes│"])
+    block_small(ratatui.widgets.Block.new().borders(ratatui_tests.widgets.chart_borders(["RIGHT"])).title("Test"), ratatui.layout.Rect.new(0, 0, 4, 1), expected)?
+    expected.release()
+    let expected = ratatui_tests.widgets.chart_lines(["│Te│"])
+    block_small(ratatui.widgets.Block.new().borders(ratatui_tests.widgets.chart_borders(["LEFT", "RIGHT"])).title("Test"), ratatui.layout.Rect.new(0, 0, 4, 1), expected)?
+    expected.release()
+    let expected = ratatui_tests.widgets.chart_lines(["Test"])
+    block_small(ratatui.widgets.Block.new().borders(ratatui_tests.widgets.chart_borders(["TOP"])).title("Test"), ratatui.layout.Rect.new(0, 0, 4, 1), expected)?
+    expected.release()
+    let expected = ratatui_tests.widgets.chart_lines(["Test─"])
+    block_small(ratatui.widgets.Block.new().borders(ratatui_tests.widgets.chart_borders(["TOP"])).title("Test"), ratatui.layout.Rect.new(0, 0, 5, 1), expected)?
+    expected.release()
+    let expected = ratatui_tests.widgets.chart_lines(["┌Test"])
+    block_small(ratatui.widgets.Block.new().borders(ratatui_tests.widgets.chart_borders(["LEFT", "TOP"])).title("Test"), ratatui.layout.Rect.new(0, 0, 5, 1), expected)?
+    expected.release()
+    let expected = ratatui_tests.widgets.chart_lines(["┌Test─"])
+    block_small(ratatui.widgets.Block.new().borders(ratatui_tests.widgets.chart_borders(["LEFT", "TOP"])).title("Test"), ratatui.layout.Rect.new(0, 0, 6, 1), expected)?
+    expected.release()
+} }

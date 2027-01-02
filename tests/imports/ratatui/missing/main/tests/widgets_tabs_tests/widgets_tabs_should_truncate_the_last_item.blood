@@ -1,0 +1,16 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`; the text "│" for the constant `symbols::line::VERTICAL`.
+test "tests/widgets_tabs.rs - widgets_tabs_should_truncate_the_last_item" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(10, 1))?
+    defer terminal.release()
+    terminal.draw({ mut f =>
+        let tabs = ratatui.widgets.Tabs.new(["Tab1", "Tab2"])
+        f.render_widget(tabs, ratatui.layout.Rect { x: 0, y: 0, width: 9, height: 1 })
+    })?.release()
+    let expected = ratatui_tests.widgets.chart_lines([" Tab1 │ T "])
+    defer expected.release()
+    expected.set_style(ratatui.layout.Rect.new(1, 0, 4, 1), ratatui.prelude.Style.new().reversed())
+    terminal.backend().assert_buffer(expected)
+} }

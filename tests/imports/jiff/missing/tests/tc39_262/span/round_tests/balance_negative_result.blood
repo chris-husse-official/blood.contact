@@ -1,0 +1,9 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/round/balance-negative-result.js
+test "tests/lib.rs - tc39_262::span::round::balance_negative_result" { provide { jiff.Rust } {
+    let span1 = jiff_tests.span().hours(60).neg()
+    let span2 = jiff_tests.ok(span1.round(jiff.SpanRound.new().largest(.Day).days_are_24_hours()))?
+    assert span2.eq(jiff_tests.span().days(2).hours(12).neg().fieldwise())
+} }

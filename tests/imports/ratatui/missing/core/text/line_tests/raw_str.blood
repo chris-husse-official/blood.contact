@@ -1,0 +1,20 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+test "ratatui_core::text::line::tests::raw_str" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.raw("test content")
+    defer line.release()
+    let content = ratatui.prelude.Span.raw("test content")
+    defer content.release()
+    assert line.spans.len() == 1 && line.spans[0].eq(content)
+    assert line.alignment is .None
+
+    let lines = ratatui.prelude.Line.raw("a\nb")
+    defer lines.release()
+    let a = ratatui.prelude.Span.raw("a")
+    defer a.release()
+    let b = ratatui.prelude.Span.raw("b")
+    defer b.release()
+    assert lines.spans.len() == 2 && lines.spans[0].eq(a) && lines.spans[1].eq(b)
+    assert lines.alignment is .None
+} }

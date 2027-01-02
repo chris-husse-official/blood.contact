@@ -1,0 +1,65 @@
+/// For all tests, whatever crate they are about.
+namespace jiff_tests
+
+/// What `run` writes before Rust's panic in it ends the program. The process that runs it is a child, so the test goes on.
+pub fn panicked(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("no panic") ?? ()
+    }?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101 && !said.contains("no panic"), "status $status: $said")
+    said
+}
+
+/// A result of jiff that is not the one that the test needs.
+pub struct Unexpected { said: str }
+
+/// Rust's `unwrap()` and `?` on a result of jiff, as `ok(f())?`. Its error is an object, which Blood's `?` doesn't take.
+pub fn ok<T: ?Discard>(move result: std.Result<T, jiff.Error>) -> T needs { jiff.Rust } fails { Unexpected } {
+    match move result {
+        .Ok(value) => value
+        .Err(error) => {
+            let said = error.to_string()
+            error.release()
+            fail Unexpected { said }
+        }
+    }
+}
+
+/// `unwrap_err().to_string()`, as `err(f())?`: the text of the error. A test of `is_err()` uses it too.
+pub fn err<T>(move result: std.Result<T, jiff.Error>) -> str needs { jiff.Rust } fails { Unexpected } {
+    match move result {
+        .Ok(_) => fail Unexpected { said: "no error" }
+        .Err(error) => {
+            let said = error.to_string()
+            error.release()
+            said
+        }
+    }
+}
+
+/// `err` where the value would be an object, which `end` then ends: `err_of(f(), { move zdt => zdt.release() })?`.
+pub fn err_of<T: ?Discard>(move result: std.Result<T, jiff.Error>, end: |move T| -> ()) -> str needs { jiff.Rust } fails { Unexpected } {
+    match move result {
+        .Ok(value) => {
+            end(move value)
+            fail Unexpected { said: "no error" }
+        }
+        .Err(error) => {
+            let said = error.to_string()
+            error.release()
+            said
+        }
+    }
+}
+
+/// Rust's `1.day()`, `2.hours()`: start with this, as `span().days(1)`, `span().hours(2)`.
+pub fn span() -> jiff.Span needs { jiff.Rust } { jiff.Span.new() }
+
+/// `series.take(count).collect::<Vec<_>>()` for an iterator of dates.
+pub fn first(count: u64, move series: jiff.civil.DateSeries) -> Vec<jiff.civil.Date> needs { jiff.Rust } {
+    defer series.release()
+    let found: Vec<jiff.civil.Date> = []
+    while found.len() < count && series.next() is .Some(one) { found.push(one) }
+    found
+}

@@ -1,0 +1,97 @@
+// missing: closure.in_type.generic
+namespace ratatui_tests.widgets
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`; `Cell.from(std.text.Char('x'))` for `Cell::new("x")`.
+test "ratatui_widgets::canvas::tests::test_diagonal_lines" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.symbols.Marker, Vec<str>)> = [
+        (.Block, [
+            "█xxx█",
+            "x█x█x",
+            "xx█xx",
+            "x█x█x",
+            "█xxx█",
+        ]),
+        (.HalfBlock, [
+            "█xxx█",
+            "x█x█x",
+            "xx█xx",
+            "x█x█x",
+            "█xxx█",
+        ]),
+        (.Bar, [
+            "▄xxx▄",
+            "x▄x▄x",
+            "xx▄xx",
+            "x▄x▄x",
+            "▄xxx▄",
+        ]),
+        (.Braille, [
+            "⢣xxx⡜",
+            "x⢣x⡜x",
+            "xx⣿xx",
+            "x⡜x⢣x",
+            "⡜xxx⢣",
+        ]),
+        (.Quadrant, [
+            "▚xxx▞",
+            "x▚x▞x",
+            "xx█xx",
+            "x▞x▚x",
+            "▞xxx▚",
+        ]),
+        (.Sextant, [
+            "🬧xxx🬔",
+            "x🬧x🬔x",
+            "xx█xx",
+            "x🬘x🬣x",
+            "🬘xxx🬣",
+        ]),
+        (.Octant, [
+            "▚xxx▞",
+            "x▚x▞x",
+            "xx█xx",
+            "x▞x▚x",
+            "▞xxx▚",
+        ]),
+        (.Custom(std.text.Char('×')), [
+            "×xxx×",
+            "x×x×x",
+            "xx×xx",
+            "x×x×x",
+            "×xxx×",
+        ]),
+        (.Custom(std.text.Char('+')), [
+            "+xxx+",
+            "x+x+x",
+            "xx+xx",
+            "x+x+x",
+            "+xxx+",
+        ]),
+        (.Dot, [
+            "•xxx•",
+            "x•x•x",
+            "xx•xx",
+            "x•x•x",
+            "•xxx•",
+        ]),
+    ]
+    for (marker, lines) in cases {
+        let area = ratatui.layout.Rect.new(0, 0, 5, 5)
+        let buf = ratatui.buffer.Buffer.filled(area, ratatui.buffer.Cell.from(std.text.Char('x')))
+        defer buf.release()
+        let diagonal_up = ratatui.widgets.canvas.Line { x1: 0.0, y1: 0.0, x2: 10.0, y2: 10.0, color: .Reset }
+        let diagonal_down = ratatui.widgets.canvas.Line { x1: 0.0, y1: 10.0, x2: 10.0, y2: 0.0, color: .Reset }
+        ratatui.widgets.canvas.Canvas.default()
+            .marker(marker)
+            .paint({ mut ctx =>
+                ctx.draw(diagonal_down)
+                ctx.draw(diagonal_up)
+            })
+            .x_bounds([0.0, 10.0])
+            .y_bounds([0.0, 10.0])
+            .render(area, mut buf)
+        let expected = chart_lines(lines)
+        defer expected.release()
+        assert buf.eq(expected)
+    }
+} }

@@ -1,0 +1,25 @@
+// missing: generics.rust_type
+namespace jiff_tests.fmt.strtime
+
+priv fn printer_lenient(format: [u8], value: jiff.civil.Date) -> str needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    let config = jiff.fmt.strtime.Config.new().lenient(true)
+    defer config.release()
+    let tm = jiff.fmt.strtime.BrokenDownTime.from_date(value)
+    defer tm.release()
+    jiff_tests.ok(tm.to_string_with_config(config, format))?
+}
+
+test "fmt::strtime::printer::tests::lenient" {
+    provide { jiff.Rust } {
+        assert printer_lenient(b"%z", jiff.civil.date(2024, 7, 9))? == "%z"
+        assert printer_lenient(b"%:z", jiff.civil.date(2024, 7, 9))? == "%:z"
+        assert printer_lenient(b"%Q", jiff.civil.date(2024, 7, 9))? == "%Q"
+        assert printer_lenient(b"%+", jiff.civil.date(2024, 7, 9))? == "%+"
+        assert printer_lenient(b"%F", jiff.civil.date(2024, 7, 9))? == "2024-07-09"
+        assert printer_lenient(b"%T", jiff.civil.date(2024, 7, 9))? == "%T"
+        assert printer_lenient(b"%F%", jiff.civil.date(2024, 7, 9))? == "2024-07-09%"
+        assert printer_lenient(b"abc %F \xFFxyz", jiff.civil.date(2024, 7, 9))? == "abc 2024-07-09 �xyz"
+        assert printer_lenient(b"%F\xF0\x9F\x92%Y", jiff.civil.date(2024, 7, 9))? == "2024-07-09�2024"
+        assert printer_lenient(b"%F\xFF\xFF\xFF%Y", jiff.civil.date(2024, 7, 9))? == "2024-07-09���2024"
+    }
+}

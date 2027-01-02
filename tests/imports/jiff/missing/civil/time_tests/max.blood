@@ -1,0 +1,10 @@
+// missing: const.associated
+namespace jiff_tests.civil
+
+test "civil::time::tests::max" { provide { jiff.Rust } {
+    let t = jiff.civil.Time.MAX
+    assert t.hour() == 23
+    assert t.minute() == 59
+    assert t.second() == 59
+    assert t.subsec_nanosecond() == 999_999_999
+} }

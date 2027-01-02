@@ -1,0 +1,17 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::fill::tests::renders_with_offset_buffer_area" { provide { ratatui.Rust } {
+    // Buffers can have a non-zero origin; ensure intersection logic still works.
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(2, 2, 2, 2))
+    defer buffer.release()
+    ratatui.widgets.Fill.new("#").render(ratatui.layout.Rect.new(0, 0, 4, 4), mut buffer)
+    let expected = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(2, 2, 2, 2))
+    defer expected.release()
+    for y in 2..4u16 {
+        for x in 2..4u16 {
+            drawn_symbol(mut expected, x, y, "#")
+        }
+    }
+    assert buffer.eq(expected)
+} }

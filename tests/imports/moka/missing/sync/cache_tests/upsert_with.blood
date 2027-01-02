@@ -1,0 +1,60 @@
+// missing: generics.rust_type
+namespace moka_tests.sync
+
+// Differs: a thread starts its call when the one before it is in its closure, and not after a time, so no result depends on the speed
+// of the machine. `is_waiter_map_empty` is private.
+test "sync::cache::tests::upsert_with" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // needs threads
+    let cache = moka.sync.Cache.new<u32, i32>(100)
+    defer cache.release()
+    let key: u32 = 0
+    let first = std.sync.Latch.new(1)
+    let second = std.sync.Latch.new(1)
+
+    // Three threads call `and_upsert_with` for the same key and each adds 1 to the value. The lock of the key works
+    // if the value is 3 after all of them.
+    scope {
+        let thread1 = fork {
+            let cache1 = cache.duplicate()
+            defer cache1.release()
+            cache1.entry(key).and_upsert_with({ move maybe_entry =>
+                first.count_down()
+                moka_tests.threads_pause(200)
+                assert maybe_entry is .None
+                1
+            })
+        }
+
+        let thread2 = fork {
+            let cache2 = cache.duplicate()
+            defer cache2.release()
+            first.wait()
+            cache2.entry_by_ref(key).and_upsert_with({ move maybe_entry =>
+                second.count_down()
+                moka_tests.threads_pause(200)
+                let assert .Some(entry) = move maybe_entry
+                entry.into_value() + 1
+            })
+        }
+
+        let thread3 = fork {
+            let cache3 = cache.duplicate()
+            defer cache3.release()
+            second.wait()
+            cache3.entry_by_ref(key).and_upsert_with({ move maybe_entry =>
+                moka_tests.threads_pause(100)
+                let assert .Some(entry) = move maybe_entry
+                entry.into_value() + 1
+            })
+        }
+
+        let ent1 = thread1.join_ok()
+        let ent2 = thread2.join_ok()
+        let ent3 = thread3.join_ok()
+        assert ent1.into_value() == 1
+        assert ent2.into_value() == 2
+        assert ent3.into_value() == 3
+    }
+
+    assert cache.get(key) == .Some(3)
+} }

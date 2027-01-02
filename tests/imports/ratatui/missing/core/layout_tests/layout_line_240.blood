@@ -1,0 +1,11 @@
+// missing: impl_arg.iterator.into
+namespace ratatui_tests.core
+
+test "ratatui-core/src/layout.rs - layout (line 240)" { provide { ratatui.Rust } {
+    // 2-cell margin on all sides, 1-cell spacing between segments
+    let layout = ratatui.layout.Layout.vertical([.Fill(1), .Fill(1)]).margin(2).spacing(.Space(1))
+    layout.release()
+
+    // For asymmetric margins, use the Rect inner method directly
+    let _ = ratatui.layout.Rect.new(0, 0, 80, 24).inner(ratatui.layout.Margin.new(2, 1))
+} }

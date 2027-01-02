@@ -1,0 +1,8 @@
+namespace ratatui_tests.widgets.table
+
+test "ratatui_widgets::table::cell::tests::style" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.default().red().italic()
+    let cell = ratatui.widgets.Cell.default().style(style)
+    defer cell.release()
+    assert cell.style_().eq(style)
+} }

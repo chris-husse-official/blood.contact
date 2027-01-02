@@ -1,0 +1,156 @@
+namespace ratatui_tests.core.tests
+
+/// The test file's own widget `Filled`: it fills the area with the symbol.
+fn rect_filled(symbol: str, area: ratatui.layout.Rect, mut buf: ratatui.buffer.Buffer) needs { ratatui.Rust } {
+    for y in area.top()..area.bottom() {
+        for x in area.left()..area.right() {
+            if buf.cell_mut(ratatui.layout.Position.from_u16_u16((x, y))) is .Some(cell) {
+                cell.set_symbol(symbol).release()
+                cell.release()
+            }
+        }
+    }
+}
+
+/// `Buffer::with_lines(lines)`, where all lines have the width `width`.
+fn rect_lines(width: u16, lines: Vec<str>) -> ratatui.buffer.Buffer needs { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, width, lines.len().to_u16()))
+    for y in 0..lines.len() { buffer.set_string(0, y.to_u16(), lines[y], ratatui.prelude.Style.new()) }
+    buffer
+}
+
+// Differs: `Filled` is a function, as nothing of the crate asks for its trait `Widget`. The expected buffer is written with `set_string` instead of `Buffer::with_lines`.
+test "ratatui-core/tests/rect.rs - inner" { provide { ratatui.Rust } {
+    let base = ratatui.layout.Rect.new(2, 2, 10, 6)
+    let inner = base.inner(ratatui.layout.Margin.new(2, 1))
+
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 10))
+    defer buf.release()
+    rect_filled("█", base, mut buf)
+    rect_filled("░", inner, mut buf)
+
+    let expected = rect_lines(15, [
+        "               ",
+        "               ",
+        "  ██████████   ",
+        "  ██░░░░░░██   ",
+        "  ██░░░░░░██   ",
+        "  ██░░░░░░██   ",
+        "  ██░░░░░░██   ",
+        "  ██████████   ",
+        "               ",
+        "               ",
+    ])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `Filled` is a function, as nothing of the crate asks for its trait `Widget`. The expected buffer is written with `set_string` instead of `Buffer::with_lines`.
+test "ratatui-core/tests/rect.rs - outer" { provide { ratatui.Rust } {
+    let base = ratatui.layout.Rect.new(4, 3, 6, 4)
+    let outer = base.outer(ratatui.layout.Margin.new(2, 1))
+
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 10))
+    defer buf.release()
+    rect_filled("░", outer, mut buf)
+    rect_filled("█", base, mut buf)
+
+    let expected = rect_lines(15, [
+        "               ",
+        "               ",
+        "  ░░░░░░░░░░   ",
+        "  ░░██████░░   ",
+        "  ░░██████░░   ",
+        "  ░░██████░░   ",
+        "  ░░██████░░   ",
+        "  ░░░░░░░░░░   ",
+        "               ",
+        "               ",
+    ])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `Filled` is a function, as nothing of the crate asks for its trait `Widget`. The expected buffer is written with `set_string` instead of `Buffer::with_lines`.
+test "ratatui-core/tests/rect.rs - offset" { provide { ratatui.Rust } {
+    let base = ratatui.layout.Rect.new(2, 2, 5, 3)
+    let moved = base.add(ratatui.layout.Offset.new(4, 2))
+
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 10))
+    defer buf.release()
+    rect_filled("░", base, mut buf)
+    rect_filled("█", moved, mut buf)
+
+    let expected = rect_lines(15, [
+        "               ",
+        "               ",
+        "  ░░░░░        ",
+        "  ░░░░░        ",
+        "  ░░░░█████    ",
+        "      █████    ",
+        "      █████    ",
+        "               ",
+        "               ",
+        "               ",
+    ])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `Filled` is a function, as nothing of the crate asks for its trait `Widget`. The expected buffer is written with `set_string` instead of `Buffer::with_lines`.
+test "ratatui-core/tests/rect.rs - intersection" { provide { ratatui.Rust } {
+    let a = ratatui.layout.Rect.new(2, 2, 6, 4)
+    let b = ratatui.layout.Rect.new(5, 3, 6, 4)
+    let inter = a.intersection(b)
+
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 10))
+    defer buf.release()
+    rect_filled("░", a, mut buf)
+    rect_filled("▒", b, mut buf)
+    rect_filled("█", inter, mut buf)
+
+    let expected = rect_lines(15, [
+        "               ",
+        "               ",
+        "  ░░░░░░       ",
+        "  ░░░███▒▒▒    ",
+        "  ░░░███▒▒▒    ",
+        "  ░░░███▒▒▒    ",
+        "     ▒▒▒▒▒▒    ",
+        "               ",
+        "               ",
+        "               ",
+    ])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `Filled` is a function, as nothing of the crate asks for its trait `Widget`. The expected buffer is written with `set_string` instead of `Buffer::with_lines`.
+test "ratatui-core/tests/rect.rs - clamp" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(2, 2, 10, 6)
+    let rect = ratatui.layout.Rect.new(8, 5, 8, 4)
+    let clamped = rect.clamp(area)
+
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 20, 12))
+    defer buf.release()
+    rect_filled("█", area, mut buf)
+    rect_filled("▒", rect, mut buf)
+    rect_filled("░", clamped, mut buf)
+
+    let expected = rect_lines(20, [
+        "                    ",
+        "                    ",
+        "  ██████████        ",
+        "  ██████████        ",
+        "  ██░░░░░░░░        ",
+        "  ██░░░░░░░░▒▒▒▒    ",
+        "  ██░░░░░░░░▒▒▒▒    ",
+        "  ██░░░░░░░░▒▒▒▒    ",
+        "        ▒▒▒▒▒▒▒▒    ",
+        "                    ",
+        "                    ",
+        "                    ",
+    ])
+    defer expected.release()
+    assert buf.eq(expected)
+} }

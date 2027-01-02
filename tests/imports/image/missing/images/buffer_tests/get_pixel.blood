@@ -1,0 +1,11 @@
+// missing: type.struct.generic.public
+namespace image_tests.images
+
+test "images::buffer::test::get_pixel" { provide { image.Rust } {
+    let a = image.RgbImage.new(10, 10)
+    defer a.release()
+    let samples = a.deref_mut()
+    samples.set(3 * 10, 255)
+    samples.release()
+    assert a.get_pixel(0, 1).f0[0] == 255
+} }

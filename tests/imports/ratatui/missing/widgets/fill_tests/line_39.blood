@@ -1,0 +1,7 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/fill.rs - fill::Fill (line 39)" { provide { ratatui.Rust } {
+    ratatui.widgets.Fill.new("•").release()
+    ratatui.widgets.Fill.new("•".clone()).release()
+} }

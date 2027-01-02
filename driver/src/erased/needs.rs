@@ -1,10 +1,11 @@
 //! What the bounds of a function or a container come down to for the values of Blood in it: asks rustc's trait solver.
 
 use super::WORDS;
-use super::bounds::{implied, known};
+use super::bounds::{implied, is_of_bare_serde, known};
 use super::stand::{arguments, parameter};
 use crate::generic;
 use crate::marks::ExposedType;
+use crate::reasons;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
 use rustc_infer::infer::TyCtxtInferExt;
@@ -40,7 +41,7 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
                     found.insert((p, name));
                     found.extend(implied(name).iter().map(|name| (p, *name)));
                 } else if tcx.is_diagnostic_item(sym::Any, of.def_id()) {
-                    return Err(TELLS_APART.into());
+                    return Err(reasons::needs_any());
                 } else if depth > 8 {
                     return Err(format!("it needs `{}`, which is too deep to follow", of.trait_ref));
                 } else {
@@ -59,7 +60,10 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
                         // What the compiler itself gives to a tuple, say, needs the same of its parts.
                         _ => match known {
                             Some(name) => found.extend(all.into_iter().map(|p| (p, name))),
-                            None => return Err(format!("it needs `{}`", of.trait_ref)),
+                            None if is_of_bare_serde(tcx, of.def_id()) => {
+                                return Err(reasons::serde_without_texts(tcx.item_name(of.def_id())));
+                            }
+                            None => return Err(reasons::no_such_value(of.trait_ref, tcx.item_name(of.def_id()))),
                         },
                     }
                 }
@@ -75,9 +79,6 @@ pub fn shows_values<'tcx>(tcx: TyCtxt<'tcx>, of: DefId, ty: Ty<'tcx>) -> bool {
     let bound = ty::TraitRef::new(tcx, of, [ty]).upcast(tcx);
     needs(tcx, &[bound]).map_or(true, |needs| needs.iter().any(|(_, need)| *need == "show"))
 }
-
-const TELLS_APART: &str =
-    "it needs `T: Any`, with which Rust tells types apart, and all types of Blood are one to it";
 
 /// Whether all types of Blood that a container may hold have the trait in Rust.
 fn is_for_all(tcx: TyCtxt<'_>, trait_: DefId) -> bool {

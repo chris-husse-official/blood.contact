@@ -1,0 +1,21 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "tests/widgets_calendar.rs - days_layout" { provide { ratatui.Rust, time.Rust } {
+    let c = ratatui.widgets.calendar.Monthly.new(ratatui_tests.widgets.calendar_date(2023, .January, 1), ratatui.widgets.calendar.CalendarEventStore.default())
+    let expected = ratatui_tests.widgets.chart_lines([
+        "  1  2  3  4  5  6  7",
+        "  8  9 10 11 12 13 14",
+        " 15 16 17 18 19 20 21",
+        " 22 23 24 25 26 27 28",
+        " 29 30 31",
+    ])
+    defer expected.release()
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(21, 5))?
+    defer terminal.release()
+    terminal.draw({ mut f =>
+        f.render_widget(c, f.area())
+    })?.release()
+    terminal.backend().assert_buffer(expected)
+} }

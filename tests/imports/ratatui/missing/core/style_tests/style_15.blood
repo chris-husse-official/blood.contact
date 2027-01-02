@@ -1,0 +1,9 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui-core/src/style.rs - style (line 15)" { provide { ratatui.Rust } {
+    let heading_style = ratatui.prelude.Style.new().fg(.Black).bg(.Green).add_modifier(ratatui_tests.rstyle_modifier("ITALIC").bitor(ratatui_tests.rstyle_modifier("BOLD")))
+    let span = ratatui.prelude.Span.styled("hello", heading_style)
+    defer span.release()
+} }

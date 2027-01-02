@@ -1,0 +1,22 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `paragraph_lines` stands for `Buffer::with_lines`, which takes any iterator: the same `empty` and `set_line`.
+// Differs: `Text.from_str` and `patch_style` stand for `Text::styled`, which takes any `Into<Cow<str>>`.
+test "ratatui_widgets::paragraph::tests::paragraph_block_text_style" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Styled text").patch_style(ratatui.prelude.Style.from_color(.Green))
+    let paragraph = ratatui.widgets.Paragraph.new(move text).block(ratatui.widgets.Block.bordered())
+
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 20, 3))
+    defer buf.release()
+    paragraph.render(ratatui.layout.Rect.new(0, 0, 20, 3), mut buf)
+
+    let expected = paragraph_lines([
+        "┌──────────────────┐",
+        "│Styled text       │",
+        "└──────────────────┘",
+    ])
+    defer expected.release()
+    expected.set_style(ratatui.layout.Rect.new(1, 1, 11, 1), ratatui.prelude.Style.new().fg(.Green))
+    assert buf.eq(expected)
+} }

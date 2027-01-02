@@ -1,0 +1,81 @@
+// missing: generics.rust_type
+namespace moka_tests.sync
+
+// Differs: `reconfigure_for_testing` and `key_locks_map_is_empty` are private. The first stops the cache from doing its pending tasks by itself.
+test "sync::segment::tests::basic_single_thread" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // These hold actual and expected notifications.
+    let actual = moka_tests.notes_new<str>()
+    defer std.sync.Shared.release_mutex(move actual)
+    let expected: Vec<(str, str, moka.notification.RemovalCause)> = []
+
+    // Create a cache with the eviction listener.
+    let cache = moka.sync.SegmentedCache.builder<str, str>(1)
+        .max_capacity(3)
+        .eviction_listener_with_end(actual.share(), { move notes => std.sync.Shared.release_mutex(move notes) }, { notes, k, v, cause => moka_tests.notes_add(notes, k, v, cause) })
+        .build()
+    defer cache.release()
+
+    cache.insert("a", "alice")
+    cache.insert("b", "bob")
+    assert cache.get("a") == .Some("alice")
+    assert cache.contains_key("a")
+    assert cache.contains_key("b")
+    assert cache.get("b") == .Some("bob")
+    cache.run_pending_tasks()
+    // counts: a -> 1, b -> 1
+
+    cache.insert("c", "cindy")
+    assert cache.get("c") == .Some("cindy")
+    assert cache.contains_key("c")
+    // counts: a -> 1, b -> 1, c -> 1
+    cache.run_pending_tasks()
+
+    assert cache.contains_key("a")
+    assert cache.get("a") == .Some("alice")
+    assert cache.get("b") == .Some("bob")
+    assert cache.contains_key("b")
+    cache.run_pending_tasks()
+    // counts: a -> 2, b -> 2, c -> 1
+
+    // "d" should not be admitted because its frequency is too low.
+    cache.insert("d", "david") //   count: d -> 0
+    expected.push(("d", "david", .Size))
+    cache.run_pending_tasks()
+    assert cache.get("d") is .None //   d -> 1
+    assert !cache.contains_key("d")
+
+    cache.insert("d", "david")
+    expected.push(("d", "david", .Size))
+    cache.run_pending_tasks()
+    assert !cache.contains_key("d")
+    assert cache.get("d") is .None //   d -> 2
+
+    // "d" should be admitted and "c" should be evicted
+    // because d's frequency is higher than c's.
+    cache.insert("d", "dennis")
+    expected.push(("c", "cindy", .Size))
+    cache.run_pending_tasks()
+    assert cache.get("a") == .Some("alice")
+    assert cache.get("b") == .Some("bob")
+    assert cache.get("c") is .None
+    assert cache.get("d") == .Some("dennis")
+    assert cache.contains_key("a")
+    assert cache.contains_key("b")
+    assert !cache.contains_key("c")
+    assert cache.contains_key("d")
+
+    cache.invalidate("b")
+    expected.push(("b", "bob", .Explicit))
+    cache.run_pending_tasks()
+    assert cache.get("b") is .None
+    assert !cache.contains_key("b")
+
+    assert cache.remove("b") is .None
+    assert cache.remove("d") == .Some("dennis")
+    expected.push(("d", "dennis", .Explicit))
+    cache.run_pending_tasks()
+    assert cache.get("d") is .None
+    assert !cache.contains_key("d")
+
+    moka_tests.notes_verify({ => cache.run_pending_tasks() }, actual, expected)
+} }

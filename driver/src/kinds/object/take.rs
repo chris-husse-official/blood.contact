@@ -6,14 +6,13 @@ use crate::erased::{self, Needs};
 use crate::generic;
 use crate::kinds::data::{self, NotData};
 use crate::marks::{ExposedType, Pointer};
-use crate::subset::{
-    CLOSURE_OF_VALUES, Collector, Function, GENERIC, Object, Refusal, Shape, Skipped, object_path,
-    other_copies,
-};
+use crate::reasons;
+use crate::subset::{Collector, Function, Object, Refusal, Shape, Skipped, object_path};
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, AdtDef, GenericArgsRef, Ty, TypingEnv};
 use rustc_span::{DUMMY_SP, Symbol, sym};
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 impl<'tcx> Collector<'_, 'tcx> {
@@ -53,7 +52,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         if !is_copy {
             match self.symbol(&format!("{}__drop", t.name), t.name.to_string(), t.span) {
                 Ok(symbol) => drop_symbol = Some(symbol),
-                Err(why) => return refuse(self, &format!("cannot be exposed: {why}. Rename it")),
+                Err(why) => return refuse(self, &reasons::no_type_by_that_name(why)),
             }
         }
         let own: Vec<usize> = (0..t.elements.len()).collect();
@@ -66,26 +65,37 @@ impl<'tcx> Collector<'_, 'tcx> {
         if let (Some(why), ty::Adt(adt, _)) = (not_data, ty.kind())
             && adt.all_fields().any(|field| adt.is_enum() || field.vis.is_public())
         {
-            let reason = format!("is an object, and Blood does not see its fields: it {}", self.blame(&why));
-            let mut note = tcx.dcx().struct_span_note(t.span, format!("`{}` {reason}", t.name));
-            note.note("if Blood should see them, all have to be public data that Rust can copy");
-            note.emit();
-            self.skipped.push(Skipped { item: t.name.to_string(), reason });
+            let mut reason = format!("is an object, and Blood does not see its fields: it {}", self.blame(&why));
+            if self.import.is_some() {
+                reason = erased::readable(reason, &t.elements);
+            } else {
+                let mut note = tcx.dcx().struct_span_note(t.span, format!("`{}` {reason}", t.name));
+                note.note("if Blood should see them, all have to be public data that Rust can copy");
+                note.emit();
+            }
+            self.skipped.push(Skipped::new(t.name.to_string(), reason));
         }
         Some(Shape::Object(object))
     }
 
-    /// Whether a consumer crate has a path to the type, or can get one.
+    /// Whether a consumer crate has a path to the type, or can get one. An import knows more about one that has none: see
+    /// [`Self::how_to_expose`].
     pub fn is_nameable(&self, adt: AdtDef<'tcx>) -> bool {
-        adt.did().is_local() || self.tcx.visible_parent_map(()).contains_key(&adt.did())
+        self.import.is_some() || adt.did().is_local() || self.tcx.visible_parent_map(()).contains_key(&adt.did())
     }
 
-    pub fn how_to_expose(&self, item: DefId) -> &'static str {
-        if item.is_local() {
-            "is not visible to Blood: mark it `#[blood::visible]`"
-        } else {
-            "is not exposed to Blood: re-export it with `#[blood::expose] pub use`"
+    /// What to do about a type that is not there. An import says why it is not.
+    pub fn how_to_expose(&self, item: DefId) -> Cow<'static, str> {
+        match self.import {
+            Some(context) => context.why_missing(self.tcx, item),
+            None if item.is_local() => "is not visible to Blood: mark it `#[blood::visible]`".into(),
+            None => "is not exposed to Blood: re-export it with `#[blood::expose] pub use`".into(),
         }
+    }
+
+    /// Whether an import does without this type, whatever its parameters are.
+    fn is_missing(&self, item: DefId) -> bool {
+        self.import.is_some_and(|context| context.is_missing(self.tcx, item))
     }
 
     /// Whether it is a `dyn Fn` that has a type parameter in its signature.
@@ -107,22 +117,20 @@ pub fn unnamed<'tcx>(
 ) -> Refusal<'tcx> {
     let erased = c.erased(ty);
     if let Some(t) = c.types.iter().find(|t| erased::differs_in_copy(c.tcx, t, erased)) {
-        return Refusal::of(ty, other_copies(t.name));
+        return Refusal::of(ty, reasons::other_copies(t.name.as_str()));
     }
     let holds = if part != ty {
         format!("holds a `{part}`, which ")
-    } else if [data::maps::NO_HASHER, data::structs::PACKED].contains(&why) {
+    } else if [data::maps::no_hasher(), reasons::packed()].contains(&&*why) {
         String::new()
     } else if args.types().next().is_some_and(|of| c.is_closure_of_values(of)) {
-        return Refusal::of(ty, CLOSURE_OF_VALUES);
+        return Refusal::of(ty, reasons::closure_of_values());
+    } else if let Some(adt) = ty.ty_adt_def().filter(|adt| c.is_missing(adt.did())) {
+        return Refusal::of(ty, c.how_to_expose(adt.did()));
     } else {
-        return Refusal::of(ty, GENERIC);
+        return Refusal::of(ty, reasons::no_name());
     };
-    let why = format!(
-        "is no data: it {holds}{why}. As an object it needs a name: `#[blood::expose] \
-         pub type`"
-    );
-    Refusal::of(ty, why)
+    Refusal::of(ty, reasons::no_data_and_no_name(&holds, &why))
 }
 
 /// Why the type, which has no arguments, does not cross without a mark.
@@ -130,14 +138,13 @@ pub fn unmarked<'tcx>(c: &Collector<'_, 'tcx>, ty: Ty<'tcx>, adt: AdtDef<'tcx>) 
     if adt.did().is_local() || c.is_nameable(adt) {
         Refusal::of(ty, c.how_to_expose(adt.did()))
     } else {
-        Refusal::of(ty, "is private to its crate, so it cannot be exposed to Blood")
+        Refusal::of(ty, reasons::private_type())
     }
 }
 
 /// Gives each `&mut self` method of an object that Rust lends as `&mut` a second wrapper: Blood calls that by where the
-/// object is. `prefix` is what every symbol starts with.
-pub fn set_lent_symbols(functions: &mut [Function], prefix: &str) {
-    // No function or type has a name that starts with a digit, so none can have the symbols that are made here.
+/// object is.
+pub fn set_lent_symbols(c: &Collector<'_, '_>, functions: &mut [Function]) {
     let lent: BTreeSet<_> = functions
         .iter()
         .flat_map(Function::handed)
@@ -148,8 +155,7 @@ pub fn set_lent_symbols(functions: &mut [Function], prefix: &str) {
             && let ("self", Shape::Object(object)) = (name.as_str(), &**to)
             && lent.contains(&object.name)
         {
-            let item = f.symbol.strip_prefix(prefix).expect("every symbol starts with it");
-            f.lent_symbol = Some(format!("{prefix}__0lent{item}"));
+            f.lent_symbol = Some(c.symbol_beside(f, "lent__"));
         }
     }
 }

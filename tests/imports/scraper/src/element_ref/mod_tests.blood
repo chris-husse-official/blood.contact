@@ -1,0 +1,26 @@
+namespace scraper_tests.element_ref
+
+test "element_ref::tests::test_scope" { provide { scraper.Rust } {
+    let fragment = scraper.Html.parse_fragment(r"
+            <div>
+                <b>1</b>
+                <span>
+                    <span><b>2</b></span>
+                    <b>3</b>
+                </span>
+            </div>
+        ")
+    defer fragment.release()
+    let sel1 = scraper.Selector.parse("div > span")?
+    defer sel1.release()
+    let sel2 = scraper.Selector.parse(":scope > b")?
+    defer sel2.release()
+
+    let found1 = fragment.select(sel1)
+    defer found1.release()
+    let assert .Some(element1) = found1.next()
+    let found2 = element1.select(sel2)
+    defer found2.release()
+    let assert .Some(element2) = found2.next()
+    assert element2.inner_html() == "3"
+} }

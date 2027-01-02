@@ -1,0 +1,6 @@
+// missing: const.free
+namespace ratatui_tests.core.symbols
+
+test "ratatui_core::symbols::line::tests::default" { provide { ratatui.Rust } {
+    assert ratatui.symbols.line.Set.default().eq(ratatui.symbols.line.NORMAL)
+} }

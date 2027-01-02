@@ -1,0 +1,20 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `Modifier::ITALIC` is `list_modifier("ITALIC")`. `Buffer::with_lines` of styled texts is `list_pairs`, which sets each text with `set_stringn`.
+test "ratatui_widgets::list::tests::styled_text_and_list_item" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Item 1").bold()
+    // note this avoids using the `Stylize` methods as that gets then combines the style
+    // instead of setting it directly (which is not the same for some implementations)
+    let item = ratatui.widgets.ListItem.new(move text).style(ratatui.prelude.Style.from_modifier(list_modifier("ITALIC")))
+    let list = ratatui.widgets.List.new([move item])
+        .highlight_symbol(">>")
+        .highlight_spacing(.Always)
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 1))
+    defer buffer.release()
+    let state = ratatui.widgets.ListState.default()
+    list.render(buffer.area(), mut buffer, mut state)
+    let expected = list_pairs([("  ", ratatui.prelude.Style.new().italic(), "Item 1  ", ratatui.prelude.Style.new().bold().italic())])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

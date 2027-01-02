@@ -1,0 +1,157 @@
+namespace jiff_tests.civil
+
+test "src/civil/weekday.rs - civil::weekday::Weekday (line 28)" { provide { jiff.Rust } {
+    assert jiff.civil.Weekday.Monday.add_i32(1) == .Tuesday
+    assert jiff.civil.Weekday.Sunday.sub_i32(1) == .Saturday
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday (line 40)" { provide { jiff.Rust } {
+    assert jiff.civil.Weekday.Wednesday == jiff.civil.Weekday.Wednesday.add_i32(7)
+    assert jiff.civil.Weekday.Thursday != jiff.civil.Weekday.Friday
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday (line 56)" { provide { jiff.Rust } {
+    let (sun, mon) = (jiff.civil.Weekday.Sunday, jiff.civil.Weekday.Monday)
+    assert sun.to_sunday_zero_offset() < mon.to_sunday_zero_offset()
+    assert sun.to_monday_zero_offset() > mon.to_monday_zero_offset()
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday (line 68)" { provide { jiff.Rust } {
+    // The different representations of Monday.
+    assert jiff.civil.Weekday.Monday.to_monday_zero_offset() == 0
+    assert jiff.civil.Weekday.Monday.to_monday_one_offset() == 1
+    assert jiff.civil.Weekday.Monday.to_sunday_zero_offset() == 1
+    assert jiff.civil.Weekday.Monday.to_sunday_one_offset() == 2
+
+    // The different representations of Sunday.
+    assert jiff.civil.Weekday.Sunday.to_monday_zero_offset() == 6
+    assert jiff.civil.Weekday.Sunday.to_monday_one_offset() == 7
+    assert jiff.civil.Weekday.Sunday.to_sunday_zero_offset() == 0
+    assert jiff.civil.Weekday.Sunday.to_sunday_one_offset() == 1
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::cycle_forward (line 462)" { provide { jiff.Rust } {
+    let it = jiff.civil.Weekday.Tuesday.cycle_forward()
+    defer it.release()
+    assert it.next() is .Some(.Tuesday)
+    assert it.next() is .Some(.Wednesday)
+    assert it.next() is .Some(.Thursday)
+    assert it.next() is .Some(.Friday)
+    assert it.next() is .Some(.Saturday)
+    assert it.next() is .Some(.Sunday)
+    assert it.next() is .Some(.Monday)
+    assert it.next() is .Some(.Tuesday)
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::cycle_reverse (line 485)" { provide { jiff.Rust } {
+    let it = jiff.civil.Weekday.Tuesday.cycle_reverse()
+    defer it.release()
+    assert it.next() is .Some(.Tuesday)
+    assert it.next() is .Some(.Monday)
+    assert it.next() is .Some(.Sunday)
+    assert it.next() is .Some(.Saturday)
+    assert it.next() is .Some(.Friday)
+    assert it.next() is .Some(.Thursday)
+    assert it.next() is .Some(.Wednesday)
+    assert it.next() is .Some(.Tuesday)
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::from_monday_one_offset (line 141)" { provide { jiff.Rust } {
+    let weekday = jiff_tests.ok(jiff.civil.Weekday.from_monday_one_offset(4))?
+    assert weekday == .Thursday
+
+    assert jiff_tests.err(jiff.civil.Weekday.from_monday_one_offset(8))?.len() > 0
+    assert jiff_tests.err(jiff.civil.Weekday.from_monday_one_offset(0))?.len() > 0
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::from_monday_zero_offset (line 111)" { provide { jiff.Rust } {
+    let weekday = jiff_tests.ok(jiff.civil.Weekday.from_monday_zero_offset(3))?
+    assert weekday == .Thursday
+
+    assert jiff_tests.err(jiff.civil.Weekday.from_monday_zero_offset(7))?.len() > 0
+    assert jiff_tests.err(jiff.civil.Weekday.from_monday_zero_offset(-1))?.len() > 0
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::from_sunday_one_offset (line 203)" { provide { jiff.Rust } {
+    let weekday = jiff_tests.ok(jiff.civil.Weekday.from_sunday_one_offset(5))?
+    assert weekday == .Thursday
+
+    assert jiff_tests.err(jiff.civil.Weekday.from_sunday_one_offset(8))?.len() > 0
+    assert jiff_tests.err(jiff.civil.Weekday.from_sunday_one_offset(0))?.len() > 0
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::from_sunday_zero_offset (line 171)" { provide { jiff.Rust } {
+    let weekday = jiff_tests.ok(jiff.civil.Weekday.from_sunday_zero_offset(0))?
+    assert weekday == .Sunday
+    let weekday = jiff_tests.ok(jiff.civil.Weekday.from_sunday_zero_offset(4))?
+    assert weekday == .Thursday
+
+    assert jiff_tests.err(jiff.civil.Weekday.from_sunday_zero_offset(7))?.len() > 0
+    assert jiff_tests.err(jiff.civil.Weekday.from_sunday_zero_offset(-1))?.len() > 0
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::next (line 305)" { provide { jiff.Rust } {
+    assert jiff.civil.Weekday.Wednesday.next() == .Thursday
+    assert jiff.civil.Weekday.Sunday.next() == .Monday
+    assert jiff.civil.Weekday.Saturday.next() == .Sunday
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::previous (line 325)" { provide { jiff.Rust } {
+    assert jiff.civil.Weekday.Wednesday.previous() == .Tuesday
+    assert jiff.civil.Weekday.Sunday.previous() == .Saturday
+    assert jiff.civil.Weekday.Saturday.previous() == .Friday
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::since (line 345)" { provide { jiff.Rust } {
+    assert jiff.civil.Weekday.Friday.since(.Tuesday) == 3
+    assert jiff.civil.Weekday.Tuesday.since(.Tuesday) == 0
+    assert jiff.civil.Weekday.Monday.since(.Sunday) == 1
+    assert jiff.civil.Weekday.Sunday.since(.Monday) == 6
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::to_monday_one_offset (line 247)" { provide { jiff.Rust } {
+    assert jiff.civil.Weekday.Thursday.to_monday_one_offset() == 4
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::to_monday_zero_offset (line 228)" { provide { jiff.Rust } {
+    assert jiff.civil.Weekday.Thursday.to_monday_zero_offset() == 3
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::to_sunday_one_offset (line 285)" { provide { jiff.Rust } {
+    assert jiff.civil.Weekday.Thursday.to_sunday_one_offset() == 5
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::to_sunday_zero_offset (line 266)" { provide { jiff.Rust } {
+    assert jiff.civil.Weekday.Thursday.to_sunday_zero_offset() == 4
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::until (line 366)" { provide { jiff.Rust } {
+    assert jiff.civil.Weekday.Friday.until(.Tuesday) == 4
+    assert jiff.civil.Weekday.Tuesday.until(.Tuesday) == 0
+    assert jiff.civil.Weekday.Monday.until(.Sunday) == 6
+    assert jiff.civil.Weekday.Sunday.until(.Monday) == 1
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::wrapping_add (line 389)" { provide { jiff.Rust } {
+    assert jiff.civil.Weekday.Sunday.wrapping_add(1) == .Monday
+    assert jiff.civil.Weekday.Sunday.wrapping_add(2) == .Tuesday
+    assert jiff.civil.Weekday.Saturday.wrapping_add(1) == .Sunday
+    assert jiff.civil.Weekday.Saturday.wrapping_add(7) == .Saturday
+    assert jiff.civil.Weekday.Sunday.wrapping_add(-1) == .Saturday
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::wrapping_sub (line 427)" { provide { jiff.Rust } {
+    assert jiff.civil.Weekday.Sunday.wrapping_sub(1) == .Saturday
+    assert jiff.civil.Weekday.Sunday.wrapping_sub(2) == .Friday
+    assert jiff.civil.Weekday.Saturday.wrapping_sub(1) == .Friday
+    assert jiff.civil.Weekday.Saturday.wrapping_sub(7) == .Saturday
+    assert jiff.civil.Weekday.Sunday.wrapping_sub(-1) == .Monday
+} }
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::wrapping_sub (line 439)" { provide { jiff.Rust } {
+    assert jiff.civil.Weekday.Sunday.sub_i32(1) == .Saturday
+    assert jiff.civil.Weekday.Sunday.sub_i32(2) == .Friday
+    assert jiff.civil.Weekday.Saturday.sub_i32(1) == .Friday
+    assert jiff.civil.Weekday.Saturday.sub_i32(7) == .Saturday
+    assert jiff.civil.Weekday.Sunday.sub_i32(-1) == .Monday
+} }

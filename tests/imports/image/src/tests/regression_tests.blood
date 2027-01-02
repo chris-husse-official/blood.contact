@@ -1,0 +1,31 @@
+namespace image_tests.tests
+
+/// The name of the error's variant, for `matches!(error, ImageError::Limits(_))`. It ends the error.
+pub fn regression_variant(move error: image.ImageError) -> str needs { image.Rust } {
+    match error.variant() {
+        .Decoding(inner) => { inner.release(); "Decoding" }
+        .Encoding(inner) => { inner.release(); "Encoding" }
+        .Parameter(inner) => { inner.release(); "Parameter" }
+        .Limits(inner) => { inner.release(); "Limits" }
+        .Unsupported(inner) => { inner.release(); "Unsupported" }
+        .IoError(inner) => { inner.release(); "IoError" }
+    }
+}
+
+// Without the feature `gif` the error is the second of the two that the test allows.
+test "tests/regression.rs - bad_gif_oom" { provide { image.Rust } {
+    let data = [
+        71u8, 73, 70, 56, 55, 97, 0, 0, 0, 0, 0, 0, 0, 44, 255, 255, 219, 255, 172, 199, 199, 255,
+        216, 255, 255, 0, 0, 48, 230, 2, 195, 195, 195, 195, 255, 239, 0,
+    ]
+    match image.load_from_memory(data) {
+        .Ok(img) => {
+            img.release()
+            std.test.fail_msg("no error")
+        }
+        .Err(error) => {
+            let variant = regression_variant(move error)
+            assert variant == "Limits" || variant == "Unsupported"
+        }
+    }
+} }

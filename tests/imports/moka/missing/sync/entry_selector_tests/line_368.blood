@@ -1,0 +1,18 @@
+// missing: generics.rust_type
+namespace moka_tests.sync
+
+test "src/sync/entry_selector.rs - sync::entry_selector::OwnedKeyEntrySelector<'a,K,V,S>::or_insert_with (line 368)" { provide { moka.Rust } {
+    let cache = moka.sync.Cache.new<str, str>(100)
+    defer cache.release()
+    let key = "key1"
+
+    let entry = cache.entry(key.clone()).or_insert_with({ => "value1" })
+    assert entry.is_fresh()
+    assert entry.key() == key
+    assert entry.into_value() == "value1"
+
+    let again = cache.entry(move key).or_insert_with({ => "value2" })
+    // Not fresh because the value was already in the cache.
+    assert !again.is_fresh()
+    assert again.into_value() == "value1"
+} }

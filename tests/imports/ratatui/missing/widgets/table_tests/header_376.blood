@@ -1,0 +1,10 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/table.rs - table::Table<'a>::header (line 376)" { provide { ratatui.Rust } {
+    let header = ratatui.widgets.Row.new([
+        ratatui.widgets.Cell.from("Header Cell 1"),
+        ratatui.widgets.Cell.from("Header Cell 2"),
+    ])
+    ratatui.widgets.Table.default().header(move header).release()
+} }

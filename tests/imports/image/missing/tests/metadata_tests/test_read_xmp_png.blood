@@ -1,0 +1,13 @@
+// missing: impl_arg.read_write
+namespace image_tests.tests
+
+test "tests/metadata.rs - test_read_xmp_png" { provide { std.sys.SystemFs, image.Rust } {
+    let expected_metadata: Vec<u8> = std.bytes.of_str("<?xpacket begin='\u{feff}' id='W5M0MpCehiHzreSzNTczkc9d'?>\n<x:xmpmeta xmlns:x='adobe:ns:meta/' x:xmptk='Image::ExifTool 13.25'>\n<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>\n\n <rdf:Description rdf:about=''\n  xmlns:dc='http://purl.org/dc/elements/1.1/'>\n  <dc:subject>\n   <rdf:Bag>\n    <rdf:li>sunset, mountains, nature</rdf:li>\n   </rdf:Bag>\n  </dc:subject>\n </rdf:Description>\n</rdf:RDF>\n</x:xmpmeta>\n<?xpacket end='r'?>")
+
+    let data = std.sys.Fs.read("data/images/png/transparency/tp1n3p08_xmp.png")?
+    let decoder = image_tests.ok(image.codecs.png.PngDecoder.new(data))?
+    defer decoder.release()
+    let metadata = image_tests.ok(decoder.xmp_metadata())?
+    assert metadata is .Some(_)
+    assert metadata is .Some(found) && found == expected_metadata
+} }

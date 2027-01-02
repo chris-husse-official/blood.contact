@@ -1,0 +1,33 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::table::tests::render::test_colspans_2_cols" { provide { ratatui.Rust } {
+    // The width, the width of a column, the text and the `column_span` of each cell of each row, and the lines.
+    let cases: Vec<(u16, u16, Vec<Vec<(str, u16)>>, Vec<str>)> = [
+        (15, 5, [
+            [("Cell1", 1), ("Cell2", 1)],
+            [("Cell3", 1), ("Cell4", 1)],
+        ], ["Cell1 Cell2    ", "Cell3 Cell4    "]),
+        (15, 5, [
+            [("Cell1", 0), ("Cell2", 1)],
+            [("Cell3", 1), ("Cell4", 1)],
+        ], ["Cell2          ", "Cell3 Cell4    "]),
+        (15, 5, [
+            [("Cell1", 2), ("Cell2", 1)],
+            [("Cell3", 1), ("Cell4", 1)],
+        ], ["Cell1          ", "Cell3 Cell4    "]),
+    ]
+    for (width, column_width, cells, lines) in cases {
+        let rows = [
+            ratatui.widgets.Row.new([ratatui.widgets.Cell.new(text).column_span(span) for (text, span) in row])
+            for row in cells
+        ]
+        let expected = ratatui.buffer.Buffer.with_lines(lines)
+        defer expected.release()
+        let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, width, 2))
+        defer buf.release()
+        let table = ratatui.widgets.Table.new(move rows, [ratatui.layout.Constraint.Length(column_width), .Length(column_width)])
+        table.render_(ratatui.layout.Rect.new(0, 0, width, 2), mut buf)
+        assert buf.eq(expected)
+    }
+} }

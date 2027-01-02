@@ -1,0 +1,25 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "span::tests::test_round_day_time" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff_tests.span().seconds(29).round(jiff.SpanRound.from_unit(.Minute)))?.fieldwise().eq(jiff_tests.span().minutes(0).fieldwise())
+
+    assert jiff_tests.ok(jiff_tests.span().seconds(30).round(jiff.SpanRound.from_unit(.Minute)))?.fieldwise().eq(jiff_tests.span().minutes(1).fieldwise())
+
+    let micros = jiff_tests.ok(jiff_tests.span().seconds(8).round(jiff.SpanRound.new().smallest(.Nanosecond).largest(.Microsecond)))?
+    assert micros.fieldwise().eq(jiff_tests.span().microseconds(8_000_000).fieldwise())
+
+    let hours = jiff_tests.ok(jiff_tests.span().minutes(130).round(jiff.SpanRound.new().largest(.Day).days_are_24_hours()))?
+    assert hours.fieldwise().eq(jiff_tests.span().hours(2).minutes(10).fieldwise())
+
+    assert jiff_tests.ok(jiff_tests.span().minutes(10).seconds(52).round(jiff.SpanRound.from_unit(.Minute)))?.fieldwise().eq(jiff_tests.span().minutes(11).fieldwise())
+
+    let cut = jiff_tests.ok(jiff_tests.span().minutes(10).seconds(52).round(jiff.SpanRound.new().smallest(.Minute).mode(.Trunc)))?
+    assert cut.fieldwise().eq(jiff_tests.span().minutes(10).fieldwise())
+
+    let seconds = jiff_tests.ok(jiff_tests.span().hours(2).minutes(34).seconds(18).round(jiff.SpanRound.new().largest(.Second)))?
+    assert seconds.fieldwise().eq(jiff_tests.span().seconds(9258).fieldwise())
+
+    let fives = jiff_tests.ok(jiff_tests.span().minutes(6).round(jiff.SpanRound.new().smallest(.Minute).increment(5).mode(.Ceil)))?
+    assert fives.fieldwise().eq(jiff_tests.span().minutes(10).fieldwise())
+} }

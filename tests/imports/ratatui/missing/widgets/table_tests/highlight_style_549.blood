@@ -1,0 +1,8 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/table.rs - table::Table<'a>::highlight_style (line 549)" { provide { ratatui.Rust } {
+    let rows: Vec<ratatui.widgets.Row> = [ratatui.widgets.Row.new(["Cell1", "Cell2"])]
+    let widths: Vec<ratatui.layout.Constraint> = [.Length(5), .Length(5)]
+    ratatui.widgets.Table.new(move rows, widths).highlight_style(ratatui.prelude.Style.new().red().italic()).release()
+} }

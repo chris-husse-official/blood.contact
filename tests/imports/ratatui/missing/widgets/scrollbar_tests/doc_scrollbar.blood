@@ -1,0 +1,39 @@
+// missing: generics.rust_type
+namespace ratatui_tests.widgets
+
+priv fn scrollbar_doc_render(mut frame: ratatui.Frame, area: ratatui.layout.Rect) needs { ratatui.Rust, std.test.Asserts } {
+    let vertical_scroll: u64 = 0 // from app state
+
+    let items = [
+        ratatui.prelude.Line.from_str("Item 1"),
+        ratatui.prelude.Line.from_str("Item 2"),
+        ratatui.prelude.Line.from_str("Item 3"),
+    ]
+    let count = items.len()
+    let assert .Some(right) = ratatui.widgets.Borders.from_name("RIGHT")
+    let paragraph = ratatui.widgets.Paragraph.new(move items)
+        .scroll((vertical_scroll.to_u16(), 0))
+        .block(ratatui.widgets.Block.new().borders(right)) // to show a background for the scrollbar
+
+    let scrollbar = ratatui.widgets.Scrollbar.new(.VerticalRight)
+        .begin_symbol(.Some("↑"))
+        .end_symbol(.Some("↓"))
+
+    let scrollbar_state = ratatui.widgets.ScrollbarState.new(count).position(vertical_scroll)
+
+    let area = frame.area()
+    // Note we render the paragraph
+    frame.render_widget(move paragraph, area)
+    // and the scrollbar, those are separate widgets
+    frame.render_stateful_widget(
+        move scrollbar,
+        // using an inner vertical margin of 1 unit makes the scrollbar inside the block
+        area.inner(ratatui.layout.Margin { vertical: 1, horizontal: 0 }),
+        mut scrollbar_state,
+    )
+}
+
+// Differs: `Borders.from_name` stands for the constant `Borders::RIGHT`.
+test "ratatui-widgets/src/scrollbar.rs - scrollbar::Scrollbar (line 41)" { provide { ratatui.Rust } {
+    // As in Rust, this only has to compile: the example never calls its function.
+} }

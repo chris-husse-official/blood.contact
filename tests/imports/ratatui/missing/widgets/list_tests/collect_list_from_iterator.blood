@@ -1,0 +1,10 @@
+// missing: lifetime.impl_for_some
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::list::tests::collect_list_from_iterator" { provide { ratatui.Rust } {
+    let collected = ratatui.widgets.List.from_iter(["Item$i" for i in 0..3i32])
+    defer collected.release()
+    let expected = ratatui.widgets.List.new(["Item0", "Item1", "Item2"])
+    defer expected.release()
+    assert collected.eq(expected)
+} }
